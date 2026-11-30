@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "@/api/app-api-provider";
@@ -313,12 +313,38 @@ describe("desktop user journeys", () => {
     const setup = vi.spyOn(api.mods, "configureOnboarding");
     const user = userEvent.setup();
     await user.click(screen.getByTestId("experience-new"));
-    await screen.findByRole("heading", { name: "Switch ADOFAI to alpha" });
-    expect(screen.getAllByRole("img")).toHaveLength(2);
-    expect(
-      screen.getByRole("button", { name: "Waiting for alpha update…" }).hasAttribute("disabled"),
-    ).toBe(true);
-    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await screen.findByRole("heading", { name: "Switch ADOFAI to alpha?" });
+    expect(screen.getByText("OPTIONAL · BEFORE INSTALLING UMM")).toBeTruthy();
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+    screen.getByRole("img", {
+      name: "Steam Library context menu for A Dance of Fire and Ice with Properties highlighted.",
+    });
+    const steps = within(screen.getByRole("region", { name: "How to switch to alpha in Steam" }))
+      .getAllByRole("listitem")
+      .map((item) => item.querySelector("strong")?.textContent);
+    expect(steps).toEqual([
+      "Open Properties",
+      "Open Game Versions & Betas",
+      "Enter the code",
+      "Select alpha",
+      "Start the update",
+    ]);
+    const code = screen.getByRole("button", { name: /Enter the code/ });
+    await user.click(code);
+    expect(code.getAttribute("aria-current")).toBe("step");
+    expect(screen.getByText("thisisnotrhythmdoctor")).toBeTruthy();
+    screen.getByRole("img", { name: /Private Versions code field and Check Code button/ });
+    await user.click(screen.getByRole("button", { name: /Select alpha/ }));
+    screen.getByRole("img", {
+      name: "Steam Game Versions & Betas list with alpha (Public alpha) highlighted.",
+    });
+    await user.click(screen.getByRole("button", { name: /Start the update/ }));
+    screen.getByRole("img", {
+      name: "Steam Library page for A Dance of Fire and Ice with the UPDATE button highlighted.",
+    });
+    expect(screen.getByText("Waiting for alpha update…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue to UMM installation" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue without alpha" }));
     const installUmm = await screen.findByRole("button", { name: "Install UMM" });
     await waitFor(() => expect(installUmm.hasAttribute("disabled")).toBe(false));
     await user.click(installUmm);
@@ -403,20 +429,21 @@ describe("desktop user journeys", () => {
     await screen.findByTestId("nav-mods");
     expect(usePreferences.getState().page).toBe("mods");
   });
-  it("requires a completed alpha update before enabling the primary continue button", async () => {
+  it("offers to continue without alpha until a completed alpha update is detected", async () => {
     const api = createMockApi();
     const load = api.installation.load;
     const reload = vi.spyOn(api.installation, "load");
     mount(api);
     const user = userEvent.setup();
     await user.click(screen.getByTestId("experience-new"));
-    await screen.findByRole("heading", { name: "Switch ADOFAI to alpha" });
-    const waiting = screen.getByRole("button", { name: "Waiting for alpha update…" });
-    expect(waiting.hasAttribute("disabled")).toBe(true);
+    await screen.findByRole("heading", { name: "Switch ADOFAI to alpha?" });
+    expect(screen.getByText("Waiting for alpha update…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue to UMM installation" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Continue without alpha" }).hasAttribute("disabled"),
+    ).toBe(false);
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
     expect(screen.queryByText(/Wait for Steam to finish updating/)).toBeNull();
-    await user.click(waiting);
-    expect(usePreferences.getState().onboarding.step).toBe("alpha");
     reload.mockImplementation(async (path) => ({
       ...(await load(path)),
       steamBranch: "alpha",
@@ -425,9 +452,8 @@ describe("desktop user journeys", () => {
     const calls = reload.mock.calls.length;
     act(() => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(reload.mock.calls.length).toBeGreaterThan(calls));
-    expect(
-      screen.getByRole("button", { name: "Waiting for alpha update…" }).hasAttribute("disabled"),
-    ).toBe(true);
+    expect(screen.getByText("Waiting for alpha update…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue to UMM installation" })).toBeNull();
     reload.mockImplementation(async (path) => ({
       ...(await load(path)),
       steamBranch: "alpha",
@@ -436,6 +462,8 @@ describe("desktop user journeys", () => {
     act(() => window.dispatchEvent(new Event("focus")));
     const next = await screen.findByRole("button", { name: "Continue to UMM installation" });
     expect(next.hasAttribute("disabled")).toBe(false);
+    expect(screen.getByText("Alpha is installed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue without alpha" })).toBeNull();
     expect(usePreferences.getState().onboarding.step).toBe("alpha");
     expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("2");
     await user.click(next);
@@ -461,7 +489,7 @@ describe("desktop user journeys", () => {
     await user.click(screen.getByTestId("experience-new"));
     await screen.findByRole("button", { name: "Install UMM" });
     expect(usePreferences.getState().onboarding.step).toBe("installation");
-    expect(screen.queryByRole("heading", { name: "Switch ADOFAI to alpha" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Switch ADOFAI to alpha?" })).toBeNull();
   });
   it("detects a completed alpha update automatically while the guide stays open", async () => {
     const api = createMockApi();
@@ -470,10 +498,8 @@ describe("desktop user journeys", () => {
     mount(api);
     const user = userEvent.setup();
     await user.click(screen.getByTestId("experience-new"));
-    await screen.findByRole("heading", { name: "Switch ADOFAI to alpha" });
-    expect(
-      screen.getByRole("button", { name: "Waiting for alpha update…" }).hasAttribute("disabled"),
-    ).toBe(true);
+    await screen.findByRole("heading", { name: "Switch ADOFAI to alpha?" });
+    expect(screen.getByText("Waiting for alpha update…")).toBeTruthy();
     reload.mockImplementation(async (path) => ({
       ...(await load(path)),
       steamBranch: "alpha",

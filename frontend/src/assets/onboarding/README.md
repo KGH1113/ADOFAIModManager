@@ -8,8 +8,20 @@
 - tuf.mp4 — TUFHelper
 - modSettings.mp4 — UMM 설치 후 Ctrl+F10 및 모드 개별 설정 가이드
 
-`steam-properties.png`와 `steam-alpha.png`는 UMM 설치 전 알파 버전 안내에 사용하는
-Steam 스크린샷입니다. 속성 열기 → alpha 선택 순서로 표시합니다.
+`steam-properties.png`, `steam-versions.webp`, `steam-update.webp`는 UMM 설치 전 알파 버전
+안내(선택 사항)에 사용하는 Steam 스크린샷입니다. 속성 열기 → 게임 버전 및 베타 → 코드 입력 →
+alpha 선택 → 업데이트 순서로 표시합니다. 안내 화면은 스크린샷을 단계마다 확대·이동하고,
+클릭할 위치만 남기고 나머지를 어둡게 처리합니다. 단계별 확대 영역과 강조 위치는
+`src/models/onboarding/alpha-guide.ts`의 원본 픽셀 좌표로 관리하므로, 이미지를 바꾸면
+좌표도 함께 맞춰야 합니다.
+
+`steam-versions.webp`는 기존 `steam-alpha.png`(854×608)에서 손으로 그린 빨간 강조 박스를
+주변 픽셀로 메워 지우고, 창 테두리 안쪽(840×599)만 남겨 모서리를 둥글게 처리한 무손실
+WebP입니다. 강조 표시는 이미지에 굽지 않고 앱에서 브랜드 색으로 그립니다.
+
+`steam-update.webp`는 사용자가 제공한 macOS Steam 라이브러리 스크린샷(3204×2130)에서
+UPDATE 버튼 주변(790×505)만 잘라낸 WebP입니다. 계정 이름, 지갑, 친구 목록, 플레이 시간과
+라이브러리의 다른 게임은 포함하지 않습니다.
 
 파일이 없으면 영상 영역은 공란이며 네트워크 요청이나 재생 버튼이 생기지 않습니다.
 H.264 MP4, 16:9 비율을 권장합니다. 파일 추가 후 앱을 다시 빌드하세요.

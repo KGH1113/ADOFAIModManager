@@ -4,8 +4,6 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
-import alphaImage from "@/assets/onboarding/steam-alpha.png";
-import propertiesImage from "@/assets/onboarding/steam-properties.png";
 import { PreviewVideo } from "@/components/onboarding/preview-video";
 import {
   captureUmmShortcut,
@@ -15,83 +13,6 @@ import {
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { runOperation } from "@/state/operations/operations-store";
-
-export function AlphaGuide({ next }: { next(): void }) {
-  const { t } = useTranslation();
-  const { game, locked } = useManager();
-  return (
-    <div className="alpha-guide">
-      <div className="guide-heading">
-        <span className="guide-eyebrow">{t("onboarding.alpha.eyebrow")}</span>
-        <h1 id="onboarding-title" tabIndex={-1}>
-          {t("onboarding.alpha.title")}
-        </h1>
-        <p>{t("onboarding.alpha.description")}</p>
-      </div>
-      <div className="alpha-guide-steps">
-        <figure className="alpha-properties-step">
-          <figcaption>
-            <span className="guide-number">01</span>
-            <div>
-              <h2>{t("onboarding.alpha.properties.title")}</h2>
-              <p>{t("onboarding.alpha.properties.description")}</p>
-            </div>
-          </figcaption>
-          <img
-            src={propertiesImage}
-            alt={t("onboarding.alpha.properties.alt")}
-            width={388}
-            height={206}
-          />
-          <p className="alpha-access-hint">
-            {t("onboarding.alpha.access")} <code>thisisnotrhythmdoctor</code>
-          </p>
-        </figure>
-        <figure className="alpha-version-step">
-          <figcaption>
-            <span className="guide-number">02</span>
-            <div>
-              <h2>{t("onboarding.alpha.betas.title")}</h2>
-              <p>{t("onboarding.alpha.betas.description")}</p>
-            </div>
-          </figcaption>
-          <img src={alphaImage} alt={t("onboarding.alpha.betas.alt")} width={854} height={608} />
-        </figure>
-      </div>
-      {!game.data?.detected && (
-        <div className="alpha-game-location">
-          <p>{t("onboarding.game.chooseHint")}</p>
-          <Button size="small" disabled={locked} onClick={() => void game.chooseGame()}>
-            <Icon name="folder" size={16} />
-            {t("onboarding.game.choose")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            disabled={locked || game.isFetching}
-            aria-label={t("common.refresh")}
-            onClick={() => void game.refresh()}
-          >
-            <Icon name="refresh" className={game.isFetching ? "animate-spin" : ""} />
-          </Button>
-        </div>
-      )}
-      <div className="alpha-guide-footer">
-        <Button variant="ghost" disabled={locked} onClick={next}>
-          {t("onboarding.skip")}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={locked || !game.data?.detected || !game.data.alphaInstalled || game.isError}
-          onClick={next}
-        >
-          {t(game.data?.alphaInstalled ? "onboarding.alpha.continue" : "onboarding.alpha.waiting")}
-          <Icon name="right" />
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export function ModSettingsGuide({ next }: { next(): void }) {
   const { t } = useTranslation();
