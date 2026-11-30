@@ -1,4 +1,3 @@
-import { useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
@@ -22,38 +21,14 @@ const screenImages: Record<SteamScreen, string> = {
   versions: versionsImage,
   library: updateImage,
 };
-const tourInterval = 5_000;
 
 export function AlphaGuide({ next }: { next(): void }) {
   const { t } = useTranslation();
   const { game, locked } = useManager();
-  const reduced = useReducedMotion();
   const [active, setActive] = useState(0);
-  const [touring, setTouring] = useState(true);
-  const [paused, setPaused] = useState(false);
   const list = useRef<HTMLOListElement>(null);
   const detected = !!game.data?.detected;
   const ready = detected && !!game.data?.alphaInstalled && !game.isError;
-  const autoplay = touring && !reduced && !ready;
-  const choose = (index: number) => {
-    setTouring(false);
-    setActive(index);
-  };
-  useEffect(() => {
-    if (!autoplay) return;
-    // The user has switched to Steam; keep the step they were reading.
-    const stop = () => setTouring(false);
-    window.addEventListener("blur", stop);
-    return () => window.removeEventListener("blur", stop);
-  }, [autoplay]);
-  useEffect(() => {
-    if (!autoplay || paused) return;
-    const timer = window.setInterval(
-      () => setActive((index) => (index + 1) % alphaGuideSteps.length),
-      tourInterval,
-    );
-    return () => window.clearInterval(timer);
-  }, [autoplay, paused]);
   useEffect(() => {
     // A short window can't fit every step once one opens; keep the open one in view
     // after its details finish expanding.
@@ -78,16 +53,7 @@ export function AlphaGuide({ next }: { next(): void }) {
         </h1>
         <p>{t("onboarding.alpha.description")}</p>
       </div>
-      <section
-        className="alpha-guide-body"
-        aria-label={t("onboarding.alpha.steps")}
-        onPointerEnter={() => setPaused(true)}
-        onPointerLeave={() => setPaused(false)}
-        onFocus={() => setPaused(true)}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false);
-        }}
-      >
+      <section className="alpha-guide-body" aria-label={t("onboarding.alpha.steps")}>
         <ol className="alpha-guide-steps" ref={list}>
           {alphaGuideSteps.map((step, index) => (
             <li key={step.key} data-active={active === index}>
@@ -95,7 +61,7 @@ export function AlphaGuide({ next }: { next(): void }) {
                 type="button"
                 className="alpha-step"
                 aria-current={active === index ? "step" : undefined}
-                onClick={() => choose(index)}
+                onClick={() => setActive(index)}
               >
                 <span className="alpha-step-number" aria-hidden="true">
                   {index + 1}
