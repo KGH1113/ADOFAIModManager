@@ -45,12 +45,12 @@ bun run build --bundles app              # macOS
 bun run build --bundles app,dmg          # macOS 배포 이미지
 bun run build --target x86_64-apple-darwin --bundles app,dmg --config src-tauri/tauri.intel-mac.conf.json  # Intel Mac에서 실행
 bun run build --bundles nsis             # Windows에서 실행
-bun run build:linux                     # Linux에서 .deb와 AppImage 생성
+bun run build:linux                     # Linux에서 .deb, .rpm, AppImage 생성
 ```
 
 macOS 앱은 `build/ADOFAI Mod Manager.app`에 복사됩니다. 원본 번들과 플랫폼별 설치 파일은 `src-tauri/target/release/bundle/`에 생성됩니다. `--target`을 명시하면 `src-tauri/target/<target>/release/bundle/`에 생성됩니다. 각 플랫폼의 빌드는 해당 OS에서 실행하세요. macOS ARM64·x64, Windows x64·ARM64, Linux GNU x64·ARM64 엔진 타깃을 지원합니다. Linux ARM64에서는 `bun run build --target aarch64-unknown-linux-gnu --bundles deb`를 사용하세요. [AppImage 도구는 ARM 교차 컴파일을 지원하지 않습니다.](https://v2.tauri.app/distribute/appimage/)
 
-CI는 macOS ARM64·Intel x64, Windows x64, Linux x64에서 프론트엔드·설치 엔진·Rust 테스트 및 앱 패키징을 수행합니다. Linux 결과물은 `.deb`와 AppImage입니다. 로컬 macOS 빌드는 개발용 서명이며, 배포용 Developer ID 서명과 공증은 별도로 구성합니다.
+CI는 macOS ARM64·Intel x64, Windows x64, Linux x64에서 프론트엔드·설치 엔진·Rust 테스트 및 앱 패키징을 수행합니다. Linux 결과물은 `.deb`(Debian·Ubuntu), `.rpm`(Fedora·openSUSE)과 AppImage입니다. deb/rpm은 배포판의 WebKitGTK를 사용하므로 해당 배포판에서는 이쪽을 권장합니다. 로컬 macOS 빌드는 개발용 서명이며, 배포용 Developer ID 서명과 공증은 별도로 구성합니다.
 
 Linux 게임 탐색은 일반 Steam·Flatpak Steam·추가 Steam 라이브러리와 수동 선택을 지원하며, 네이티브 Unity Mono 및 Proton의 Windows 게임 폴더를 인식합니다. 실제 게임 실행 및 모드 호환성은 별도 검증이 필요합니다.
 

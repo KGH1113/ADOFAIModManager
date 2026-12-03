@@ -31,7 +31,7 @@ GitHub 저장소의 Actions secrets에 다음 값을 등록한다.
 
 1. `package.json`, `frontend/package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`의 버전을 동일하게 올린다. 필요한 잠금 파일도 갱신한다.
 2. 커밋을 준비하고 같은 버전의 `vX.Y.Z` 태그를 push한다. 기존 태그는 Release 워크플로에서 수동으로 실행할 수도 있다.
-3. Release 워크플로가 검사 후 macOS ARM64·Intel x64, Windows x64, Linux x64용 파일을 빌드한다. `tauri.release.conf.json`을 적용하는 릴리스 빌드에서만 업데이트 아티팩트 서명이 필요하다.
+3. Release 워크플로가 검사 후 macOS ARM64·Intel x64, Windows x64, Linux x64(AppImage·deb·rpm)용 파일을 빌드한다. `tauri.release.conf.json`을 적용하는 릴리스 빌드에서만 업데이트 아티팩트 서명이 필요하다.
 4. 모든 빌드가 성공하면 각 서명을 `latest.json`에 넣어 **초안 릴리스**를 만든다. 업데이트는 manifest의 서명만 사용하므로 `.sig` 파일은 업로드하지 않는다. 불완전한 플랫폼 구성은 거부한다. 생성된 릴리스 노트는 앱의 변경 사항에도 포함된다.
 5. 각 OS에서 이전 버전 → 후보 버전으로 설치·재시작을 검증한 뒤 초안을 정식 최신 릴리스로 공개한다. 사전 릴리스로 게시하면 정식 업데이트 채널에는 노출되지 않는다.
 
@@ -45,7 +45,10 @@ GitHub 저장소의 Actions secrets에 다음 값을 등록한다.
 
 ## 지원 범위와 검증
 
-- Windows는 NSIS 설치 프로그램, macOS는 `.app.tar.gz`, Linux는 **AppImage**로 업데이트한다. Linux `.deb` 설치본의 자동 업데이트는 지원 대상으로 삼지 않는다.
+- Windows는 NSIS 설치 프로그램, macOS는 `.app.tar.gz`로 업데이트한다. Linux는 설치한 형식 그대로 `.deb`, `.rpm`, AppImage로 업데이트한다. 업데이터는 `linux-x86_64-deb`·`linux-x86_64-rpm`을 먼저 찾고 없으면 `linux-x86_64`를 쓴다.
+- AppImage 업데이터는 받은 파일을 형식 확인 없이 실행 중인 AppImage 위에 덮어쓴다. 그래서 `linux-x86_64`는 항상 AppImage를 가리켜야 하고, AppImage 설치본을 deb/rpm으로 옮기는 자동 경로는 없다. 기존 AppImage 사용자가 남아 있는 동안 AppImage도 계속 배포한다.
+- deb/rpm 업데이트는 `pkexec dpkg -i` 또는 `pkexec rpm -U`로 설치하므로 관리자 암호 창이 뜬다. pkexec가 실패하면 zenity·kdialog로 암호를 받아 `sudo`를 쓴다.
+- deb/rpm은 배포판의 WebKitGTK를 사용한다. AppImage는 빌드 환경(Ubuntu 22.04)의 WebKitGTK를 포함하므로 시스템 라이브러리와 어긋날 수 있다. 시스템 `libwayland-client`를 쓰도록 포함본을 지우고, 실행 시 fontconfig에서 컬러 폰트를 숨겨 COLRv1 컬러 이모지에서 웹 프로세스가 중단되지 않게 한다.
 - macOS는 Apple Silicon(`darwin-aarch64`, macOS 14+)과 Intel(`darwin-x86_64`, macOS 12+)을 별도 빌드로 배포한다. Intel 빌드는 `macos-15-intel` 러너에서 `src-tauri/tauri.intel-mac.conf.json`을 덧씌워 만든다. 두 빌드의 `.app.tar.gz` 이름이 같으므로 릴리스 파일명에 `_aarch64`·`_x64`를 붙여 구분하고, manifest 생성기는 CI 아티팩트 폴더(`update-<target>/`)로 각 아키텍처의 파일을 고른다.
 - 업데이트는 최소 macOS 버전을 확인하지 않으므로, 각 빌드의 `minimumSystemVersion`을 올리면 그보다 낮은 OS 사용자도 실행할 수 없는 업데이트를 받는다. 또 .NET은 자기 하한보다 낮은 버전 지정을 조용히 올려버리므로, `prepare-desktop.mjs`는 빌드된 엔진의 최소 macOS가 앱 설정보다 높으면 빌드를 실패시킨다. 이때는 .NET 버전을 되돌리거나, 실행할 수 없게 되는 사용자를 감안하고 설정의 최소 버전을 올린다.
 - 업데이트 파일은 다운로드 후 서명과 서명된 버전까지 검증한다. 설치 직전에는 네이티브 엔진 잠금과 모드 다운로드 상태도 확인한다.

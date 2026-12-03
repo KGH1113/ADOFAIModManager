@@ -5,11 +5,16 @@ import { pathToFileURL } from "node:url";
 // Updater platform -> the release build that produces it (downloaded into
 // `update-<build>/`) and its update file. Both macOS builds produce an
 // identically named .app.tar.gz, so `arch` keeps their release assets apart.
+// Linux installs look up `linux-x86_64-<bundle>` first, then `linux-x86_64`.
+// The AppImage updater writes whatever it downloads over the running AppImage,
+// so the plain Linux key must stay an AppImage.
 const targets = {
   "darwin-aarch64": { build: "aarch64-apple-darwin", suffix: ".app.tar.gz", arch: "aarch64" },
   "darwin-x86_64": { build: "x86_64-apple-darwin", suffix: ".app.tar.gz", arch: "x64" },
   "windows-x86_64": { build: "x86_64-pc-windows-msvc", suffix: ".exe" },
   "linux-x86_64": { build: "x86_64-unknown-linux-gnu", suffix: ".AppImage" },
+  "linux-x86_64-deb": { build: "x86_64-unknown-linux-gnu", suffix: ".deb" },
+  "linux-x86_64-rpm": { build: "x86_64-unknown-linux-gnu", suffix: ".rpm" },
 };
 
 // GitHub normalizes spaces and special characters in uploaded asset names.

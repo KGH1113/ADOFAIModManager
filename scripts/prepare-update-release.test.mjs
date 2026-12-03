@@ -8,6 +8,8 @@ const files = [
   "update-x86_64-apple-darwin/macos/ADOFAI Mod Manager.app.tar.gz",
   "update-x86_64-pc-windows-msvc/nsis/manager.exe",
   "update-x86_64-unknown-linux-gnu/appimage/manager.AppImage",
+  "update-x86_64-unknown-linux-gnu/deb/manager_amd64.deb",
+  "update-x86_64-unknown-linux-gnu/rpm/manager.x86_64.rpm",
 ].flatMap((path) => [path, `${path}.sig`]);
 const signatureWithComment = (comment) =>
   Buffer.from(
@@ -25,7 +27,7 @@ describe("update release manifest", () => {
         url: isDraft ? url.replace("/v0.3.0/", "/untagged-test/") : url,
       }));
       const release = { tagName: "v0.3.0", isDraft, assets };
-      expect(verifyManifest(manifest, release)).toBe(4);
+      expect(verifyManifest(manifest, release)).toBe(6);
       expect(() => verifyManifest(manifest, { ...release, assets: assets.slice(1) })).toThrow();
       expect(() => verifyManifest(manifest, { ...release, tagName: "v0.4.0" })).toThrow();
     }
@@ -38,7 +40,7 @@ describe("update release manifest", () => {
       files,
       () => `${signature}\n`,
     );
-    expect(Object.keys(manifest.platforms)).toHaveLength(4);
+    expect(Object.keys(manifest.platforms)).toHaveLength(6);
     expect(manifest.platforms["darwin-aarch64"]).toEqual({
       signature,
       url: "https://github.com/KGH1113/ADOFAIModManager/releases/download/v0.3.0/ADOFAI.Mod.Manager_aarch64.app.tar.gz",
@@ -58,6 +60,19 @@ describe("update release manifest", () => {
       path.replace("update-x86_64-apple-darwin/", "update-aarch64-apple-darwin/intel/"),
     );
     expect(() => selectArtifacts(misplaced)).toThrow("darwin-aarch64");
+  });
+  it("gives each Linux package type its own update and keeps the plain key on the AppImage", () => {
+    const urls = Object.fromEntries(
+      Object.entries(
+        createManifest("0.3.0", "v0.3.0", "a/b", files, () => signature).platforms,
+      ).map(([platform, { url }]) => [platform, url.split("/").at(-1)]),
+    );
+    expect(urls["linux-x86_64"]).toBe("manager.AppImage");
+    expect(urls["linux-x86_64-deb"]).toBe("manager_amd64.deb");
+    expect(urls["linux-x86_64-rpm"]).toBe("manager.x86_64.rpm");
+    expect(() => selectArtifacts(files.filter((path) => !path.includes("/rpm/")))).toThrow(
+      "linux-x86_64-rpm",
+    );
   });
   it("rejects partial releases, duplicate artifacts, empty signatures and mismatched tags", () => {
     expect(() =>

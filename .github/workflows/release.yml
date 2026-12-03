@@ -30,9 +30,11 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
+          # deb/rpm use the distribution's WebKitGTK. The AppImage stays so existing
+          # AppImage installs keep updating; its updater cannot switch formats.
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            bundles: appimage
+            bundles: appimage,deb,rpm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
