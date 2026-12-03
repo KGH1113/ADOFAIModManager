@@ -15,10 +15,12 @@ interface UpdateState {
 export function createUpdateController(
   api: UpdateApi,
   lock: { acquire(): boolean; release(): void },
+  // With automatic updates off, launch straight into the app and only check on request.
+  { automatic = true }: { automatic?: boolean } = {},
 ) {
   const store = createStore<UpdateState>(() => ({
     phase: "idle",
-    startup: true,
+    startup: automatic,
     update: null,
     error: false,
     checked: false,
@@ -73,7 +75,7 @@ export function createUpdateController(
     store,
     check,
     start() {
-      if (started) return;
+      if (started || !automatic) return;
       started = true;
       void check();
     },

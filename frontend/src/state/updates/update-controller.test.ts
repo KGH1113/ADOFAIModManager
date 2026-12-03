@@ -3,14 +3,17 @@ import type { UpdateApi } from "@/api/updates/update-api";
 import { createUpdateController, UPDATE_INTERVAL } from "./update-controller";
 
 const release = { version: "0.3.0", notes: "A new release" };
-function setup(check = vi.fn<UpdateApi["check"]>().mockResolvedValue(release)) {
+function setup(
+  check = vi.fn<UpdateApi["check"]>().mockResolvedValue(release),
+  options?: { automatic?: boolean },
+) {
   const api = {
     check,
     download: vi.fn<UpdateApi["download"]>().mockResolvedValue(),
     install: vi.fn<UpdateApi["install"]>().mockResolvedValue(),
   };
   const lock = { acquire: vi.fn(() => true), release: vi.fn() };
-  return { api, lock, controller: createUpdateController(api, lock) };
+  return { api, lock, controller: createUpdateController(api, lock, options) };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -31,6 +34,15 @@ describe("application updates", () => {
     expect(lock.release).not.toHaveBeenCalled();
     await controller.restart();
     expect(api.install).toHaveBeenCalledOnce();
+  });
+  it("launches without checking when automatic updates are off, and still checks on request", async () => {
+    const { api, controller } = setup(undefined, { automatic: false });
+    expect(controller.store.getState().startup).toBe(false);
+    controller.start();
+    expect(api.check).not.toHaveBeenCalled();
+    await controller.check();
+    expect(controller.store.getState().phase).toBe("ready");
+    expect(api.install).not.toHaveBeenCalled();
   });
   it("continues startup when there is no update or the network fails", async () => {
     for (const check of [

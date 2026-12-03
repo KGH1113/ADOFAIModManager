@@ -419,6 +419,8 @@
   "logs.gameHint": "A log is created after the game runs.",
   "settings.title": "App settings",
   "settings.language": "Language",
+  "settings.autoUpdate": "Automatic updates",
+  "settings.autoUpdateHint": "Check for and download new versions when the app starts and while it's open. When this is off, use Check for updates below.",
   "settings.system": "Follow system settings",
   "settings.about": "About",
   "settings.aboutHint": "A community tool for installing and managing ADOFAI mods.",

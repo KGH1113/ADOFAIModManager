@@ -5,6 +5,7 @@ import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { Button } from "@/shared/ui/button";
 import { useOperations } from "@/state/operations/operations-store";
+import { usePreferences } from "@/state/preferences/preferences-store";
 import {
   createUpdateController,
   UPDATE_INTERVAL,
@@ -19,27 +20,40 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   const importsRef = useRef(imports);
   importsRef.current = imports;
   const [controller] = useState(() =>
-    createUpdateController(api.updates, {
-      acquire: () => {
-        const current = importsRef.current;
-        if (useOperations.getState().label || current.pending || current.queued || current.download)
-          return false;
-        useOperations.setState({ label: "updates.installing" });
-        return true;
+    createUpdateController(
+      api.updates,
+      {
+        acquire: () => {
+          const current = importsRef.current;
+          if (
+            useOperations.getState().label ||
+            current.pending ||
+            current.queued ||
+            current.download
+          )
+            return false;
+          useOperations.setState({ label: "updates.installing" });
+          return true;
+        },
+        release: () => useOperations.setState({ label: null }),
       },
-      release: () => useOperations.setState({ label: null }),
-    }),
+      { automatic: usePreferences.getState().autoUpdate },
+    ),
   );
   const state = useStore(controller.store);
+  const autoUpdate = usePreferences((preferences) => preferences.autoUpdate);
   const { t } = useTranslation();
   useEffect(() => {
     controller.start();
+    if (!autoUpdate) return;
     const check = () => {
       void controller.check(true);
     };
     const visible = () => {
       if (document.visibilityState === "visible") check();
     };
+    // Turning automatic updates on checks right away unless a check ran recently.
+    check();
     const timer = window.setInterval(check, UPDATE_INTERVAL);
     window.addEventListener("focus", check);
     window.addEventListener("online", check);
@@ -50,7 +64,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("online", check);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [controller]);
+  }, [controller, autoUpdate]);
   const blocking = state.startup || state.phase === "installing";
   return (
     <UpdateContext value={controller}>

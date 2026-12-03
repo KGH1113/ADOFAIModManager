@@ -7,10 +7,12 @@ import { ManagerProvider } from "@/app/manager-provider";
 import i18n from "@/i18n/i18n";
 import { createMockApi } from "@/mocks/create-mock-api";
 import { useOperations } from "@/state/operations/operations-store";
+import { usePreferences } from "@/state/preferences/preferences-store";
 import { UpdateProvider, UpdateStatus } from "./update-provider";
 
 beforeEach(async () => {
   useOperations.setState({ label: null, error: null, notice: null });
+  usePreferences.setState({ autoUpdate: true });
   await i18n.changeLanguage("en");
 });
 
@@ -43,6 +45,31 @@ describe("update interface", () => {
     expect(screen.getByText("You're up to date.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
     await waitFor(() => expect(api.updates.check).toHaveBeenCalledTimes(2));
+  });
+  it("skips the startup check with automatic updates off and checks once they are turned on", async () => {
+    usePreferences.setState({ autoUpdate: false });
+    const api = createMockApi();
+    api.updates.check = vi.fn().mockResolvedValue(null);
+    mount(api);
+    await screen.findByText("Workspace");
+    expect(screen.queryByText("Checking for updates…")).toBeNull();
+    expect(api.updates.check).not.toHaveBeenCalled();
+    act(() => usePreferences.getState().setAutoUpdate(true));
+    await waitFor(() => expect(api.updates.check).toHaveBeenCalledOnce());
+    await screen.findByText("You're up to date.");
+    // The startup screen belongs to launch only; turning updates on never blocks the app.
+    expect(screen.getByText("Workspace")).toBeTruthy();
+  });
+  it("remembers the choice and treats older preferences as opted in", async () => {
+    usePreferences.getState().setAutoUpdate(false);
+    const saved = JSON.parse(localStorage.getItem("adofai-mod-manager.preferences.v1") ?? "{}");
+    expect(saved.state.autoUpdate).toBe(false);
+    localStorage.setItem(
+      "adofai-mod-manager.preferences.v1",
+      JSON.stringify({ state: { completed: true, language: "en" }, version: 1 }),
+    );
+    await usePreferences.persist.rehydrate();
+    expect(usePreferences.getState().autoUpdate).toBe(true);
   });
   it("shows a deferred download, release notes, and a restart button locked during mod operations", async () => {
     const api = createMockApi();

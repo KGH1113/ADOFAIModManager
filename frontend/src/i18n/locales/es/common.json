@@ -423,6 +423,8 @@
   "logs.gameHint": "Se crea un registro después de ejecutar el juego.",
   "settings.title": "Configuración de la aplicación",
   "settings.language": "Idioma",
+  "settings.autoUpdate": "Actualizaciones automáticas",
+  "settings.autoUpdateHint": "Busca y descarga nuevas versiones al abrir la app y mientras está abierta. Si lo desactivas, usa Buscar actualizaciones más abajo.",
   "settings.system": "Seguir los ajustes del sistema",
   "settings.about": "Acerca de",
   "settings.aboutHint": "Una herramienta comunitaria para instalar y administrar mods de ADOFAI.",

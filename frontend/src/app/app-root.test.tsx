@@ -22,6 +22,7 @@ beforeEach(async () => {
     welcomeSeen: false,
     welcomeOpen: true,
     settingsOpen: false,
+    autoUpdate: true,
     onboarding: { step: "experience", readyBack: "experience" },
   });
   await i18n.changeLanguage("en");
@@ -280,6 +281,18 @@ describe("desktop user journeys", () => {
     await screen.findByRole("heading", { name: "ADOFAI Mod Manager" });
     expect(usePreferences.getState().completed).toBe(true);
     expect(document.querySelectorAll(".orbital-artwork img")).toHaveLength(0);
+  });
+  it("turns automatic updates off and on from settings", async () => {
+    mount();
+    const user = userEvent.setup();
+    await user.keyboard("{Control>},{/Control}");
+    await screen.findByRole("dialog", { name: "App settings" });
+    const toggle = screen.getByRole("checkbox", { name: /Automatic updates/ }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    await user.click(toggle);
+    expect(usePreferences.getState().autoUpdate).toBe(false);
+    await user.click(screen.getByText("Automatic updates"));
+    expect(usePreferences.getState().autoUpdate).toBe(true);
   });
   it("changes settings language through the shadcn select with keyboard navigation", async () => {
     mount();

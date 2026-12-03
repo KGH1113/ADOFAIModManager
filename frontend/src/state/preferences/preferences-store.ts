@@ -17,6 +17,8 @@ interface Preferences {
   welcomeOpen: boolean;
   onboarding: OnboardingState;
   settingsOpen: boolean;
+  /** Check for and download app updates without being asked. */
+  autoUpdate: boolean;
   navigate(page: Page): void;
   setGamePath(path: string | null): void;
   setLanguage(language: Language): void;
@@ -24,6 +26,7 @@ interface Preferences {
   complete(installed: boolean): void;
   replay(): void;
   setSettingsOpen(open: boolean): void;
+  setAutoUpdate(autoUpdate: boolean): void;
   initialize(): void;
 }
 export const usePreferences = create<Preferences>()(
@@ -38,6 +41,7 @@ export const usePreferences = create<Preferences>()(
       welcomeOpen: true,
       onboarding: { step: "welcome", readyBack: "experience" },
       settingsOpen: false,
+      autoUpdate: true,
       navigate: (page) => set({ page }),
       setGamePath: (gamePath) => set({ gamePath }),
       setLanguage: (language) => set({ language }),
@@ -54,6 +58,7 @@ export const usePreferences = create<Preferences>()(
           onboarding: { step: "welcome", readyBack: "experience" },
         }),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+      setAutoUpdate: (autoUpdate) => set({ autoUpdate }),
       initialize: () =>
         set((state) => ({
           hydrated: true,
@@ -67,11 +72,12 @@ export const usePreferences = create<Preferences>()(
       name: "adofai-mod-manager.preferences.v1",
       storage: createJSONStorage(() => localStorage),
       version: 1,
-      partialize: ({ completed, welcomeSeen, gamePath, language }) => ({
+      partialize: ({ completed, welcomeSeen, gamePath, language, autoUpdate }) => ({
         completed,
         welcomeSeen,
         gamePath,
         language,
+        autoUpdate,
       }),
       onRehydrateStorage: () => (state) => state?.initialize(),
       merge: (persisted, current) => {
@@ -84,6 +90,7 @@ export const usePreferences = create<Preferences>()(
           language: ["system", "ko", "en", "es", "zh"].includes(value?.language ?? "")
             ? (value?.language as Language)
             : "system",
+          autoUpdate: value?.autoUpdate !== false,
         };
       },
     },

@@ -419,6 +419,8 @@
   "logs.gameHint": "게임 실행 후 로그가 생성돼요.",
   "settings.title": "앱 설정",
   "settings.language": "언어",
+  "settings.autoUpdate": "자동 업데이트",
+  "settings.autoUpdateHint": "앱을 켤 때와 사용하는 동안 새 버전을 확인하고 받아 둬요. 끄면 아래의 업데이트 확인 버튼으로 직접 확인할 수 있어요.",
   "settings.system": "시스템 설정 따르기",
   "settings.about": "앱 정보",
   "settings.aboutHint": "얼불춤 모드 설치와 관리를 위한 커뮤니티 도구예요.",

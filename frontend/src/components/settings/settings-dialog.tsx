@@ -15,6 +15,8 @@ export function SettingsDialog() {
   const language = usePreferences((state) => state.language);
   const setLanguage = usePreferences((state) => state.setLanguage);
   const replay = usePreferences((state) => state.replay);
+  const autoUpdate = usePreferences((state) => state.autoUpdate);
+  const setAutoUpdate = usePreferences((state) => state.setAutoUpdate);
   return (
     <Dialog
       open={open}
@@ -38,6 +40,18 @@ export function SettingsDialog() {
               <SelectItem value="zh">简体中文</SelectItem>
             </SelectContent>
           </Select>
+        </section>
+        <section className="settings-row">
+          <label htmlFor="settings-auto-update" className="settings-toggle-label">
+            {t("settings.autoUpdate")}
+            <small>{t("settings.autoUpdateHint")}</small>
+          </label>
+          <input
+            id="settings-auto-update"
+            type="checkbox"
+            checked={autoUpdate}
+            onChange={(event) => setAutoUpdate(event.target.checked)}
+          />
         </section>
         <section className="settings-row">
           <h3>{t("onboarding.settings.welcome")}</h3>

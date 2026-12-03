@@ -419,6 +419,8 @@
   "logs.gameHint": "运行游戏后将生成日志。",
   "settings.title": "应用设置",
   "settings.language": "语言",
+  "settings.autoUpdate": "自动更新",
+  "settings.autoUpdateHint": "在应用启动时和运行期间检查并下载新版本。关闭后，可使用下方的“检查更新”手动检查。",
   "settings.system": "跟随系统设置",
   "settings.about": "关于",
   "settings.aboutHint": "用于安装和管理 ADOFAI 模组的社区工具。",
