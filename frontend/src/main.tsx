@@ -12,13 +12,26 @@ import i18n from "@/i18n/i18n";
 import { createTauriClient } from "@/shared/clients/tauri-client";
 import "./index.css";
 
-if (/linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent)) {
-  document.documentElement.classList.add("platform-linux");
+const linux = /linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent);
+if (linux) document.documentElement.classList.add("platform-linux");
+
+// Each subset of the Linux emoji font loads only when its first emoji appears,
+// and WebKit draws that emoji with the system color font in the meantime.
+// Finish loading every subset before rendering so the color font is never used.
+async function loadLinuxEmojiFont() {
+  const faces = [...document.fonts].filter(
+    (face) => face.family.replace(/["']/g, "") === "Noto Emoji Variable",
+  );
+  await Promise.race([
+    Promise.allSettled(faces.map((face) => face.load())),
+    new Promise((resolve) => setTimeout(resolve, 3000)),
+  ]);
 }
 
 async function main() {
   const element = document.getElementById("root");
   if (!element) throw new Error("Application root is missing");
+  if (linux) await loadLinuxEmojiFont();
   const root = ReactDOM.createRoot(element);
   const preview =
     import.meta.env.DEV && new URLSearchParams(location.search).get("preview") === "1";

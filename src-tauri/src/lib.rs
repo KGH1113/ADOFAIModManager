@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "linux", test))]
+mod appimage_fonts;
 mod downloads;
 mod engine;
 mod updates;
@@ -142,6 +144,8 @@ pub fn run() {
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
+    #[cfg(target_os = "linux")]
+    appimage_fonts::hide_color_fonts();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             queue_imports(app, args.into_iter().skip(1));

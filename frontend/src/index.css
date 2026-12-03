@@ -3178,7 +3178,8 @@ input[type="checkbox"]:disabled {
 }
 
 /* Linux WebKitGTK can crash drawing COLRv1 color emoji fonts.
-   Use the bundled monochrome emoji font before system fallbacks. */
+   Use the bundled monochrome emoji font before system fallbacks.
+   main.tsx loads it before the first render. */
 :root.platform-linux,
 :root.platform-linux input,
 :root.platform-linux textarea,
