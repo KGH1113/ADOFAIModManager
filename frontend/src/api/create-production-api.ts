@@ -37,7 +37,12 @@ export function createProductionApi(client: DesktopClient): AppApi {
     desktop: {
       runtime: async () =>
         z
-          .object({ platform: z.string(), version: z.string() })
+          .object({
+            platform: z.string(),
+            version: z.string(),
+            bundle: z.string().nullable(),
+            linuxPackage: z.enum(["deb", "rpm"]).nullable(),
+          })
           .parse(await client.invoke("runtime_info")),
       chooseGame: client.chooseGame,
       chooseArchive: client.chooseArchive,

@@ -2805,6 +2805,27 @@ input[type="checkbox"]:disabled {
 .update-settings {
   margin-top: 16px;
 }
+.migration-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  list-style: decimal;
+}
+.migration-notice {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.settings-about .migration-notice p {
+  margin-top: 0;
+}
+.migration-notice .button {
+  margin-top: 10px;
+}
 .update-settings .button {
   margin-top: 12px;
 }

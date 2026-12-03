@@ -199,7 +199,12 @@ export function createMockApi(): AppApi {
       }),
     },
     desktop: {
-      runtime: async () => ({ platform: "macos", version: "0.2.1" }),
+      runtime: async () => ({
+        platform: "macos",
+        version: "0.2.1",
+        bundle: null,
+        linuxPackage: null,
+      }),
       chooseGame: async () => game.gamePath,
       chooseArchive: async () => "/Preview/mod.zip",
       openUrl: async () => {},

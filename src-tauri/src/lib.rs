@@ -2,6 +2,8 @@
 mod appimage_fonts;
 mod downloads;
 mod engine;
+#[cfg(any(target_os = "linux", test))]
+mod linux_package;
 mod updates;
 mod window_sizing;
 
@@ -114,7 +116,17 @@ fn reveal_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn runtime_info(app: tauri::AppHandle) -> serde_json::Value {
-    serde_json::json!({ "platform": std::env::consts::OS, "version": app.package_info().version.to_string() })
+    #[cfg(target_os = "linux")]
+    let linux_package = linux_package::recommended();
+    #[cfg(not(target_os = "linux"))]
+    let linux_package: Option<&str> = None;
+    serde_json::json!({
+        "platform": std::env::consts::OS,
+        "version": app.package_info().version.to_string(),
+        // "appimage", "deb", "rpm", "nsis", "app", ... as stamped by the bundler.
+        "bundle": tauri::utils::platform::bundle_type().map(|bundle| bundle.to_string()),
+        "linuxPackage": linux_package,
+    })
 }
 
 #[tauri::command]

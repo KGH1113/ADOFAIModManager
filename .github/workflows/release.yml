@@ -30,11 +30,10 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
-          # deb/rpm use the distribution's WebKitGTK. The AppImage stays so existing
-          # AppImage installs keep updating; its updater cannot switch formats.
+          # Bundles come from prepare-update-release.mjs: deb and rpm, plus the
+          # AppImage up to its last release (LAST_APPIMAGE_VERSION).
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
-            bundles: appimage,deb,rpm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -52,10 +51,16 @@ jobs:
         run: bun scripts/prepare-update-release.mjs "$env:RELEASE_TAG"
         if: runner.os == 'Windows'
       - name: Validate release versions
+        id: release
         if: runner.os != 'Windows'
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: bun scripts/prepare-update-release.mjs "$RELEASE_TAG"
+        run: |
+          bun scripts/prepare-update-release.mjs "$RELEASE_TAG"
+          if [ "$RUNNER_OS" = Linux ]; then
+            bundles="$(bun scripts/prepare-update-release.mjs --linux-bundles "$RELEASE_TAG")"
+            echo "linux_bundles=$bundles" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -82,11 +87,11 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: bun run tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json ${{ matrix.config && format('--config {0}', matrix.config) || '' }}
+        run: bun run tauri build --target ${{ matrix.target }} --bundles ${{ steps.release.outputs.linux_bundles || matrix.bundles }} --config src-tauri/tauri.release.conf.json ${{ matrix.config && format('--config {0}', matrix.config) || '' }}
       - name: Remove bundled libwayland-client from AppImage
         # The bundled copy breaks EGL on newer Wayland systems (EGL_BAD_PARAMETER).
         # Wayland sessions always provide the system library.
-        if: runner.os == 'Linux'
+        if: contains(steps.release.outputs.linux_bundles, 'appimage')
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

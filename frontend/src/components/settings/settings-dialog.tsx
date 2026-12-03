@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
+import { AppImageNotice } from "@/components/updates/appimage-migration";
 import { UpdateStatus } from "@/components/updates/update-provider";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
@@ -51,6 +52,7 @@ export function SettingsDialog() {
             <small>{game.runtime?.version ?? "—"}</small>
           </div>
           <p>{t("settings.aboutHint")}</p>
+          <AppImageNotice />
           <UpdateStatus settings />
         </section>
       </div>

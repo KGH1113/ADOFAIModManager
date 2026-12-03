@@ -3,8 +3,16 @@ import type { InstallationApi } from "./installation/installation-api";
 import type { LogsApi } from "./logs/logs-api";
 import type { ModsApi } from "./mods/mods-api";
 import type { UpdateApi } from "./updates/update-api";
+export interface Runtime {
+  platform: string;
+  version: string;
+  /** How this copy was installed, e.g. "appimage", "deb", "rpm", "nsis" or "app". */
+  bundle: string | null;
+  /** The Linux package that suits this distribution, when there is a clear choice. */
+  linuxPackage: "deb" | "rpm" | null;
+}
 export interface DesktopApi {
-  runtime(): Promise<{ platform: string; version: string }>;
+  runtime(): Promise<Runtime>;
   chooseGame(platform: string): Promise<string | null>;
   chooseArchive(): Promise<string | null>;
   openUrl(url: string): Promise<void>;
