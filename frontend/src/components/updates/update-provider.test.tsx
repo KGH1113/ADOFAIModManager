@@ -71,6 +71,41 @@ describe("update interface", () => {
     await usePreferences.persist.rehydrate();
     expect(usePreferences.getState().autoUpdate).toBe(true);
   });
+  it("asks before installing a startup update and mentions the password for packages", async () => {
+    const api = createMockApi();
+    api.desktop.runtime = async () => ({
+      platform: "linux",
+      version: "0.2.6",
+      bundle: "rpm",
+      linuxPackage: "rpm",
+    });
+    api.updates.check = vi.fn().mockResolvedValue({ version: "0.3.0", notes: "Fixed mod import." });
+    api.updates.install = vi.fn().mockResolvedValue(undefined);
+    mount(api);
+    const dialog = await screen.findByRole("dialog", { name: "A new version is available" });
+    expect(dialog.textContent).toContain("Install version 0.3.0 and restart the app?");
+    await screen.findByText("You may be asked for an administrator password during installation.");
+    expect(dialog.textContent).toContain("Fixed mod import.");
+    expect(api.updates.install).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Update and restart" }));
+    await screen.findByText("Installing the update and restarting…");
+    expect(api.updates.install).toHaveBeenCalledOnce();
+  });
+  it("opens the app with a restart button when the startup prompt is declined", async () => {
+    const api = createMockApi();
+    api.updates.check = vi.fn().mockResolvedValue({ version: "0.3.0", notes: "" });
+    api.updates.install = vi.fn().mockResolvedValue(undefined);
+    mount(api);
+    await screen.findByRole("dialog", { name: "A new version is available" });
+    expect(
+      screen.queryByText("You may be asked for an administrator password during installation."),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Update later" }));
+    await screen.findByText("Workspace");
+    expect(screen.getByText("Version 0.3.0 is ready.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Update and restart" })).toBeTruthy();
+    expect(api.updates.install).not.toHaveBeenCalled();
+  });
   it("shows a deferred download, release notes, and a restart button locked during mod operations", async () => {
     const api = createMockApi();
     let finishDownload!: () => void;

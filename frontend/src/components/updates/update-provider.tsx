@@ -4,6 +4,7 @@ import { useStore } from "zustand";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { Button } from "@/shared/ui/button";
+import { Dialog } from "@/shared/ui/dialog";
 import { useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
 import {
@@ -42,6 +43,7 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
   );
   const state = useStore(controller.store);
   const autoUpdate = usePreferences((preferences) => preferences.autoUpdate);
+  const bundle = useManager().game.runtime?.bundle;
   const { t } = useTranslation();
   useEffect(() => {
     controller.start();
@@ -81,6 +83,35 @@ export function UpdateProvider({ children }: { children: ReactNode }) {
           {state.phase !== "installing" && (
             <Button onClick={() => controller.defer()}>{t("updates.later")}</Button>
           )}
+          <Dialog
+            open={state.confirming}
+            onOpenChange={(open) => {
+              if (!open) controller.defer();
+            }}
+            title={t("updates.confirmTitle")}
+            description={t("updates.confirmDescription", { version: state.update?.version })}
+          >
+            {(bundle === "deb" || bundle === "rpm") && (
+              <p className="update-confirm-note">{t("updates.confirmAdmin")}</p>
+            )}
+            {state.update?.notes && (
+              <details className="update-notes">
+                <summary>{t("updates.notes")}</summary>
+                <p>{state.update.notes}</p>
+              </details>
+            )}
+            <div className="dialog-actions">
+              <Button onClick={() => controller.defer()}>{t("updates.later")}</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void controller.confirm();
+                }}
+              >
+                {t("updates.restart")}
+              </Button>
+            </div>
+          </Dialog>
         </div>
       ) : (
         children

@@ -10,6 +10,8 @@ interface UpdateState {
   update: AppUpdate | null;
   error: boolean;
   checked: boolean;
+  /** The startup update is downloaded and waits for the user to approve installing it. */
+  confirming: boolean;
 }
 
 export function createUpdateController(
@@ -24,6 +26,7 @@ export function createUpdateController(
     update: null,
     error: false,
     checked: false,
+    confirming: false,
   }));
   let running = false;
   let started = false;
@@ -60,14 +63,16 @@ export function createUpdateController(
       await api.download();
       downloaded = true;
       store.setState({ phase: "ready" });
-      // Re-read after downloading: "Later" must revoke startup installation
-      // even if a check or download is still in flight.
-      if (store.getState().startup) await install();
+      // Re-read after downloading: "Later" must revoke the startup prompt
+      // even if a check or download is still in flight. Installing may ask
+      // for an administrator password (deb/rpm), so it always waits for consent.
+      if (store.getState().startup) store.setState({ confirming: true });
     } catch {
       store.setState({ phase: "error", error: true });
     } finally {
       running = false;
-      if (store.getState().phase !== "installing") store.setState({ startup: false });
+      const { phase, confirming } = store.getState();
+      if (phase !== "installing" && !confirming) store.setState({ startup: false });
     }
   }
 
@@ -80,6 +85,14 @@ export function createUpdateController(
       void check();
     },
     defer() {
+      if (store.getState().phase !== "installing")
+        store.setState({ startup: false, confirming: false });
+    },
+    async confirm() {
+      if (!store.getState().confirming) return;
+      store.setState({ confirming: false });
+      await install();
+      // A busy lock leaves the update ready; open the app with the restart button.
       if (store.getState().phase !== "installing") store.setState({ startup: false });
     },
     async restart() {

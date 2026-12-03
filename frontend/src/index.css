@@ -2846,6 +2846,10 @@ input[type="checkbox"]:disabled {
   margin-top: 12px;
   font-size: 12px;
 }
+.update-confirm-note {
+  font-size: 13px;
+  line-height: 1.7;
+}
 .update-notes summary {
   cursor: pointer;
 }

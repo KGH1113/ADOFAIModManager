@@ -2,7 +2,7 @@
 
 ## 사용자 동작
 
-- 배포 앱은 시작할 때 새 버전을 확인하고 다운로드·서명 검증·설치 후 재시작한다.
+- 배포 앱은 시작할 때 새 버전을 확인하고 다운로드·서명 검증까지 마친 뒤, 설치하기 전에 **새 버전이 나왔어요** 창으로 묻는다. **업데이트하고 재시작**을 누르면 설치 후 재시작하고, **나중에 업데이트**를 누르거나 창을 닫으면 받은 파일을 유지한 채 앱을 연다. deb/rpm 설치본은 이 창에서 관리자 암호를 물어볼 수 있다고 알린다.
 - 시작 확인은 최대 10초, 다운로드는 최대 5분으로 제한한다. 실패하면 기존 앱으로 계속 진행한다.
 - 확인·다운로드 중 **나중에 업데이트**를 누르면 바로 앱을 사용할 수 있다. 다운로드는 계속되지만 자동 설치는 취소된다.
 - 실행 중에는 30분마다 확인한다. 창으로 돌아오거나 네트워크가 복구됐을 때도 마지막 확인에서 30분이 지났으면 확인한다.
@@ -49,14 +49,14 @@ GitHub 저장소의 Actions secrets에 다음 값을 등록한다.
 - Windows는 NSIS 설치 프로그램, macOS는 `.app.tar.gz`로 업데이트한다. Linux는 설치한 형식 그대로 `.deb`, `.rpm`, AppImage로 업데이트한다. 업데이터는 `linux-x86_64-deb`·`linux-x86_64-rpm`을 먼저 찾고 없으면 `linux-x86_64`를 쓴다.
 - AppImage 업데이터는 받은 파일을 형식 확인 없이 실행 중인 AppImage 위에 덮어쓴다. 그래서 AppImage 설치본을 deb/rpm으로 옮기는 자동 경로는 없고, `linux-x86_64`에 deb/rpm을 넣으면 AppImage 설치본이 망가진다.
 - AppImage는 0.2.6(`LAST_APPIMAGE_VERSION`)까지만 배포한다. 0.2.6 manifest의 `linux-x86_64`는 AppImage를 가리키고, 그 뒤 manifest에는 `linux-x86_64` 키가 없다. 0.2.6 AppImage는 실행할 때마다 deb/rpm으로 다시 설치하라는 창을 띄우고, 설정에도 같은 안내를 표시한다. 권장 형식은 `/etc/os-release`의 `ID`·`ID_LIKE`로 고르며, 이미지 기반 시스템(`/run/ostree-booted`)에는 권장하지 않는다. 버전을 바꾸려면 스크립트와 `appimage-migration.tsx`의 상수를 함께 고친다.
-- deb/rpm 업데이트는 `pkexec dpkg -i` 또는 `pkexec rpm -U`로 설치하므로 관리자 암호 창이 뜬다. pkexec가 실패하면 zenity·kdialog로 암호를 받아 `sudo`를 쓴다.
+- deb/rpm 업데이트는 `pkexec dpkg -i` 또는 `pkexec rpm -U`로 설치하므로 관리자 암호 창이 뜬다. pkexec가 실패하면 zenity·kdialog로 암호를 받아 `sudo`를 쓴다. 확인과 다운로드에는 권한이 필요 없고, 설치는 항상 사용자가 승인한 뒤에만 시작하므로 암호 창이 예고 없이 뜨지 않는다.
 - deb/rpm은 배포판의 WebKitGTK를 사용한다. AppImage는 빌드 환경(Ubuntu 22.04)의 WebKitGTK를 포함하므로 시스템 라이브러리와 어긋날 수 있다. 시스템 `libwayland-client`를 쓰도록 포함본을 지우고, 실행 시 fontconfig에서 컬러 폰트를 숨겨 COLRv1 컬러 이모지에서 웹 프로세스가 중단되지 않게 한다.
 - macOS는 Apple Silicon(`darwin-aarch64`, macOS 14+)과 Intel(`darwin-x86_64`, macOS 12+)을 별도 빌드로 배포한다. Intel 빌드는 `macos-15-intel` 러너에서 `src-tauri/tauri.intel-mac.conf.json`을 덧씌워 만든다. 두 빌드의 `.app.tar.gz` 이름이 같으므로 릴리스 파일명에 `_aarch64`·`_x64`를 붙여 구분하고, manifest 생성기는 CI 아티팩트 폴더(`update-<target>/`)로 각 아키텍처의 파일을 고른다.
 - 업데이트는 최소 macOS 버전을 확인하지 않으므로, 각 빌드의 `minimumSystemVersion`을 올리면 그보다 낮은 OS 사용자도 실행할 수 없는 업데이트를 받는다. 또 .NET은 자기 하한보다 낮은 버전 지정을 조용히 올려버리므로, `prepare-desktop.mjs`는 빌드된 엔진의 최소 macOS가 앱 설정보다 높으면 빌드를 실패시킨다. 이때는 .NET 버전을 되돌리거나, 실행할 수 없게 되는 사용자를 감안하고 설정의 최소 버전을 올린다.
 - 업데이트 파일은 다운로드 후 서명과 서명된 버전까지 검증한다. 설치 직전에는 네이티브 엔진 잠금과 모드 다운로드 상태도 확인한다.
 - 다운로드는 프로세스 메모리에 보관하므로 설치 전에 앱을 종료하면 다음 실행에서 다시 다운로드한다.
 - 자동화 검사: `bun run check`, `bun run check:release`, `bun run check:desktop`, `bun run frontend:build`.
-- 상태 전이 테스트는 시작 설치, 나중에 설치, 중복 확인, 주기 확인, 작업 잠금, 다운로드·검증 실패, 설치 실패 후 재시도를 다룬다. 화면 테스트는 Strict Mode에서 한 번 확인하는지와 재시작 버튼 잠금을 검증한다.
+- 상태 전이 테스트는 시작 시 설치 확인 창, 확인 창 거절, 나중에 설치, 자동 업데이트 끔, 중복 확인, 주기 확인, 작업 잠금, 다운로드·검증 실패, 설치 실패 후 재시도를 다룬다. 화면 테스트는 Strict Mode에서 한 번 확인하는지, 확인 창의 승인·거절과 deb/rpm 암호 안내, 자동 업데이트 전환, 재시작 버튼 잠금을 검증한다.
 - 실제 OS의 앱 교체·재시작은 공개 릴리스 전 플랫폼별 배포본으로 확인해야 한다. 단위 테스트는 이 과정을 대체하지 않는다.
 
 공식 동작: [Tauri Updater](https://v2.tauri.app/plugin/updater/), [macOS 서명](https://v2.tauri.app/distribute/sign/macos/), [Windows 서명](https://v2.tauri.app/distribute/sign/windows/).
