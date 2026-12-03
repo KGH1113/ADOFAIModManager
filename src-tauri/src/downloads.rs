@@ -1,10 +1,12 @@
-use std::{collections::HashMap, time::Duration};
+use std::{collections::HashMap, future::Future, time::Duration};
 use tempfile::{Builder, TempPath};
 use tokio::{io::AsyncWriteExt, sync::Mutex};
 use tokio_util::sync::CancellationToken;
 
 pub const CATALOG_URL: &str = "https://api.tuforums.com/v2/mods";
 const MAX_ZIP: u64 = 512 * 1024 * 1024;
+const MAX_CATALOG: usize = 8 * 1024 * 1024;
+const ATTEMPTS: u32 = 3;
 
 #[derive(Default)]
 pub struct Downloads {
@@ -65,6 +67,102 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Why one attempt at a request failed.
+enum Failure {
+    /// The connection dropped, timed out, or the server was briefly unavailable.
+    Retry(String),
+    /// Trying again would fail the same way.
+    Fatal(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Fatal(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self::Fatal(message.into())
+    }
+}
+
+/// reqwest's message stops at "error sending request for url (...)"; its
+/// sources say what actually happened, such as a reset connection.
+fn describe(error: &reqwest::Error) -> String {
+    let mut message = error.to_string();
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        let text = cause.to_string();
+        if !message.contains(&text) {
+            message.push_str(": ");
+            message.push_str(&text);
+        }
+        source = cause.source();
+    }
+    message
+}
+
+fn classify(error: reqwest::Error) -> Failure {
+    let transient = error.is_connect()
+        || error.is_timeout()
+        || error.is_request()
+        || error.is_body()
+        || error.status().is_some_and(|status| {
+            status.is_server_error()
+                || status == reqwest::StatusCode::REQUEST_TIMEOUT
+                || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+        });
+    let message = describe(&error);
+    if transient {
+        Failure::Retry(message)
+    } else {
+        Failure::Fatal(message)
+    }
+}
+
+/// Runs `attempt` up to `ATTEMPTS` times, waiting 0.4 s and then 0.8 s after
+/// failures that may clear up on their own. Some networks reset a share of
+/// connections to GitHub, so one bad handshake should not end a download.
+async fn retry<T, F, Fut>(mut attempt: F) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<T, Failure>>,
+{
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        match attempt().await {
+            Ok(value) => return Ok(value),
+            Err(Failure::Fatal(message)) => return Err(message),
+            Err(Failure::Retry(message)) if tries == ATTEMPTS => {
+                return Err(format!("Failed after {ATTEMPTS} attempts: {message}"));
+            }
+            Err(Failure::Retry(_)) => {
+                tokio::time::sleep(Duration::from_millis(400 << (tries - 1))).await;
+            }
+        }
+    }
+}
+
+/// Reads a small JSON response, so one request is one retryable attempt.
+async fn read_catalog(request: reqwest::RequestBuilder, limit: usize) -> Result<Vec<u8>, Failure> {
+    let mut response = request
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(classify)?;
+    let mut data = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(classify)? {
+        if data.len() + chunk.len() > limit {
+            return Err("Catalog response is too large.".into());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    Ok(data)
+}
+
 #[derive(serde::Deserialize)]
 struct CatalogPage {
     mods: Vec<serde_json::Value>,
@@ -88,23 +186,16 @@ pub async fn catalog() -> Result<serde_json::Value, String> {
     let mut offset = 0usize;
     let mut total_bytes = 0usize;
     loop {
-        let mut response = client
-            .get(CATALOG_URL)
-            .timeout(Duration::from_secs(15))
-            .query(&[("limit", 100), ("offset", offset)])
-            .send()
-            .await
-            .map_err(|e| e.to_string())?
-            .error_for_status()
-            .map_err(|e| e.to_string())?;
-        let mut data = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-            total_bytes += chunk.len();
-            if total_bytes > 8 * 1024 * 1024 {
-                return Err("Catalog response is too large.".into());
-            }
-            data.extend_from_slice(&chunk);
-        }
+        let data = retry(|| {
+            read_catalog(
+                client
+                    .get(CATALOG_URL)
+                    .query(&[("limit", 100), ("offset", offset)]),
+                MAX_CATALOG - total_bytes,
+            )
+        })
+        .await?;
+        total_bytes += data.len();
         let page = parse_catalog_page(&data, offset)?;
         offset += page.mods.len();
         mods.extend(page.mods);
@@ -132,32 +223,29 @@ fn catalog_detail_url(slug: &str) -> Result<reqwest::Url, String> {
 }
 
 pub async fn catalog_details(slug: &str) -> Result<serde_json::Value, String> {
-    let mut response = client()?
-        .get(catalog_detail_url(slug)?)
-        .timeout(Duration::from_secs(15))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
-    let mut data = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
-        if data.len() + chunk.len() > 8 * 1024 * 1024 {
-            return Err("Catalog response is too large.".into());
-        }
-        data.extend_from_slice(&chunk);
-    }
+    let client = client()?;
+    let url = catalog_detail_url(slug)?;
+    let data = retry(|| read_catalog(client.get(url.clone()), MAX_CATALOG)).await?;
     serde_json::from_slice(&data).map_err(|_| "Catalog detail response is invalid.".into())
 }
 
 pub async fn download(url: &str) -> Result<TempPath, String> {
-    let mut response = client()?
-        .get(platform_download_url(url, std::env::consts::OS)?)
+    let url = platform_download_url(url, std::env::consts::OS)?;
+    download_from(&client()?, url).await
+}
+
+async fn download_from(client: &reqwest::Client, url: reqwest::Url) -> Result<TempPath, String> {
+    retry(|| download_once(client, url.clone())).await
+}
+
+/// Each attempt writes a fresh temporary file; a failed one is deleted on drop.
+async fn download_once(client: &reqwest::Client, url: reqwest::Url) -> Result<TempPath, Failure> {
+    let mut response = client
+        .get(url)
         .send()
         .await
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(classify)?;
     if response.content_length().unwrap_or(0) > MAX_ZIP {
         return Err("The mod archive is larger than 512 MB.".into());
     }
@@ -171,7 +259,7 @@ pub async fn download(url: &str) -> Result<TempPath, String> {
     let mut file = tokio::fs::File::from_std(file);
     let mut total = 0;
     let mut signature = Vec::with_capacity(4);
-    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(chunk) = response.chunk().await.map_err(classify)? {
         total += chunk.len() as u64;
         if total > MAX_ZIP {
             return Err("The mod archive is larger than 512 MB.".into());
@@ -379,6 +467,74 @@ mod tests {
             println!("Official {identifier} download passed native ZIP inspection");
         }
         assert!(!fixture.path().join("Mods").exists());
+    }
+
+    /// Serves one scripted reply per connection: `None` reads the request and
+    /// hangs up without answering, like a dropped connection.
+    fn serve(
+        replies: Vec<Option<&'static [u8]>>,
+    ) -> (reqwest::Url, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/mod.zip", listener.local_addr().unwrap());
+        let accepted = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = accepted.clone();
+        std::thread::spawn(move || {
+            for reply in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                if let Some(reply) = reply {
+                    stream.write_all(reply).unwrap();
+                }
+            }
+        });
+        (reqwest::Url::parse(&url).unwrap(), accepted)
+    }
+
+    const ZIP_REPLY: &[u8] =
+        b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\nPK\x03\x04data";
+    const UNAVAILABLE_REPLY: &[u8] =
+        b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+    const NOT_FOUND_REPLY: &[u8] =
+        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+    #[tokio::test]
+    async fn downloads_retry_dropped_connections_and_server_errors() {
+        let (url, accepted) = serve(vec![None, Some(UNAVAILABLE_REPLY), Some(ZIP_REPLY)]);
+        let archive = download_from(&reqwest::Client::new(), url).await.unwrap();
+        assert_eq!(std::fs::read(&archive).unwrap(), b"PK\x03\x04data");
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn downloads_report_the_underlying_cause_after_the_last_attempt() {
+        let (url, accepted) = serve(vec![None, None, None]);
+        let error = download_from(&reqwest::Client::new(), url)
+            .await
+            .unwrap_err();
+        assert!(error.starts_with("Failed after 3 attempts: "), "{error}");
+        assert!(
+            error.contains("connection closed before message completed"),
+            "{error}"
+        );
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn downloads_do_not_retry_permanent_failures() {
+        // A retry would receive the ZIP and succeed.
+        let (url, accepted) = serve(vec![Some(NOT_FOUND_REPLY), Some(ZIP_REPLY)]);
+        let error = download_from(&reqwest::Client::new(), url)
+            .await
+            .unwrap_err();
+        assert!(error.contains("404 Not Found"), "{error}");
+        assert!(!error.contains("attempts"), "{error}");
+        assert_eq!(accepted.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
