@@ -1,4 +1,5 @@
-#[cfg(any(target_os = "linux", test))]
+// Its tests use Unix paths, which are not absolute on Windows.
+#[cfg(any(target_os = "linux", all(test, unix)))]
 mod appimage_fonts;
 mod downloads;
 mod engine;
