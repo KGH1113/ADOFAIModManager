@@ -31,6 +31,13 @@ export function ElementTourMedia({ topic }: { topic: TourTopic }) {
       <div className="tour-frame">
         {topic === "effects" ? (
           <EffectComparison />
+        ) : topic === "input" ? (
+          // The clip puts the blocker off on the left half and on on the right.
+          <div className="tour-split">
+            <PreviewVideo key={topic} kind={clips[topic]} name={text("clip")} />
+            <span>{text("off")}</span>
+            <span>{text("on")}</span>
+          </div>
         ) : (
           <PreviewVideo key={topic} kind={clips[topic]} name={text("clip")} />
         )}
