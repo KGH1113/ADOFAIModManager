@@ -5,10 +5,12 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowUpRight01Icon,
+  BookOpen01Icon,
   Calendar03Icon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
   Copy01Icon,
+  DashboardSquare02Icon,
   Delete02Icon,
   Download01Icon,
   FavouriteIcon,
@@ -29,10 +31,14 @@ import {
   SlidersHorizontalIcon,
   Tick01Icon,
   UserIcon,
+  ViewIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 const icons = {
+  book: BookOpen01Icon,
+  layout: DashboardSquare02Icon,
+  eye: ViewIcon,
   copy: Copy01Icon,
   calendar: Calendar03Icon,
   heart: FavouriteIcon,

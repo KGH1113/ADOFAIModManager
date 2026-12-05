@@ -205,6 +205,89 @@ describe("desktop user journeys", () => {
     await user.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(install).toHaveBeenCalledWith(path, { token: expect.any(String) }));
   });
+
+  it("lets a new player practice placing accuracy before installing, then shows both apps on first launch", async () => {
+    const api = createMockApi();
+    await api.installation.execute("/Preview/ADanceOfFireAndIce.app", "install");
+    const install = vi.spyOn(api.mods, "install");
+    usePreferences.setState({ onboarding: { step: "element", readyBack: "modSettings" } });
+    const user = userEvent.setup();
+    mount(api);
+
+    await user.click(
+      await screen.findByRole("button", { name: i18n.t("elementTour.overlay.lesson") }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    for (const step of ["overlay-home", "add", "text", "value"]) {
+      const button = i18n.t(`elementGuide.button.${step}`);
+      await user.click(
+        dialog.getByRole("button", { name: i18n.t("elementGuide.practice", { button }) }),
+      );
+    }
+    const position = dialog.getByRole("slider", {
+      name: i18n.t("elementReplay.drag"),
+    }) as HTMLInputElement;
+    fireEvent.change(position, { target: { value: position.max } });
+    await user.click(dialog.getByRole("button", { name: i18n.t("elementReplay.show") }));
+    expect(dialog.getByAltText(i18n.t("elementGuide.place.alt"))).toBeTruthy();
+    await user.click(dialog.getByRole("button", { name: i18n.t("elementGuide.done") }));
+    expect(install).not.toHaveBeenCalled();
+
+    await user.click(screen.getByTestId("install-element"));
+    expect(
+      await screen.findByRole("heading", { name: i18n.t("elementTour.launch.title") }),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "ElementNote" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: i18n.t("elementTour.launch.keyLesson") }));
+    expect(screen.getByRole("heading", { name: i18n.t("elementGuide.output.title") })).toBeTruthy();
+  });
+  it("opens the Element guide from its installed row and returns focus to the same library", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi();
+    await api.installation.execute(path, "install");
+    usePreferences.setState({ page: "mods", welcomeOpen: false, completed: true, gamePath: path });
+    mount(api);
+    const user = userEvent.setup();
+    const guideName = i18n.t("elementGuide.open");
+    expect(guideName).not.toBe("elementGuide.open");
+    await screen.findByRole("heading", { name: "No mods installed" });
+    expect(screen.queryByRole("button", { name: guideName })).toBeNull();
+
+    await user.click(screen.getByTestId("nav-catalog"));
+    await user.click(await screen.findByRole("button", { name: "Element" }));
+    await user.click(await screen.findByRole("button", { name: "Download and install" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Confirm mod installation" });
+    await user.click(within(confirmation).getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByTestId("nav-mods"));
+    const openGuide = await screen.findByRole("button", { name: guideName });
+    const enabled = await screen.findByRole("checkbox", { name: /Element/ });
+    await user.click(enabled);
+    await waitFor(() => expect((enabled as HTMLInputElement).checked).toBe(false));
+    await user.click(openGuide);
+    const guide = await screen.findByRole("dialog", { name: i18n.t("elementGuide.title") });
+    expect(guide.contains(document.activeElement)).toBe(true);
+    await user.click(within(guide).getByRole("button", { name: i18n.t("elementGuide.next") }));
+    await user.keyboard("{Control>}1{/Control}");
+    expect(usePreferences.getState().page).toBe("mods");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(openGuide);
+    expect((enabled as HTMLInputElement).checked).toBe(false);
+    await user.click(openGuide);
+    const reopened = await screen.findByRole("dialog", { name: i18n.t("elementGuide.title") });
+    expect(
+      within(reopened).getByRole("heading", { name: i18n.t("elementGuide.add.title") }),
+    ).toBeTruthy();
+    await user.click(within(reopened).getByRole("button", { name: i18n.t("elementGuide.back") }));
+    await waitFor(() => expect(document.activeElement).toBe(openGuide));
+    expect(usePreferences.getState()).toMatchObject({
+      page: "mods",
+      completed: true,
+      welcomeOpen: false,
+    });
+  });
   it("shows update lookup failures and allows retry", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi();
@@ -406,16 +489,11 @@ describe("desktop user journeys", () => {
       ),
     ).toBe(true);
     await user.click(screen.getByRole("button", { name: "Got it" }));
-    await user.click(await screen.findByTestId("install-jrp"));
-    await waitFor(() => expect(screen.getByTestId("install-jrp").textContent).toBe("Installed"));
-    expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "jrp-defaults");
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "Key bindings" });
-    await user.click(await screen.findByRole("button", { name: "Save & continue" }));
-    await user.click(await screen.findByTestId("install-chatter"));
+    await user.click(await screen.findByTestId("install-element"));
     await waitFor(() =>
-      expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults"),
+      expect(screen.getByTestId("install-element").textContent).toBe("Installed"),
     );
+    expect(setup).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "Continue" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     const skipTufIntro = await screen.findByRole("button", { name: "Skip" });
@@ -435,6 +513,7 @@ describe("desktop user journeys", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "More mods" });
     expect(screen.queryByRole("heading", { name: "PACL2" })).toBeNull();
+    expect(screen.queryByTestId("install-effects")).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Recommended settings" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continue" }));

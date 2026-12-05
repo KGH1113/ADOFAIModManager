@@ -4,9 +4,7 @@ export const onboardingSteps = [
   "alpha",
   "installation",
   "modSettings",
-  "jrp",
-  "keyBindings",
-  "chatter",
+  "element",
   "tufIntro",
   "tuf",
   "more",
@@ -18,17 +16,14 @@ export interface OnboardingState {
   readyBack: OnboardingStep;
 }
 export type OnboardingEvent = "continue" | "returning" | "new" | "next" | "defer" | "back";
-export const setupSteps = (alphaInstalled: boolean, jrpInstalled = true) =>
-  onboardingSteps.filter(
-    (step) => (!alphaInstalled || step !== "alpha") && (jrpInstalled || step !== "keyBindings"),
-  );
+export const setupSteps = (alphaInstalled: boolean) =>
+  onboardingSteps.filter((step) => !alphaInstalled || step !== "alpha");
 export function transition(
   state: OnboardingState,
   event: OnboardingEvent,
   alphaInstalled = false,
-  jrpInstalled = true,
 ): OnboardingState {
-  const sequence = setupSteps(alphaInstalled, jrpInstalled);
+  const sequence = setupSteps(alphaInstalled);
   switch (event) {
     case "continue":
       return state.step === "welcome" ? { ...state, step: "experience" } : state;
@@ -64,17 +59,7 @@ export interface RecommendedMod {
 }
 export const recommendations = {
   jalib: { installedId: "JALib", name: "JALib", slug: "jalib" },
-  jrp: {
-    installedId: "JipperResourcePack",
-    name: "JipperResourcePack",
-    slug: "jrp",
-    dependencies: ["jalib"],
-  },
-  chatter: {
-    installedId: "KeyboardChatterBlocker",
-    name: "Keyboard Chatter Blocker",
-    slug: "keyboardchatterblocker",
-  },
+  element: { installedId: "Element", name: "Element", slug: "element" },
   tufLite: {
     installedId: "TUFHelperLite",
     name: "TUFHelperLite",
@@ -102,8 +87,7 @@ export const recommendations = {
 } satisfies Record<string, RecommendedMod>;
 export type RecommendationKey =
   | "jalib"
-  | "jrp"
-  | "chatter"
+  | "element"
   | "tufLite"
   | "tuf"
   | "countdown"
@@ -111,7 +95,9 @@ export type RecommendationKey =
   | "youtube"
   | "effects"
   | "ipc";
-export const moreMods: RecommendationKey[] = ["countdown", "calibration", "youtube", "effects"];
+const moreMods: RecommendationKey[] = ["countdown", "calibration", "youtube", "effects"];
+export const moreModsFor = (elementEnabled: boolean) =>
+  elementEnabled ? moreMods.filter((key) => key !== "effects") : moreMods;
 export type OnboardingSetup =
   | "jrp-defaults"
   | "chatter-defaults"

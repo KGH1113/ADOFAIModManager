@@ -10,6 +10,7 @@ import { type RecommendedMod, recommendations } from "@/models/onboarding/onboar
 
 type PreviewMod = RecommendedMod & { version: string };
 const previewVersions: Record<string, string> = {
+  element: "1.6.0",
   jalib: "1.0.0.45 beta45",
   jrp: "1.5.2.0",
   keyboardchatterblocker: "0.1.3",
@@ -40,7 +41,13 @@ export function createMockApi(): AppApi {
     mods: [],
     log: [],
   };
-  const items: PreviewMod[] = Object.values(recommendations).map((item) => ({
+  const jrp = { installedId: "JipperResourcePack", name: "JipperResourcePack", slug: "jrp" };
+  const chatter = {
+    installedId: "KeyboardChatterBlocker",
+    name: "Keyboard Chatter Blocker",
+    slug: "keyboardchatterblocker",
+  };
+  const items: PreviewMod[] = [jrp, chatter, ...Object.values(recommendations)].map((item) => ({
     ...item,
     version: previewVersions[item.slug],
   }));
@@ -66,10 +73,10 @@ export function createMockApi(): AppApi {
     }),
   );
   const historicalItems: PreviewMod[] = ["0.1.2", "0.1.1"].map((version) => ({
-    ...recommendations.chatter,
+    ...chatter,
     version,
   }));
-  let current: PreviewMod = items[1];
+  let current: PreviewMod = items[0];
   let keyBindings: JrpKeyBindings = { style: 10, layouts: copyKeyLayouts(defaultKeyLayouts) };
   let ummShortcut = { keyCode: "F10", modifiers: 1 };
   const archives = new Map<string, PreviewMod>();

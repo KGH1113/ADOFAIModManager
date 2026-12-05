@@ -49,6 +49,39 @@ async function main() {
   const api = preview
     ? (await import("@/mocks/create-mock-api")).createMockApi()
     : createProductionApi(createTauriClient());
+  if (preview) {
+    const params = new URLSearchParams(location.search);
+    const concept = params.get("element");
+    if (
+      ["quick", "explore", "guide", "showcase", "studio", "tour", "first-run"].includes(
+        concept ?? "",
+      )
+    ) {
+      const { usePreferences } = await import("@/state/preferences/preferences-store");
+      const game = await api.installation.load(null);
+      if (game.gamePath) {
+        await api.installation.execute(game.gamePath, "install");
+        if (concept === "first-run") {
+          const { tufDownloadUrl } = await import("@/models/catalog/catalog-model");
+          const elementMod = await api.catalog.details("element");
+          const token = await api.catalog.download(
+            tufDownloadUrl("element", elementMod.version),
+            crypto.randomUUID(),
+          );
+          await api.mods.install(game.gamePath, { token });
+        }
+      }
+      const language = params.get("lang");
+      usePreferences.setState({
+        hydrated: true,
+        welcomeOpen: true,
+        onboarding: { step: "element", readyBack: "modSettings" },
+        ...((language === "ko" || language === "en" || language === "es" || language === "zh") && {
+          language,
+        }),
+      });
+    }
+  }
   root.render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>

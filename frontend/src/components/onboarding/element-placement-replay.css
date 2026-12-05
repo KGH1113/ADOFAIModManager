@@ -1,0 +1,60 @@
+.element-placement-replay {
+  margin-top: 14px;
+}
+.placement-film-stage {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #101010;
+}
+.placement-film {
+  display: block;
+  width: min(100%, 53.34vh, 488px);
+  aspect-ratio: 16 / 9;
+  position: relative;
+  background-size: 400% 200%;
+  background-repeat: no-repeat;
+}
+.placement-film input {
+  appearance: none;
+  opacity: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  margin: 0;
+  touch-action: none;
+  cursor: ns-resize;
+}
+.placement-film-stage:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.placement-film-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 10px;
+  margin-top: 9px;
+}
+.placement-film-actions > .button {
+  margin-left: auto;
+}
+.placement-film-hint {
+  display: grid;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.placement-film-hint strong {
+  font-weight: 550;
+}
+.placement-film-hint span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}

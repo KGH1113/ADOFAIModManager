@@ -229,6 +229,47 @@ pub async fn catalog_details(slug: &str) -> Result<serde_json::Value, String> {
     serde_json::from_slice(&data).map_err(|_| "Catalog detail response is invalid.".into())
 }
 
+// Element's TUF entry can point to a GitHub release page shared by both platforms.
+// Resolve only that publisher's tagged page. Direct TUF archives continue unchanged.
+fn element_release_archive(
+    request: &reqwest::Url,
+    release: &reqwest::Url,
+    platform: &str,
+) -> Result<Option<reqwest::Url>, String> {
+    let request_parts: Vec<_> = request.path_segments().into_iter().flatten().collect();
+    if request.host_str() != Some("api.tuforums.com")
+        || request.port().is_some()
+        || !matches!(
+            request_parts.as_slice(),
+            ["v2", "mods", "element", "download"] | ["v2", "mods", "element", _, "download"]
+        )
+        || release.host_str() != Some("github.com")
+        || release.port().is_some()
+    {
+        return Ok(None);
+    }
+    let Some(tag) = release
+        .path()
+        .strip_prefix("/KGH1113/Element/releases/tag/")
+    else {
+        return Ok(None);
+    };
+    if tag.is_empty()
+        || !tag
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
+    {
+        return Err("Invalid Element release tag.".into());
+    }
+    if !matches!(platform, "windows" | "macos") {
+        return Err("Element is available for Windows and macOS.".into());
+    }
+    let url = format!(
+        "https://github.com/KGH1113/Element/releases/download/{tag}/Element-{platform}.zip"
+    );
+    Ok(Some(https_url(&url)?))
+}
+
 pub async fn download(url: &str) -> Result<TempPath, String> {
     let url = platform_download_url(url, std::env::consts::OS)?;
     download_from(&client()?, url).await
@@ -241,11 +282,19 @@ async fn download_from(client: &reqwest::Client, url: reqwest::Url) -> Result<Te
 /// Each attempt writes a fresh temporary file; a failed one is deleted on drop.
 async fn download_once(client: &reqwest::Client, url: reqwest::Url) -> Result<TempPath, Failure> {
     let mut response = client
-        .get(url)
+        .get(url.clone())
         .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(classify)?;
+    if let Some(archive) = element_release_archive(&url, response.url(), std::env::consts::OS)? {
+        response = client
+            .get(archive)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(classify)?;
+    }
     if response.content_length().unwrap_or(0) > MAX_ZIP {
         return Err("The mod archive is larger than 512 MB.".into());
     }
@@ -290,6 +339,34 @@ fn is_zip(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn element_resolves_its_catalog_release_page_to_the_matching_platform_archive() {
+        let request = https_url(&format!("{CATALOG_URL}/element/1.6.0/download")).unwrap();
+        let release = https_url("https://github.com/KGH1113/Element/releases/tag/v1.6.0").unwrap();
+        for platform in ["windows", "macos"] {
+            let archive = element_release_archive(&request, &release, platform)
+                .unwrap()
+                .unwrap();
+            assert_eq!(archive.as_str(), format!("https://github.com/KGH1113/Element/releases/download/v1.6.0/Element-{platform}.zip"));
+            assert_eq!(
+                element_release_archive(&request, &archive, platform).unwrap(),
+                None
+            );
+        }
+        assert!(element_release_archive(&request, &release, "linux").is_err());
+        let other = https_url(&format!("{CATALOG_URL}/some-mod/download")).unwrap();
+        assert_eq!(
+            element_release_archive(&other, &release, "macos").unwrap(),
+            None
+        );
+        let other_publisher =
+            https_url("https://github.com/Other/Element/releases/tag/v1.6.0").unwrap();
+        assert_eq!(
+            element_release_archive(&request, &other_publisher, "macos").unwrap(),
+            None
+        );
+    }
+
     #[test]
     fn detail_urls_stay_within_the_public_mod_endpoint() {
         assert_eq!(
@@ -436,6 +513,7 @@ mod tests {
             .unwrap();
         }
         for (url, identifier) in [
+            ("https://api.tuforums.com/v2/mods/element/download", "Element"),
             (
                 "https://github.com/Jongye0l/JALib/releases/download/v1.0.0.45/JALib.zip",
                 "JALib",

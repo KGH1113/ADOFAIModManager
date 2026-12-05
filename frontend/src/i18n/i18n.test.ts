@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { resolveLanguage } from "./i18n";
-import en from "./locales/en/common.json";
-import es from "./locales/es/common.json";
-import ko from "./locales/ko/common.json";
-import zh from "./locales/zh/common.json";
+import i18n, { resolveLanguage } from "./i18n";
+
+const [en, es, ko, zh] = ["en", "es", "ko", "zh"].map((lang) =>
+  i18n.getResourceBundle(lang, "translation"),
+);
 
 describe("localization", () => {
   it("keeps all supported languages in sync", () => {

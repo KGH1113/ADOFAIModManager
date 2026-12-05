@@ -1,0 +1,239 @@
+.element-field-guide {
+  --guide-rule: var(--border);
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+}
+.field-guide-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 0 16px;
+}
+.field-guide-header h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.4;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.field-guide-layout {
+  display: grid;
+  grid-template-columns: minmax(155px, 0.32fr) minmax(0, 1fr);
+  border-top: 1px solid var(--guide-rule);
+  min-height: 0;
+  flex: 1;
+}
+.field-guide-topics {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 17px 12px 12px 0;
+  border-right: 1px solid var(--guide-rule);
+}
+.field-guide-topics button,
+.field-guide-pages button {
+  cursor: pointer;
+  font: inherit;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: 0;
+}
+.field-guide-topics button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: start;
+  line-height: 1.45;
+  padding: 11px 9px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 7px;
+  word-break: keep-all;
+}
+.field-guide-topics svg {
+  flex: 0 0 auto;
+}
+.field-guide-topics button[aria-current],
+.field-guide-topics button:hover,
+.field-guide-pages button:hover {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+.field-guide-topics button:focus-visible,
+.field-guide-pages button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.field-guide-reader {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.field-guide-sheet {
+  padding: 20px clamp(16px, 3vw, 32px) 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.field-guide-step-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.field-guide-caption h3 {
+  margin: 6px 0;
+  line-height: 1.2;
+  font-size: clamp(20px, 2.25vw, 27px);
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  word-break: keep-all;
+}
+.field-guide-caption h3:focus {
+  outline: none;
+}
+.field-guide-caption p {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.field-guide-example {
+  margin: 16px 0 0;
+}
+.field-guide-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+.field-guide-hint::before {
+  content: "";
+  width: 10px;
+  height: 8px;
+  border: 1.5px solid var(--primary);
+  border-radius: 2px;
+  flex: none;
+}
+.field-guide-photo {
+  background: #101012;
+  border: 1px solid var(--guide-rule);
+  border-radius: var(--radius);
+  height: clamp(126px, 31vh, 268px);
+  padding: 14px;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.field-guide-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+.field-guide-image-bounds {
+  position: relative;
+  width: min(100cqw, calc(100cqh * var(--photo-ratio)));
+  aspect-ratio: var(--photo-ratio);
+}
+.field-guide-photo-target {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 5px;
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  background: transparent;
+  box-shadow: 0 0 0 1px #111;
+  cursor: pointer;
+}
+.field-guide-photo-target:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.field-guide-photo-target:focus-visible {
+  outline: 3px solid white;
+  box-shadow: 0 0 0 5px var(--primary);
+}
+.field-guide-controls {
+  padding: 9px clamp(12px, 2.2vw, 25px);
+  border-top: 1px solid var(--guide-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.field-guide-pages,
+.field-guide-arrows {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.field-guide-pages button {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 550;
+}
+.field-guide-pages button[aria-current] {
+  color: var(--background);
+  background: var(--foreground);
+}
+@media (max-height: 640px) {
+  .field-guide-sheet {
+    padding-block: 11px;
+  }
+  .field-guide-header {
+    padding-bottom: 9px;
+  }
+  .field-guide-example {
+    margin-top: 10px;
+  }
+  .field-guide-photo {
+    height: clamp(126px, 32vh, 205px);
+  }
+}
+@media (max-width: 680px) {
+  .field-guide-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .field-guide-topics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 6px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--guide-rule);
+  }
+  .field-guide-topics button {
+    padding-block: 6px;
+  }
+  .field-guide-reader {
+    flex: 1;
+  }
+  .field-guide-sheet {
+    padding-inline: 3px;
+  }
+  .field-guide-controls {
+    padding-inline: 0;
+  }
+}

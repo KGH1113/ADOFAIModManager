@@ -5,7 +5,7 @@ import { useManager } from "@/app/manager-provider";
 import { PreviewVideo } from "@/components/onboarding/preview-video";
 import type { useRecommendations } from "@/hooks/mods/use-recommendations";
 import {
-  moreMods,
+  moreModsFor,
   type RecommendationKey,
   recommendations,
 } from "@/models/onboarding/onboarding-model";
@@ -42,7 +42,7 @@ function InstallAllButton({
     </Button>
   );
 }
-function InstallButton({ modKey, flow }: { modKey: RecommendationKey; flow: Flow }) {
+export function InstallButton({ modKey, flow }: { modKey: RecommendationKey; flow: Flow }) {
   const { t } = useTranslation();
   const { game, locked } = useManager();
   const mod = recommendations[modKey];
@@ -50,22 +50,39 @@ function InstallButton({ modKey, flow }: { modKey: RecommendationKey; flow: Flow
     (m) => m.installed && m.id.toLowerCase() === mod.installedId.toLowerCase(),
   );
   const retry = flow.failed === modKey;
+  const unsupported = modKey === "element" && game.runtime?.platform === "linux" && !installed;
   return (
     <Button
       variant={installed && !retry ? "secondary" : "primary"}
-      disabled={locked || !game.data?.installed || game.data.gameRunning || (installed && !retry)}
+      disabled={
+        unsupported ||
+        locked ||
+        !game.data?.installed ||
+        game.data.gameRunning ||
+        (installed && !retry)
+      }
       pending={flow.active?.key === modKey}
       onClick={() => {
         void flow.install(modKey);
       }}
       data-testid={`install-${modKey}`}
     >
-      {!flow.active && <Icon name={installed && !retry ? "check" : "download"} size={16} />}
-      {t(retry ? "onboarding.retry" : installed ? "onboarding.mods.installed" : "common.install")}
+      {!flow.active && !unsupported && (
+        <Icon name={installed && !retry ? "check" : "download"} size={16} />
+      )}
+      {t(
+        unsupported
+          ? "onboarding.element.unsupported"
+          : retry
+            ? "onboarding.retry"
+            : installed
+              ? "onboarding.mods.installed"
+              : "common.install",
+      )}
     </Button>
   );
 }
-function Progress({ flow }: { flow: Flow }) {
+export function Progress({ flow }: { flow: Flow }) {
   const { t } = useTranslation();
   const { game } = useManager();
   return (
@@ -85,58 +102,6 @@ function Progress({ flow }: { flow: Flow }) {
       )}
       {game.data?.gameRunning && <p className="inline-warning">{t("onboarding.umm.quitGame")}</p>}
     </>
-  );
-}
-export function RecommendationStep({
-  kind,
-  flow,
-  next,
-}: {
-  kind: "jrp" | "chatter";
-  flow: Flow;
-  next(): void;
-}) {
-  const { t } = useTranslation();
-  const { game, locked } = useManager();
-  const mod = recommendations[kind];
-  const installed = game.data?.mods.some(
-    (m) => m.installed && m.id.toLowerCase() === mod.installedId.toLowerCase(),
-  );
-  return (
-    <div className="recommendation-step">
-      <div className="recommendation-sidebar">
-        <div className="recommendation-heading">
-          <div>
-            <h1 id="onboarding-title" tabIndex={-1}>
-              {mod.name}
-            </h1>
-            <p>{t(`onboarding.recommend.${kind}.description`)}</p>
-          </div>
-        </div>
-        {kind === "jrp" && (
-          <p className="recommendation-note">{t("onboarding.recommend.jrp.note")}</p>
-        )}
-        <Progress flow={flow} />
-        <footer className="recommendation-actions">
-          <div>
-            <InstallButton modKey={kind} flow={flow} />
-            <Button
-              variant={installed ? "primary" : "ghost"}
-              disabled={locked}
-              onClick={() => {
-                next();
-              }}
-            >
-              {t(installed ? "onboarding.continue" : "onboarding.skip")}
-              <Icon name="right" />
-            </Button>
-          </div>
-        </footer>
-      </div>
-      <div className="recommendation-media">
-        <PreviewVideo kind={kind} name={mod.name} />
-      </div>
-    </div>
   );
 }
 
@@ -217,7 +182,12 @@ export function TufStep({ flow, next }: { flow: Flow; next(): void }) {
 }
 export function MoreModsStep({ flow, next }: { flow: Flow; next(): void }) {
   const { t } = useTranslation();
-  const { locked } = useManager();
+  const { locked, game } = useManager();
+  const moreMods = moreModsFor(
+    !!game.data?.mods.some(
+      (mod) => mod.installed && mod.enabled && mod.id.toLowerCase() === "element",
+    ),
+  );
   const listRef = useRef<HTMLUListElement>(null);
   const [hasMoreBelow, setHasMoreBelow] = useState(false);
   useEffect(() => {
