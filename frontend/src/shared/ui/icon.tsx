@@ -5,7 +5,6 @@ import {
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowUpRight01Icon,
-  BookOpen01Icon,
   Calendar03Icon,
   Cancel01Icon,
   CheckmarkCircle01Icon,
@@ -36,7 +35,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 
 const icons = {
-  book: BookOpen01Icon,
   layout: DashboardSquare02Icon,
   eye: ViewIcon,
   copy: Copy01Icon,

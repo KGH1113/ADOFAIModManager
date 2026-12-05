@@ -22,7 +22,7 @@ interface Preferences {
   navigate(page: Page): void;
   setGamePath(path: string | null): void;
   setLanguage(language: Language): void;
-  send(event: OnboardingEvent, alphaInstalled?: boolean): void;
+  send(event: OnboardingEvent, alphaInstalled?: boolean, jrpInstalled?: boolean): void;
   complete(installed: boolean): void;
   replay(): void;
   setSettingsOpen(open: boolean): void;
@@ -45,9 +45,9 @@ export const usePreferences = create<Preferences>()(
       navigate: (page) => set({ page }),
       setGamePath: (gamePath) => set({ gamePath }),
       setLanguage: (language) => set({ language }),
-      send: (event, alphaInstalled) =>
+      send: (event, alphaInstalled, jrpInstalled) =>
         set((state) => ({
-          onboarding: transition(state.onboarding, event, alphaInstalled),
+          onboarding: transition(state.onboarding, event, alphaInstalled, jrpInstalled),
         })),
       complete: (installed) =>
         set({ completed: true, welcomeOpen: false, page: installed ? "mods" : "install" }),

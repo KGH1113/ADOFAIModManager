@@ -50,32 +50,25 @@ async function main() {
     ? (await import("@/mocks/create-mock-api")).createMockApi()
     : createProductionApi(createTauriClient());
   if (preview) {
+    // Development shortcut to one welcome step with UMM installed in the mock game:
+    // ?preview=1&step=route, &step=element, &step=effects&route=jrp, plus &lang=ko.
     const params = new URLSearchParams(location.search);
-    const concept = params.get("element");
-    if (
-      ["quick", "explore", "guide", "showcase", "studio", "tour", "first-run"].includes(
-        concept ?? "",
-      )
-    ) {
+    const { onboardingSteps } = await import("@/models/onboarding/onboarding-model");
+    const step = onboardingSteps.find((name) => name === params.get("step"));
+    if (step) {
       const { usePreferences } = await import("@/state/preferences/preferences-store");
       const game = await api.installation.load(null);
-      if (game.gamePath) {
-        await api.installation.execute(game.gamePath, "install");
-        if (concept === "first-run") {
-          const { tufDownloadUrl } = await import("@/models/catalog/catalog-model");
-          const elementMod = await api.catalog.details("element");
-          const token = await api.catalog.download(
-            tufDownloadUrl("element", elementMod.version),
-            crypto.randomUUID(),
-          );
-          await api.mods.install(game.gamePath, { token });
-        }
-      }
+      if (game.gamePath) await api.installation.execute(game.gamePath, "install");
+      const route = params.get("route");
       const language = params.get("lang");
       usePreferences.setState({
         hydrated: true,
         welcomeOpen: true,
-        onboarding: { step: "element", readyBack: "modSettings" },
+        onboarding: {
+          step,
+          readyBack: "installation",
+          ...((route === "element" || route === "jrp") && { route }),
+        },
         ...((language === "ko" || language === "en" || language === "es" || language === "zh") && {
           language,
         }),

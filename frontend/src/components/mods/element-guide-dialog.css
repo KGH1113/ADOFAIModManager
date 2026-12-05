@@ -1,8 +1,0 @@
-.dialog-content.mod-guide-dialog {
-  display: flex;
-  flex-direction: column;
-  width: min(1120px, calc(100vw - 40px));
-  height: min(780px, calc(100dvh - 64px));
-  max-height: none;
-  padding: clamp(14px, 2vw, 24px);
-}

@@ -4,7 +4,7 @@ ADOFAI용 Unity Mod Manager 설치 및 모드 관리 앱입니다. macOS·Window
 
 ## 기능
 
-- 처음 실행할 때 UMM과 Element를 설치할 수 있습니다. Element 사용법에서 게임 화면에 정확도를 놓는 연습을 하고, 나중에 모드 목록에서 읽던 단계로 돌아올 수 있습니다.
+- 처음 실행 시 웰컴, 모딩 경험 선택, Steam alpha 안내, UMM 설치, 추천 모드 설치 방식 선택(올인원 Element 또는 JipperResourcePack 중심), 추천 모드 설치와 Key4·Key8·Key10·Key12·Key16 키 배치 설정
 - 기존 남색·파랑·분홍 디자인과 앱 아이콘 유지. 궤도 그래픽에는 앱 아이콘을 넣지 않음
 - Motion의 포인터 반응·스프링과 GSAP의 단계별 등장·설치 완료 연출
 - Steam 라이브러리 자동 탐색, 수동 게임 선택, UMM 설치·복구·후크 제거·원본 복원
@@ -71,13 +71,15 @@ Linux 게임 탐색은 일반 Steam·Flatpak Steam·추가 Steam 라이브러리
 
 ## 설치 엔진
 
-모드 탐색과 온보딩 추천은 TUF 카탈로그에서 버전과 다운로드 주소를 확인합니다. Element의 TUF 주소가 공식 GitHub 릴리스 페이지로 이어지면 해당 릴리스의 Windows 또는 macOS ZIP을 받습니다. 개발용 브라우저 미리보기는 별도의 mock 데이터를 사용합니다.
+모드 탐색과 온보딩 추천·의존성 설치는 모두 `https://api.tuforums.com/v2/mods`에서 조회한 목록과 버전을 사용합니다. ZIP은 TUF의 `/v2/mods/{slug}/{version}/download` 엔드포인트를 통해 설치할 때 내려받습니다. Element의 TUF 다운로드가 공식 GitHub 릴리스 페이지로 이어지면 그 릴리스의 Windows 또는 macOS ZIP을 받습니다. TUF 조회 실패는 오류로 표시하며, 하드코딩된 목록으로 대체하지 않습니다. 개발용 브라우저 미리보기는 별도의 mock 데이터를 사용합니다.
 
 모드 리스트의 **업데이트 확인** 버튼은 TUF 목록의 버전과 설치 버전을 비교하며, 새 버전도 TUF 다운로드 엔드포인트로 받습니다. 다운로드 파일은 `.zip` 임시 파일로 저장하고 실제 ZIP 서명·메타데이터를 검사한 뒤 설치합니다. 로컬 ZIP 가져오기와 드래그 앤 드롭도 지원합니다.
 
 UMM 0.32.5 호환 payload와 Harmony 2.3.6 ABI/MonoMod.Core 1.3.3 ARM64 호환 빌드를 포함합니다. 엔진은 게임 실행 중 변경을 차단하고, 게임 어셈블리와 모드 교체 전에 백업합니다. 모드 삭제는 확인 후 영구 삭제됩니다. ZIP은 메타데이터·파일 수·압축 해제 용량·심볼릭 링크·경로 이탈을 검사합니다.
 
-온보딩에서는 Element로 키뷰어·연타 오입력 방지·화면 효과 정리를 시작할 수 있습니다. Element를 건너뛰면 추가 모드에서 Enhanced Effect Remover도 선택할 수 있습니다. TUFHelper와 Enhanced Countdown은 새로 설치할 때 추천 설정을 적용합니다.
+UMM 설치 뒤에는 추천 모드를 설치할 방식을 고릅니다. 올인원은 Element 하나로 오버레이·키뷰어·채터 블로커·효과 제거를 설치합니다. JipperResourcePack 중심은 JRP, 키 배치, Keyboard Chatter Blocker, Enhanced Effect Remover를 차례로 설치합니다. 두 방식 모두 TUF 모드와 추가 모드로 이어집니다.
+
+새로 설치하는 JipperResourcePack 1.5.2.0·1.5.3.0, KeyboardChatterBlocker 0.1.2, TUFHelper 3.1.1, Enhanced Countdown 0.2.0–0.2.3에는 추천 기본값을 적용합니다. JRP와 KCB의 키 제한 프로필을 동기화하고, JRP나 Element가 함께 활성화되어 있으면 TUF의 중복 표시를 끕니다. 기존 설정의 키 배치·스타일·다운로드 경로와 알 수 없는 항목을 보존하고, 첫 설정 수정 전에 `.amm-backup`을 만듭니다. 재설치와 업데이트에서도 설정 파일을 유지합니다. JRP 설치 다음 화면에서 Key4·Key8·Key10·Key12·Key16을 고르고 키뷰어 배치에 맞춰 입력을 편집할 수 있습니다. Key4는 양손 중지·검지, Key8은 엄지를 제외한 손가락을 사용합니다. 입력 대기 중 해당 손가락이 내려갔다가 등록 후 올라옵니다. 엄지 키 두 개는 같은 엄지 동작을 사용하고, 손날 키는 호버 색만 표시합니다. 선택한 스타일과 키 배열만 저장하고 다른 스타일의 배열과 발·Ghost·사용자 지정 키 텍스트를 보존합니다. 기존 Key20 설정은 보존하되 편집 화면에서는 Key16을 선택합니다. JRP의 JALib과 TUFHelperLite의 ADOFAI IPC 의존성도 자동으로 설치합니다.
 
 모드 목록의 별도 프리셋 편집은 ADOFAI Tweaks 2.9.3과 Jipper Key Viewer 1.7.2를 지원합니다. Jipper Key Viewer 프리셋은 게임에서 생성한 기존 프로필을 사용합니다.
 

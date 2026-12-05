@@ -2,37 +2,31 @@
 
 이 폴더에 다음 이름의 MP4 파일을 넣으면 해당 온보딩 화면에 자동으로 표시됩니다.
 
+- jrp.mp4 — JipperResourcePack
+- chatter.mp4 — Keyboard Chatter Blocker
 - tufLite.mp4 — TUFHelperLite
 - tuf.mp4 — TUFHelper
 - modSettings.mp4 — UMM 설치 후 Ctrl+F10 및 모드 개별 설정 가이드
 
-## Element 소개 시안
+## 설치 방식 선택과 Element 소개
 
-`bun run frontend:dev`로 연 개발 주소에 아래 쿼리를 붙이면 같은 설치 단계에서 비교할 수 있습니다.
+UMM을 설치하면 추천 모드를 올인원(Element)과 JipperResourcePack 중심 중 어느 방식으로 설치할지 고릅니다.
+`bun run frontend:dev`로 연 개발 주소에 `?preview=1&step=<단계>&lang=ko`를 붙이면 UMM이 설치된 mock 게임으로 그 단계를 바로 엽니다.
+예: `step=route`, `step=element`, `step=effects&route=jrp`.
 
-- `?preview=1&element=quick&lang=ko` — 짧은 소개와 게임 설정 단축키
-- `?preview=1&element=tour&lang=ko` — 기본 화면. 원하는 기능을 고르고 실제 사진에서 게임의 버튼과 배치 동작을 연습합니다. `showcase`로 열어도 같은 화면이 나옵니다.
-- `?preview=1&element=first-run&lang=ko` — 설치가 끝난 뒤의 화면. 얼불춤에서 설정을 열거나 ElementNote의 키 배치를 바꾸는 방법을 확인합니다. 설치 후 모드 목록에서도 가이드를 다시 열 수 있습니다.
-- `?preview=1&element=studio&lang=ko` — 배경 효과 비교와 도형 너비를 포함한 상세 시안
-- `?preview=1&element=explore&lang=ko` — 기능별 영상과 사용법
-- `?preview=1&element=guide&lang=ko` — 게임 안에 키뷰어를 놓는 세 단계와 ElementNote 녹화
+`element/`의 영상은 Element 소개의 각 항목에서 음소거로 자동 반복 재생합니다. 모두 오디오 없는 H.264 1280×720입니다.
 
-`element/`의 영상과 포스터는 Element의 `docs/media/showcase/`에 있는
-`ElementNote.mp4`, `Overlay.mp4`, `Effects.mp4`에서 발췌했습니다.
-채터 블로커 이미지는 Element의 한국어·영어 설정 화면 캡처입니다.
-
-기본 화면의 `layout-intro.mp4`는 정확도를 추가하고 타일 위쪽으로 옮긴 뒤 실제 플레이에서 확인하는 8초 무음 영상입니다. `2026-11-29 00-46-31.mov`의 01:38.96–01:41.59, 01:48.84–01:51.50, 02:10.99–02:13.26에서 발췌했습니다.
-
-`intro-deck/`과 `field-guide/`에는 실제 게임 설정, ElementNote 창과 키뷰어 화면을 담았습니다. 배치 연습은 원본 영상 01:49.55부터의 여덟 프레임을 사용하고, 사용자가 글자를 위로 끌면 그 위치에 해당하는 프레임을 보여 줍니다. 한국어와 영어 게임 화면을 제공하고 ElementNote의 출력 설정은 중국어 화면도 제공합니다.
-
-상세 시안은 쇼케이스 편집본을 참고해 `2026-11-29 00-46-31.mov` 원본에서 발췌했습니다.
-
-| 파일 | 원본 시각 | 내용 |
+| 파일 | 원본 | 내용 |
 | --- | --- | --- |
-| `effects-on.webp`, `effects-off.webp` | 04:01.45 / 03:48.60 | 같은 타일의 두 플레이. 원본 효과와 Remove All 적용 화면의 타일 위치를 맞춰 잘랐습니다. |
-| `showcase.mp4` | 04:00.92–04:04.56 | 원래 배경 효과가 켜진 플레이 전체 화면 |
-| `key-input.mp4` | 00:58.40–01:06.60 | 실제 키 입력과 길게 누른 시간 |
-| `shape-story.mp4` | 01:57.00–02:01.00, 02:10.75–02:13.61 | 사각형 너비를 절대 정확도에 연결한 설정과 플레이 결과 |
+| `overlay.mp4` | `~/Videos/A Dance of Fire and Ice/TUFReplay/_color=#00A2FF_R__color_/TUFReplay_2026-12-06_02-37-16.mp4` | 정확도와 진행 정보를 띄운 실제 플레이. 60fps, CRF 26 |
+| `keys.mp4` | `~/Movies/2026-12-06 02-43-23.mov`(게임), `~/Movies/Recording 2026-12-06 at 02.46.37.mp4`(ElementNote) | 게임 화면 오른쪽에 ElementNote 창을 얹은 합성. 게임 시각 = ElementNote 시각 + 365F(6.083초) |
+| `chatter.mp4` | `~/Movies/adofai-mod-manager-showcase/element-onboarding/chatter/` | 채터 블로커를 끈 화면과 켠 화면에서 같은 튀는 입력이 키뷰어에 몇 번 세어지는지 비교 |
+| `settings.mp4` | `~/Movies/Recording 2026-12-06 at 02.57.47.mp4` | 왼쪽 Ctrl + F9로 Element 설정을 여는 화면. 창 제목 표시줄 28px을 잘라냈습니다. |
+| `note-icon.png` | ElementNote 앱 아이콘 | ElementNote 항목의 설명 옆 아이콘 |
+
+`effects/before.webp`, `effects/after.webp`는 키뷰어·오버레이 모드를 모두 끈 얼불춤에서 `tuf-52`(MAXIMUM BLASTER)를 에디터 자동 플레이로 돌려 15번 타일을 지나는 같은 순간을 찍은 두 장입니다. after에는 Enhanced Effect Remover 1.7.0을 적용했습니다. JipperResourcePack 중심의 Enhanced Effect Remover 화면과 Element 소개의 ‘타일이 잘 보이게 하기’가 같은 비교 화면을 씁니다. 원본 PNG, EER 설정, 맞춤 방법은 `~/Movies/adofai-mod-manager-showcase/element-onboarding/eer/README.md`에 있습니다.
+
+합성과 캡처의 과정과 증거 프레임은 `~/Movies/adofai-mod-manager-showcase/element-onboarding/`의 각 폴더에 있습니다.
 
 ## Steam 알파 버전 안내
 
@@ -59,7 +53,8 @@ H.264 MP4, 16:9 비율을 권장합니다. 파일 추가 후 앱을 다시 빌�
 현재 영상은 `/Users/kgh/Movies/adofai-mod-manager-showcase`의 원본 MOV에서
 H.264 영상 스트림을 그대로 MP4로 옮겼습니다. 1920×1080 해상도와 60fps를
 유지하며 자동재생에 필요 없는 오디오와 데이터 트랙은 제외했습니다.
-추천 모드 소개에 쓰이는 원본은 `tufhelperlite.mov → tufLite.mp4`, `tufhelper.mov → tuf.mp4`입니다.
+원본 파일 대응은 `jrp.mov → jrp.mp4`, `kcb.mov → chatter.mp4`,
+`tufhelperlite.mov → tufLite.mp4`, `tufhelper.mov → tuf.mp4`입니다.
 
 `modSettings.mp4`는 `2026-10-04 20-58-26.mp4`에서 오디오를 제외하고 H.264로
 변환했습니다. `PreviewVideo`의 `startTime`으로 앞 144F(2.400초)를 건너뛰며,

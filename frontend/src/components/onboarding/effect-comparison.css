@@ -1,4 +1,4 @@
-.element-comparison {
+.effect-comparison {
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -8,26 +8,26 @@
   background: var(--background);
   user-select: none;
 }
-.element-comparison-before,
-.element-comparison-after {
+.effect-comparison-before,
+.effect-comparison-after {
   position: absolute;
   inset: 0;
 }
-.element-comparison-before {
+.effect-comparison-before {
   clip-path: inset(0 calc(100% - var(--reveal)) 0 0);
 }
-.element-comparison-after {
+.effect-comparison-after {
   clip-path: inset(0 0 0 var(--reveal));
 }
-.element-comparison img {
+.effect-comparison img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   pointer-events: none;
 }
-.element-comparison-before > span,
-.element-comparison-after > span {
+.effect-comparison-before > span,
+.effect-comparison-after > span {
   position: absolute;
   top: 12px;
   max-width: 42%;
@@ -40,13 +40,13 @@
   font-weight: 650;
   text-wrap: balance;
 }
-.element-comparison-before > span {
+.effect-comparison-before > span {
   left: 12px;
 }
-.element-comparison-after > span {
+.effect-comparison-after > span {
   right: 12px;
 }
-.element-comparison .element-comparison-slider {
+.effect-comparison .effect-comparison-slider {
   position: absolute;
   z-index: 1;
   inset: 0;
@@ -63,11 +63,11 @@
   direction: ltr;
 }
 /* A zero-width native thumb gives its centre the full photo width to travel. */
-.element-comparison-slider::-webkit-slider-runnable-track {
+.effect-comparison-slider::-webkit-slider-runnable-track {
   width: 100%;
   height: 100%;
 }
-.element-comparison-slider::-webkit-slider-thumb {
+.effect-comparison-slider::-webkit-slider-thumb {
   width: 0;
   height: 100%;
   margin: 0;
@@ -75,18 +75,18 @@
   border: 0;
   appearance: none;
 }
-.element-comparison-slider::-moz-range-track {
+.effect-comparison-slider::-moz-range-track {
   width: 100%;
   height: 100%;
 }
-.element-comparison-slider::-moz-range-thumb {
+.effect-comparison-slider::-moz-range-thumb {
   width: 0;
   height: 100%;
   margin: 0;
   padding: 0;
   border: 0;
 }
-.element-comparison-divider {
+.effect-comparison-divider {
   position: absolute;
   inset: 0 auto 0 var(--reveal);
   width: 2px;
@@ -95,7 +95,7 @@
   box-shadow: 0 0 4px #0008;
   pointer-events: none;
 }
-.element-comparison-grip {
+.effect-comparison-grip {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -111,14 +111,14 @@
   color: #fff;
   box-shadow: 0 2px 7px #0005;
 }
-.element-comparison-grip svg {
+.effect-comparison-grip svg {
   width: 15px;
 }
-.element-comparison-slider:focus-visible + .element-comparison-divider .element-comparison-grip {
+.effect-comparison-slider:focus-visible + .effect-comparison-divider .effect-comparison-grip {
   outline: 3px solid var(--primary);
   outline-offset: 2px;
 }
-.element-comparison-slider:active + .element-comparison-divider .element-comparison-grip {
+.effect-comparison-slider:active + .effect-comparison-divider .effect-comparison-grip {
   background: #fff;
   color: #1c1d1e;
 }

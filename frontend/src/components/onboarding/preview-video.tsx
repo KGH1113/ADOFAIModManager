@@ -3,11 +3,18 @@ import { useTranslation } from "react-i18next";
 import { usePageActive } from "@/hooks/shared/use-page-active";
 
 // Drop a named MP4 into this directory; Vite includes only files that actually exist.
-const videos = import.meta.glob<string>("/src/assets/onboarding/{modSettings,tuf,tufLite}.mp4", {
+const videos = import.meta.glob<string>("/src/assets/onboarding/**/*.mp4", {
   eager: true,
   query: "?url",
   import: "default",
 });
+export type PreviewKind =
+  | "jrp"
+  | "chatter"
+  | "tufLite"
+  | "tuf"
+  | "modSettings"
+  | `element/${"overlay" | "keys" | "chatter" | "settings"}`;
 export function PreviewVideo({
   kind,
   name,
@@ -15,7 +22,7 @@ export function PreviewVideo({
   onMediaTime,
   startTime = 0,
 }: {
-  kind: "tufLite" | "tuf" | "modSettings";
+  kind: PreviewKind;
   name: string;
   fallback?: ReactNode;
   onMediaTime?: (time: number) => void;

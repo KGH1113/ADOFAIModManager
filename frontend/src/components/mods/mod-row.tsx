@@ -3,7 +3,6 @@ import type { InstalledMod } from "@/models/installation/installation-model";
 import type { ModUpdate } from "@/models/mods/mod-updates";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
-import { ElementGuideDialog } from "./element-guide-dialog";
 export function ModRow({
   mod,
   disabled,
@@ -48,7 +47,6 @@ export function ModRow({
           </small>
         )}
       </div>
-      {mod.installed && mod.id.toLowerCase() === "element" && <ElementGuideDialog />}
       {update?.state === "available" && (
         <Button
           size="small"

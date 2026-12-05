@@ -1,0 +1,163 @@
+.route-step {
+  max-width: 860px;
+  width: 100%;
+  margin: auto;
+}
+.route-heading {
+  margin-bottom: 30px;
+}
+.route-subtitle {
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.route-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--success);
+  font-size: 13px;
+  font-weight: 600;
+}
+/* Feature rows line up with the mod blocks inside both cards, so one Element block
+   faces the three separate mods it replaces. */
+.route-compare {
+  --route-pad: 18px;
+  --route-head: 44px;
+  --route-row: 54px;
+  --route-gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(150px, 0.75fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.route-features {
+  display: grid;
+  grid-auto-rows: var(--route-row);
+  gap: var(--route-gap);
+  margin-top: calc(var(--route-pad) + var(--route-head));
+}
+.route-features li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.route-features svg {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.route-option {
+  display: grid;
+  grid-template-rows: var(--route-head) auto;
+  min-width: 0;
+  padding: var(--route-pad);
+  padding-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+  color: var(--foreground);
+  text-align: left;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.route-option:disabled {
+  opacity: 0.55;
+}
+.route-option:hover:not(:disabled) {
+  background: var(--accent);
+}
+.route-option[data-recommended="true"] {
+  border-color: var(--brand-border);
+}
+.route-option[data-recommended="true"]:hover:not(:disabled) {
+  background: var(--brand-selected);
+}
+.route-option-title {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.route-badge {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: 100px;
+  background: var(--primary);
+  color: var(--sidebar-primary-foreground);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+.route-mods {
+  display: grid;
+  grid-template-rows: repeat(3, var(--route-row));
+  gap: var(--route-gap);
+}
+.route-mod {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.route-mod-whole {
+  grid-row: 1 / -1;
+  justify-content: center;
+  border-color: var(--brand-border);
+  background: color-mix(in oklab, var(--primary) 12%, var(--card));
+  color: var(--brand-text);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.route-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+.route-option[data-recommended="true"] .route-action {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .route-compare {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+  .route-features {
+    display: none;
+  }
+}
+@media (max-height: 620px) {
+  .route-heading {
+    margin-bottom: 18px;
+  }
+  .route-compare {
+    --route-row: 46px;
+  }
+}

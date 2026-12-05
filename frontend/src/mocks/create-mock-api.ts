@@ -41,13 +41,7 @@ export function createMockApi(): AppApi {
     mods: [],
     log: [],
   };
-  const jrp = { installedId: "JipperResourcePack", name: "JipperResourcePack", slug: "jrp" };
-  const chatter = {
-    installedId: "KeyboardChatterBlocker",
-    name: "Keyboard Chatter Blocker",
-    slug: "keyboardchatterblocker",
-  };
-  const items: PreviewMod[] = [jrp, chatter, ...Object.values(recommendations)].map((item) => ({
+  const items: PreviewMod[] = Object.values(recommendations).map((item) => ({
     ...item,
     version: previewVersions[item.slug],
   }));
@@ -73,10 +67,10 @@ export function createMockApi(): AppApi {
     }),
   );
   const historicalItems: PreviewMod[] = ["0.1.2", "0.1.1"].map((version) => ({
-    ...chatter,
+    ...recommendations.chatter,
     version,
   }));
-  let current: PreviewMod = items[0];
+  let current: PreviewMod = items[1];
   let keyBindings: JrpKeyBindings = { style: 10, layouts: copyKeyLayouts(defaultKeyLayouts) };
   let ummShortcut = { keyCode: "F10", modifiers: 1 };
   const archives = new Map<string, PreviewMod>();

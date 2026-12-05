@@ -2,10 +2,12 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
+import { EffectComparison } from "@/components/onboarding/effect-comparison";
 import { PreviewVideo } from "@/components/onboarding/preview-video";
 import type { useRecommendations } from "@/hooks/mods/use-recommendations";
 import {
   moreModsFor,
+  type OnboardingRoute,
   type RecommendationKey,
   recommendations,
 } from "@/models/onboarding/onboarding-model";
@@ -105,6 +107,59 @@ export function Progress({ flow }: { flow: Flow }) {
   );
 }
 
+export function RecommendationStep({
+  kind,
+  flow,
+  next,
+}: {
+  kind: "jrp" | "chatter" | "effects";
+  flow: Flow;
+  next(): void;
+}) {
+  const { t } = useTranslation();
+  const { game, locked } = useManager();
+  const mod = recommendations[kind];
+  const installed = game.data?.mods.some(
+    (m) => m.installed && m.id.toLowerCase() === mod.installedId.toLowerCase(),
+  );
+  return (
+    <div className="recommendation-step">
+      <div className="recommendation-sidebar">
+        <div className="recommendation-heading">
+          <div>
+            <h1 id="onboarding-title" tabIndex={-1}>
+              {mod.name}
+            </h1>
+            <p>{t(`onboarding.recommend.${kind}.description`)}</p>
+          </div>
+        </div>
+        {kind === "jrp" && (
+          <p className="recommendation-note">{t("onboarding.recommend.jrp.note")}</p>
+        )}
+        <Progress flow={flow} />
+        <footer className="recommendation-actions">
+          <div>
+            <InstallButton modKey={kind} flow={flow} />
+            <Button
+              variant={installed ? "primary" : "ghost"}
+              disabled={locked}
+              onClick={() => {
+                next();
+              }}
+            >
+              {t(installed ? "onboarding.continue" : "onboarding.skip")}
+              <Icon name="right" />
+            </Button>
+          </div>
+        </footer>
+      </div>
+      <div className="recommendation-media">
+        {kind === "effects" ? <EffectComparison /> : <PreviewVideo kind={kind} name={mod.name} />}
+      </div>
+    </div>
+  );
+}
+
 export function TufStep({ flow, next }: { flow: Flow; next(): void }) {
   const { t } = useTranslation();
   const { locked } = useManager();
@@ -180,10 +235,19 @@ export function TufStep({ flow, next }: { flow: Flow; next(): void }) {
     </div>
   );
 }
-export function MoreModsStep({ flow, next }: { flow: Flow; next(): void }) {
+export function MoreModsStep({
+  route,
+  flow,
+  next,
+}: {
+  route: OnboardingRoute;
+  flow: Flow;
+  next(): void;
+}) {
   const { t } = useTranslation();
   const { locked, game } = useManager();
   const moreMods = moreModsFor(
+    route,
     !!game.data?.mods.some(
       (mod) => mod.installed && mod.enabled && mod.id.toLowerCase() === "element",
     ),
