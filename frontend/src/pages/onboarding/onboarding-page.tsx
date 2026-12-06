@@ -110,17 +110,14 @@ export function OnboardingPage() {
                 </div>
               </StagedScene>
             )}
-            {step === "route" && <RouteStep choose={(choice) => send(`route:${choice}`)} />}
-            {step === "element" && <ElementStep flow={recommendations} next={() => send("next")} />}
+            {step === "route" && (
+              <RouteStep flow={recommendations} choose={(choice) => send(`route:${choice}`)} />
+            )}
+            {step === "element" && <ElementStep next={() => send("next")} />}
             {step === "modSettings" && <ModSettingsGuide next={() => send("next")} />}
             {step === "keyBindings" && <JrpKeysStep next={() => send("next")} />}
             {(step === "jrp" || step === "chatter" || step === "effects") && (
-              <RecommendationStep
-                key={step}
-                kind={step}
-                flow={recommendations}
-                next={() => send("next")}
-              />
+              <RecommendationStep key={step} kind={step} next={() => send("next")} />
             )}
             {step === "tufIntro" && <TufIntro next={() => send("next")} disabled={locked} />}
             {step === "tuf" && <TufStep flow={recommendations} next={() => send("next")} />}

@@ -362,8 +362,6 @@ describe("desktop user journeys", () => {
     await waitFor(() => expect(installUmm.hasAttribute("disabled")).toBe(false));
     await user.click(installUmm);
     await user.click(await screen.findByRole("button", { name: "Continue" }));
-    await screen.findByRole("heading", { name: "How should we install your mods?" });
-    await user.click(screen.getByTestId("route-jrp"));
     await screen.findByRole("heading", { name: "You can now open the mod menu" });
     expect(document.querySelector(".mod-settings-guide video")).not.toBeNull();
     const shortcutVideo = document.querySelector<HTMLVideoElement>(".mod-settings-guide video");
@@ -408,23 +406,22 @@ describe("desktop user journeys", () => {
       ),
     ).toBe(true);
     await user.click(screen.getByRole("button", { name: "Got it" }));
-    await user.click(await screen.findByTestId("install-jrp"));
-    await waitFor(() => expect(screen.getByTestId("install-jrp").textContent).toBe("Installed"));
+    await screen.findByRole("heading", { name: "How should we install your mods?" });
+    const jrpRoute = screen.getByTestId("route-jrp");
+    await waitFor(() => expect(jrpRoute.hasAttribute("disabled")).toBe(false));
+    await user.click(jrpRoute);
+    // One button installs JRP (with JALib), the chatter blocker and the effect remover.
+    await screen.findByRole("heading", { name: "JipperResourcePack" });
     expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "jrp-defaults");
+    expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults");
+    expect(screen.queryByTestId("install-jrp")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Key bindings" });
     await user.click(await screen.findByRole("button", { name: "Save & continue" }));
-    await user.click(await screen.findByTestId("install-chatter"));
-    await waitFor(() =>
-      expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults"),
-    );
-    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Keyboard Chatter Blocker" });
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Enhanced Effect Remover" });
     screen.getByRole("slider", { name: "Drag the line to compare before and after" });
-    await user.click(screen.getByTestId("install-effects"));
-    await waitFor(() =>
-      expect(screen.getByTestId("install-effects").textContent).toBe("Installed"),
-    );
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     const skipTufIntro = await screen.findByRole("button", { name: "Skip" });
@@ -459,19 +456,23 @@ describe("desktop user journeys", () => {
     act(() =>
       usePreferences.setState({
         gamePath: path,
-        onboarding: { step: "route", readyBack: "installation" },
+        onboarding: { step: "route", readyBack: "modSettings" },
       }),
     );
     mount(api);
     const user = userEvent.setup();
     const allInOne = await screen.findByTestId("route-element");
     await waitFor(() => expect(allInOne.hasAttribute("disabled")).toBe(false));
-    expect(within(allInOne).getByText("Recommended")).toBeTruthy();
+    const allInOneCard = within(screen.getByRole("region", { name: "All-in-one" }));
+    expect(allInOneCard.getByText("Recommended")).toBeTruthy();
     expect(
-      within(screen.getByTestId("route-jrp")).getByText("Enhanced Effect Remover"),
+      within(screen.getByRole("region", { name: "Built on JipperResourcePack" })).getByText(
+        "Enhanced Effect Remover",
+      ),
     ).toBeTruthy();
     await user.click(allInOne);
     await screen.findByRole("heading", { name: "Element" });
+    expect(usePreferences.getState().onboarding.route).toBe("element");
     const topics = within(screen.getByRole("group", { name: "Choose a feature" }));
     expect(topics.getAllByRole("button")).toHaveLength(5);
     expect(document.querySelector("#element-topic-preview video")).not.toBeNull();
@@ -480,14 +481,17 @@ describe("desktop user journeys", () => {
     await user.click(topics.getByRole("button", { name: /Open settings/ }));
     expect(document.querySelector("#element-topic-preview video")).not.toBeNull();
     expect(screen.getByText("Left Ctrl")).toBeTruthy();
-    await user.click(screen.getByTestId("install-element"));
-    await waitFor(() =>
-      expect(screen.getByTestId("install-element").textContent).toBe("Installed"),
-    );
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     await user.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("heading", { name: "Element" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    // Installed already, so the card now continues instead of installing again.
+    const again = await screen.findByTestId("route-element");
+    expect(again.textContent).toBe("Continue");
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     act(() =>
       usePreferences.setState({ onboarding: { step: "more", readyBack: "tuf", route: "element" } }),
     );

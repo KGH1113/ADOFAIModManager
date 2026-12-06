@@ -44,7 +44,7 @@ function InstallAllButton({
     </Button>
   );
 }
-export function InstallButton({ modKey, flow }: { modKey: RecommendationKey; flow: Flow }) {
+function InstallButton({ modKey, flow }: { modKey: RecommendationKey; flow: Flow }) {
   const { t } = useTranslation();
   const { game, locked } = useManager();
   const mod = recommendations[modKey];
@@ -52,35 +52,18 @@ export function InstallButton({ modKey, flow }: { modKey: RecommendationKey; flo
     (m) => m.installed && m.id.toLowerCase() === mod.installedId.toLowerCase(),
   );
   const retry = flow.failed === modKey;
-  const unsupported = modKey === "element" && game.runtime?.platform === "linux" && !installed;
   return (
     <Button
       variant={installed && !retry ? "secondary" : "primary"}
-      disabled={
-        unsupported ||
-        locked ||
-        !game.data?.installed ||
-        game.data.gameRunning ||
-        (installed && !retry)
-      }
+      disabled={locked || !game.data?.installed || game.data.gameRunning || (installed && !retry)}
       pending={flow.active?.key === modKey}
       onClick={() => {
         void flow.install(modKey);
       }}
       data-testid={`install-${modKey}`}
     >
-      {!flow.active && !unsupported && (
-        <Icon name={installed && !retry ? "check" : "download"} size={16} />
-      )}
-      {t(
-        unsupported
-          ? "onboarding.element.unsupported"
-          : retry
-            ? "onboarding.retry"
-            : installed
-              ? "onboarding.mods.installed"
-              : "common.install",
-      )}
+      {!flow.active && <Icon name={installed && !retry ? "check" : "download"} size={16} />}
+      {t(retry ? "onboarding.retry" : installed ? "onboarding.mods.installed" : "common.install")}
     </Button>
   );
 }
@@ -107,21 +90,17 @@ export function Progress({ flow }: { flow: Flow }) {
   );
 }
 
+/** Introduces one mod of the JRP route; the route page already installed it. */
 export function RecommendationStep({
   kind,
-  flow,
   next,
 }: {
   kind: "jrp" | "chatter" | "effects";
-  flow: Flow;
   next(): void;
 }) {
   const { t } = useTranslation();
-  const { game, locked } = useManager();
+  const { locked } = useManager();
   const mod = recommendations[kind];
-  const installed = game.data?.mods.some(
-    (m) => m.installed && m.id.toLowerCase() === mod.installedId.toLowerCase(),
-  );
   return (
     <div className="recommendation-step">
       <div className="recommendation-sidebar">
@@ -136,18 +115,10 @@ export function RecommendationStep({
         {kind === "jrp" && (
           <p className="recommendation-note">{t("onboarding.recommend.jrp.note")}</p>
         )}
-        <Progress flow={flow} />
         <footer className="recommendation-actions">
           <div>
-            <InstallButton modKey={kind} flow={flow} />
-            <Button
-              variant={installed ? "primary" : "ghost"}
-              disabled={locked}
-              onClick={() => {
-                next();
-              }}
-            >
-              {t(installed ? "onboarding.continue" : "onboarding.skip")}
+            <Button variant="primary" disabled={locked} onClick={next}>
+              {t("onboarding.continue")}
               <Icon name="right" />
             </Button>
           </div>

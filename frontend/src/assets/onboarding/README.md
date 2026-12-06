@@ -10,16 +10,16 @@
 
 ## 설치 방식 선택과 Element 소개
 
-UMM을 설치하면 추천 모드를 올인원(Element)과 JipperResourcePack 중심 중 어느 방식으로 설치할지 고릅니다.
+UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Element)과 JipperResourcePack 기반 중 어느 방식으로 설치할지 고르고, 그 화면에서 바로 설치합니다. 이후 화면은 설치한 모드의 소개입니다.
 `bun run frontend:dev`로 연 개발 주소에 `?preview=1&step=<단계>&lang=ko`를 붙이면 UMM이 설치된 mock 게임으로 그 단계를 바로 엽니다.
-예: `step=route`, `step=element`, `step=effects&route=jrp`.
+예: `step=route`, `step=element&route=element`, `step=effects&route=jrp`.
 
 `element/`의 영상은 Element 소개의 각 항목에서 음소거로 자동 반복 재생합니다. 모두 오디오 없는 H.264 1280×720입니다.
 
 | 파일 | 원본 | 내용 |
 | --- | --- | --- |
 | `overlay.mp4` | `~/Videos/A Dance of Fire and Ice/TUFReplay/_color=#00A2FF_R__color_/TUFReplay_2026-12-06_02-37-16.mp4` | 정확도와 진행 정보를 띄운 실제 플레이. 60fps, CRF 26 |
-| `keys.mp4` | `~/Movies/2026-12-06 02-43-23.mov`(게임), `~/Movies/Recording 2026-12-06 at 02.46.37.mp4`(ElementNote) | 게임 화면 오른쪽에 ElementNote 창을 얹은 합성. 게임 시각 = ElementNote 시각 + 365F(6.083초) |
+| `keys.mp4` | `~/Movies/2026-12-06 02-43-23.mov`(게임), `~/Movies/Recording 2026-12-06 at 02.46.37.mp4`(ElementNote) | 게임 화면 오른쪽에 ElementNote 창을 원본 크기(1080p 기준 1142×718, 폭의 약 60%)로 얹은 합성. 게임 시각 = ElementNote 시각 + 365F(6.083초). 필터 그래프는 `keyviewer/sync/composite-large.ffgraph` |
 | `chatter.mp4` | `~/Movies/adofai-mod-manager-showcase/element-onboarding/chatter/chatter.mp4` | 한 번 누른 P가 41ms 뒤 한 번 더 들어올 때(매크로 `bounce.swift`), 채터 블로커를 끈 왼쪽에만 Early!! 판정이 더 나옵니다. 손 영상은 `kcb.mov`에서 가져왔고, 꺼짐·켜짐 표시는 앱이 언어별로 얹습니다. ElementNote의 P 카운터는 두 쪽 모두 2 → 4로 올라갑니다. |
 | `settings.mp4` | `~/Movies/Recording 2026-12-06 at 02.57.47.mp4` | 왼쪽 Ctrl + F9로 Element 설정을 여는 화면. 창 제목 표시줄 28px을 잘라냈습니다. |
 | `note-icon.png` | ElementNote 앱 아이콘 | ElementNote 항목의 설명 옆 아이콘 |

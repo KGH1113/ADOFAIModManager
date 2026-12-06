@@ -3,9 +3,9 @@ export const onboardingSteps = [
   "experience",
   "alpha",
   "installation",
+  "modSettings",
   "route",
   "element",
-  "modSettings",
   "jrp",
   "keyBindings",
   "chatter",
@@ -16,11 +16,13 @@ export const onboardingSteps = [
   "ready",
 ] as const;
 export type OnboardingStep = (typeof onboardingSteps)[number];
-/** How the recommended mods are installed: Element alone, or JRP with separate mods. */
-export type OnboardingRoute = "element" | "jrp";
+/** How the recommended mods are installed: Element alone, JRP with separate mods, or none. */
+export type OnboardingRoute = "element" | "jrp" | "skip";
+/** The introductions a route shows after its mods are installed. */
 const routeSteps: Record<OnboardingRoute, readonly OnboardingStep[]> = {
   element: ["element"],
-  jrp: ["modSettings", "jrp", "keyBindings", "chatter", "effects"],
+  jrp: ["jrp", "keyBindings", "chatter", "effects"],
+  skip: [],
 };
 export interface OnboardingState {
   step: OnboardingStep;
@@ -68,9 +70,11 @@ export function transition(
     case "defer":
       return { ...state, step: "ready", readyBack: state.step };
     case "route:element":
-    case "route:jrp": {
-      const route = event === "route:jrp" ? "jrp" : "element";
-      return { step: routeSteps[route][0], readyBack: state.step, route };
+    case "route:jrp":
+    case "route:skip": {
+      const route = event.slice("route:".length) as OnboardingRoute;
+      const steps = setupSteps(alphaInstalled, jrpInstalled, route);
+      return { step: steps[steps.indexOf("route") + 1], readyBack: "route", route };
     }
     case "next":
       return {
@@ -152,9 +156,10 @@ export type RecommendationKey =
 export const routeMods: Record<OnboardingRoute, readonly RecommendationKey[]> = {
   element: ["element"],
   jrp: ["jrp", "chatter", "effects"],
+  skip: [],
 };
 const moreMods: RecommendationKey[] = ["countdown", "calibration", "youtube", "effects"];
-/** The effect remover has its own page on the JRP route and is covered by an active Element. */
+/** The JRP route already installed the effect remover, and an active Element covers it. */
 export const moreModsFor = (route: OnboardingRoute, elementEnabled: boolean) =>
   route === "jrp" || elementEnabled ? moreMods.filter((key) => key !== "effects") : moreMods;
 export type OnboardingSetup =

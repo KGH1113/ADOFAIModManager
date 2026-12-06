@@ -47,12 +47,10 @@ function RelatedMods() {
 }
 
 export function ElementIntro({
-  actions,
-  status,
+  action,
   disabled,
 }: {
-  actions: ReactNode;
-  status: ReactNode;
+  action: ReactNode;
   /** Installed but switched off in the mod list. */
   disabled: boolean;
 }) {
@@ -72,9 +70,8 @@ export function ElementIntro({
               </div>
               <p>{t("elementTour.lead")}</p>
             </div>
-            <div className="tour-actions">{actions}</div>
+            <div className="tour-actions">{action}</div>
           </header>
-          {status}
           {disabled && <p className="inline-warning">{t("onboarding.element.intro.disabled")}</p>}
         </div>
         <div className="tour-body">
