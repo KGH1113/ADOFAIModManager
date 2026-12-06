@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
+import hero from "@/assets/onboarding/element/route-hero.webp";
 import type { useRecommendations } from "@/hooks/mods/use-recommendations";
 import {
   type OnboardingRoute,
@@ -13,13 +14,17 @@ import { Icon } from "@/shared/ui/icon";
 import "./route-step.css";
 
 type Flow = ReturnType<typeof useRecommendations>;
+type InstallRoute = Exclude<OnboardingRoute, "skip">;
 
-function RouteCard({
+/** Installs every mod of a route, or continues when they are all there already. */
+function RouteButton({
   route,
+  label,
   flow,
   choose,
 }: {
-  route: Exclude<OnboardingRoute, "skip">;
+  route: InstallRoute;
+  label: string;
   flow: Flow;
   choose(route: OnboardingRoute): void;
 }) {
@@ -31,65 +36,65 @@ function RouteCard({
       (mod) =>
         mod.installed && mod.id.toLowerCase() === recommendations[key].installedId.toLowerCase(),
     );
-  const ready = mods.every(installed) && !mods.some((key) => key === flow.failed);
   const retry = mods.some((key) => key === flow.failed);
+  const ready = mods.every(installed) && !retry;
   // Element ships for Windows and macOS only.
   const unsupported = route === "element" && game.runtime?.platform === "linux" && !ready;
-  const recommended = route === "element" && !unsupported;
   const busy = !!flow.active && mods.some((key) => key === flow.active?.key);
   return (
-    <section className="route-option" aria-labelledby={`route-${route}-title`}>
-      <header className="route-option-title">
-        <h2 id={`route-${route}-title`}>{t(`onboarding.route.${route}`)}</h2>
-        {recommended && <span className="route-badge">{t("onboarding.route.recommended")}</span>}
-      </header>
-      <ul className="route-mods" aria-label={t(`onboarding.route.mods.${route}`)}>
-        {mods.map((key) => (
-          <li key={key}>{recommendations[key].name}</li>
-        ))}
-      </ul>
-      <p className="route-count">{t(`onboarding.route.mods.${route}`)}</p>
-      <Button
-        className="route-install"
-        variant={recommended ? "primary" : "secondary"}
-        disabled={unsupported || locked || !game.data?.installed || !!game.data?.gameRunning}
-        pending={busy}
-        onClick={async () => {
-          if (ready || (await flow.installAll(mods))) choose(route);
-        }}
-        data-testid={`route-${route}`}
-      >
-        {!busy && !unsupported && <Icon name={ready ? "right" : "download"} size={16} />}
-        {t(
-          unsupported
-            ? "onboarding.element.unsupported"
-            : ready
-              ? "onboarding.continue"
-              : retry
-                ? "onboarding.retry"
-                : "common.install",
-        )}
-      </Button>
-    </section>
+    <Button
+      variant={route === "element" && !unsupported ? "primary" : "secondary"}
+      disabled={unsupported || locked || !game.data?.installed || !!game.data?.gameRunning}
+      pending={busy}
+      onClick={async () => {
+        if (ready || (await flow.installAll(mods))) choose(route);
+      }}
+      data-testid={`route-${route}`}
+    >
+      {!busy && !unsupported && <Icon name={ready ? "right" : "download"} size={16} />}
+      {unsupported
+        ? t("onboarding.element.unsupported")
+        : ready
+          ? t("onboarding.continue")
+          : retry
+            ? t("onboarding.retry")
+            : label}
+    </Button>
   );
 }
 
-/** Element alone or JRP with separate mods. Installing one opens its introductions. */
+/** The all-in-one way leads; the JRP way is one row under it. Installing opens its introductions. */
 export function RouteStep({ flow, choose }: { flow: Flow; choose(route: OnboardingRoute): void }) {
   const { t } = useTranslation();
   const { locked } = useManager();
   return (
     <div className="route-step">
-      <header className="route-heading">
-        <h1 id="onboarding-title" tabIndex={-1}>
-          {t("onboarding.route.title")}
-        </h1>
-        <p>{t("onboarding.route.subtitle")}</p>
-      </header>
-      <div className="route-options">
-        <RouteCard route="element" flow={flow} choose={choose} />
-        <RouteCard route="jrp" flow={flow} choose={choose} />
-      </div>
+      <h1 id="onboarding-title" tabIndex={-1}>
+        {t("onboarding.route.title")}
+      </h1>
+      <section className="route-hero" aria-labelledby="route-element-title">
+        <img src={hero} alt={t("onboarding.route.element.alt")} />
+        <div className="route-hero-copy">
+          <h2 id="route-element-title">
+            {t("onboarding.route.element")}
+            <span className="route-badge">{t("onboarding.route.recommended")}</span>
+          </h2>
+          <p>{t("onboarding.route.element.description")}</p>
+          <RouteButton
+            route="element"
+            label={t("onboarding.route.element.install")}
+            flow={flow}
+            choose={choose}
+          />
+        </div>
+      </section>
+      <section className="route-alternative" aria-labelledby="route-jrp-title">
+        <div>
+          <h2 id="route-jrp-title">{t("onboarding.route.jrp")}</h2>
+          <p>{routeMods.jrp.map((key) => recommendations[key].name).join(" · ")}</p>
+        </div>
+        <RouteButton route="jrp" label={t("common.install")} flow={flow} choose={choose} />
+      </section>
       <Progress flow={flow} />
       <div className="route-skip">
         <Button variant="ghost" disabled={locked} onClick={() => choose("skip")}>

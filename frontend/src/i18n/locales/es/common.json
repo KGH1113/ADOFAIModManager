@@ -517,13 +517,13 @@
   "onboarding.modSettings.video": "Abrir el menú de mods y configurar un mod instalado",
   "onboarding.modSettings.understand": "Entendido",
   "onboarding.route.title": "¿Cómo instalamos tus mods?",
-  "onboarding.route.subtitle": "Elijas lo que elijas, podrás hacer lo mismo.",
   "onboarding.route.element": "Todo en uno",
   "onboarding.route.recommended": "Recomendado",
   "onboarding.route.jrp": "Con JipperResourcePack",
   "onboarding.effects.before": "Original",
   "onboarding.effects.after": "Sin efectos",
   "onboarding.effects.drag": "Arrastra la línea para comparar antes y después",
-  "onboarding.route.mods.element": "1 mod",
-  "onboarding.route.mods.jrp": "3 mods"
+  "onboarding.route.element.description": "Solo con Element ves tu precisión y tus teclas, evitas pulsaciones dobles y ocultas los efectos sobre las casillas.",
+  "onboarding.route.element.install": "Instalar Element",
+  "onboarding.route.element.alt": "Partida real con la precisión y las teclas que muestra Element"
 }

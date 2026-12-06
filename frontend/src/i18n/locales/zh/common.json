@@ -517,13 +517,13 @@
   "onboarding.modSettings.video": "打开模组菜单并配置已安装模组的教程视频",
   "onboarding.modSettings.understand": "明白了",
   "onboarding.route.title": "推荐模组要怎么装？",
-  "onboarding.route.subtitle": "无论选哪种，能做的事都一样。",
   "onboarding.route.element": "一体化",
   "onboarding.route.recommended": "推荐",
   "onboarding.route.jrp": "基于 JipperResourcePack",
   "onboarding.effects.before": "原画面",
   "onboarding.effects.after": "移除特效",
   "onboarding.effects.drag": "拖动中线，对比移除特效前后",
-  "onboarding.route.mods.element": "1 个模组",
-  "onboarding.route.mods.jrp": "3 个模组"
+  "onboarding.route.element.description": "只用 Element 就能显示准确率和按键、防止重复按键，并隐藏挡住地砖的特效。",
+  "onboarding.route.element.install": "安装 Element",
+  "onboarding.route.element.alt": "用 Element 显示准确率和按键的实际游玩画面"
 }

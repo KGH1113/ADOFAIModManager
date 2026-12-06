@@ -21,8 +21,9 @@ UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Eleme
 | `overlay.mp4` | `~/Videos/A Dance of Fire and Ice/TUFReplay/_color=#00A2FF_R__color_/TUFReplay_2026-12-06_02-37-16.mp4` | 정확도와 진행 정보를 띄운 실제 플레이. 60fps, CRF 26 |
 | `keys.mp4` | `~/Movies/2026-12-06 02-43-23.mov`(게임), `~/Movies/Recording 2026-12-06 at 02.46.37.mp4`(ElementNote) | 게임 화면 오른쪽에 ElementNote 창을 원본 크기(1080p 기준 1142×718, 폭의 약 60%)로 얹은 합성. 게임 시각 = ElementNote 시각 + 365F(6.083초). 필터 그래프는 `keyviewer/sync/composite-large.ffgraph` |
 | `chatter.mp4` | `~/Movies/adofai-mod-manager-showcase/element-onboarding/chatter/chatter.mp4` | 한 번 누른 P가 41ms 뒤 한 번 더 들어올 때(매크로 `bounce.swift`), 채터 블로커를 끈 왼쪽에만 Early!! 판정이 더 나옵니다. 손 영상은 `kcb.mov`에서 가져왔고, 꺼짐·켜짐 표시는 앱이 언어별로 얹습니다. ElementNote의 P 카운터는 두 쪽 모두 2 → 4로 올라갑니다. |
-| `settings.mp4` | `~/Movies/Recording 2026-12-06 at 02.57.47.mp4` | 왼쪽 Ctrl + F9로 Element 설정을 여는 화면. 창 제목 표시줄 28px을 잘라냈습니다. |
+| `settings.mp4` | `~/Movies/Recording 2026-12-06 at 02.57.47.mp4` | 왼쪽 Ctrl + F9로 Element 설정을 여는 화면. 창 제목 표시줄 28px을 잘라내고 2배속(약 9초)으로 만들었습니다. |
 | `note-icon.png` | ElementNote 앱 아이콘 | ElementNote 항목의 설명 옆 아이콘 |
+| `route-hero.webp` | `overlay.mp4`와 같은 TUFReplay 영상의 12초 | 설치 방식 화면의 올인원 카드 사진 |
 
 `effects/before.webp`, `effects/after.webp`는 키뷰어·오버레이 모드를 모두 끈 얼불춤에서 `tuf-52`(MAXIMUM BLASTER)를 에디터 자동 플레이로 돌려 15번 타일을 지나는 같은 순간을 찍은 두 장입니다. after에는 Enhanced Effect Remover 1.7.0을 적용했습니다. JipperResourcePack 중심의 Enhanced Effect Remover 화면과 Element 소개의 ‘타일이 잘 보이게 하기’가 같은 비교 화면을 씁니다. 원본 PNG, EER 설정, 맞춤 방법은 `~/Movies/adofai-mod-manager-showcase/element-onboarding/eer/README.md`에 있습니다.
 

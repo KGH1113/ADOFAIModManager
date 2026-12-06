@@ -463,11 +463,11 @@ describe("desktop user journeys", () => {
     const user = userEvent.setup();
     const allInOne = await screen.findByTestId("route-element");
     await waitFor(() => expect(allInOne.hasAttribute("disabled")).toBe(false));
-    const allInOneCard = within(screen.getByRole("region", { name: "All-in-one" }));
+    const allInOneCard = within(screen.getByRole("region", { name: /All-in-one/ }));
     expect(allInOneCard.getByText("Recommended")).toBeTruthy();
     expect(
       within(screen.getByRole("region", { name: "Built on JipperResourcePack" })).getByText(
-        "Enhanced Effect Remover",
+        /Enhanced Effect Remover/,
       ),
     ).toBeTruthy();
     await user.click(allInOne);
