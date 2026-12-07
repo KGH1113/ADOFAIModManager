@@ -155,7 +155,7 @@
   "catalog.downloading": "Descargando {{name}}…",
   "onboarding.keys.title": "Asignaciones de teclas",
   "onboarding.keys.description": "Elige una casilla de tecla y luego presiona la tecla del teclado que quieras usar.",
-  "onboarding.keys.layout": "Asignaciones de teclas Key{{count}}",
+  "onboarding.keys.layout": "Asignaciones de teclas {{name}}",
   "onboarding.keys.keyLabel": "{{finger}}, tecla actual: {{name}}",
   "onboarding.keys.listening": "Presiona la tecla que quieres asignar a {{finger}}.",
   "onboarding.keys.assigned": "Se asignó {{name}}. Elige otra casilla para continuar.",
@@ -525,5 +525,6 @@
   "onboarding.effects.drag": "Arrastra la línea para comparar antes y después",
   "onboarding.route.element.description": "Solo con Element ves tu precisión y tus teclas, evitas pulsaciones dobles y ocultas los efectos sobre las casillas.",
   "onboarding.route.element.install": "Instalar Element",
-  "onboarding.route.element.alt": "Partida real con la precisión y las teclas que muestra Element"
+  "onboarding.route.element.alt": "Partida real con la precisión y las teclas que muestra Element",
+  "onboarding.keys.noteLoadFailed": "No se pudieron cargar las teclas de ElementNote. Inténtalo de nuevo, u omítelo y cámbialas luego en ElementNote."
 }

@@ -23,6 +23,18 @@ export function createProductionApi(client: DesktopClient): AppApi {
     },
     installation: createInstallationApi(engine),
     mods: createModsApi(engine),
+    elementNote: {
+      loadKeys: async () =>
+        z
+          .object({
+            tab: z.string().nullable(),
+            layouts: z.record(z.string(), z.array(z.string())),
+          })
+          .parse(await client.invoke("element_note_keys")),
+      saveKeys: async (tab, keys) => {
+        await client.invoke("save_element_note_keys", { tab, keys });
+      },
+    },
     catalog: createCatalogApi(client),
     logs: {
       async load(gamePath, source) {

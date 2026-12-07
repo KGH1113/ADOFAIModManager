@@ -5,6 +5,7 @@ import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
 import { AlphaGuide } from "@/components/onboarding/alpha-guide";
 import { CinematicScene } from "@/components/onboarding/cinematic-scene";
+import { ElementNoteKeysStep } from "@/components/onboarding/element-note-keys-step";
 import { ExperienceScene } from "@/components/onboarding/experience-scene";
 import { JrpKeysStep } from "@/components/onboarding/jrp-keys-step";
 import { ModSettingsGuide } from "@/components/onboarding/setup-guides";
@@ -114,6 +115,7 @@ export function OnboardingPage() {
               <RouteStep flow={recommendations} choose={(choice) => send(`route:${choice}`)} />
             )}
             {step === "element" && <ElementStep next={() => send("next")} />}
+            {step === "elementKeys" && <ElementNoteKeysStep next={() => send("next")} />}
             {step === "modSettings" && <ModSettingsGuide next={() => send("next")} />}
             {step === "keyBindings" && <JrpKeysStep next={() => send("next")} />}
             {(step === "jrp" || step === "chatter" || step === "effects") && (

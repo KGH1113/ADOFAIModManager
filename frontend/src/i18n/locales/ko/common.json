@@ -155,7 +155,7 @@
   "catalog.downloading": "{{name}} 다운로드 중…",
   "onboarding.keys.title": "키 설정",
   "onboarding.keys.description": "키 박스를 누른 다음, 사용할 키보드 키를 눌러주세요.",
-  "onboarding.keys.layout": "Key{{count}} 키 설정",
+  "onboarding.keys.layout": "{{name}} 키 설정",
   "onboarding.keys.keyLabel": "{{finger}}, 현재 키 {{name}}",
   "onboarding.keys.listening": "{{finger}}에 사용할 키를 눌러주세요.",
   "onboarding.keys.assigned": "{{name}} 키를 등록했어요. 다른 박스를 눌러 계속 설정해보세요.",
@@ -525,5 +525,6 @@
   "onboarding.effects.drag": "가운데 선을 밀어 효과 제거 전후 비교하기",
   "onboarding.route.element.description": "Element 하나로 정확도·누른 키 표시, 키 중복 입력 막기, 타일 가리는 효과 숨기기까지 해요.",
   "onboarding.route.element.install": "Element 설치",
-  "onboarding.route.element.alt": "Element로 정확도와 누른 키를 띄운 실제 플레이 화면"
+  "onboarding.route.element.alt": "Element로 정확도와 누른 키를 띄운 실제 플레이 화면",
+  "onboarding.keys.noteLoadFailed": "ElementNote 키 설정을 불러오지 못했어요. 다시 시도하거나 건너뛴 뒤 ElementNote에서 바꿔 주세요."
 }

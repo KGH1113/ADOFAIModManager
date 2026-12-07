@@ -6,6 +6,7 @@ export const onboardingSteps = [
   "modSettings",
   "route",
   "element",
+  "elementKeys",
   "jrp",
   "keyBindings",
   "chatter",
@@ -20,7 +21,7 @@ export type OnboardingStep = (typeof onboardingSteps)[number];
 export type OnboardingRoute = "element" | "jrp" | "skip";
 /** The introductions a route shows after its mods are installed. */
 const routeSteps: Record<OnboardingRoute, readonly OnboardingStep[]> = {
-  element: ["element"],
+  element: ["element", "elementKeys"],
   jrp: ["jrp", "keyBindings", "chatter", "effects"],
   skip: [],
 };

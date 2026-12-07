@@ -155,7 +155,7 @@
   "catalog.downloading": "Downloading {{name}}…",
   "onboarding.keys.title": "Key bindings",
   "onboarding.keys.description": "Choose a key box, then press the keyboard key you want to use.",
-  "onboarding.keys.layout": "Key{{count}} key bindings",
+  "onboarding.keys.layout": "{{name}} key bindings",
   "onboarding.keys.keyLabel": "{{finger}}, current key {{name}}",
   "onboarding.keys.listening": "Press the key you want to assign to {{finger}}.",
   "onboarding.keys.assigned": "{{name}} assigned. Choose another box to keep going.",
@@ -525,5 +525,6 @@
   "onboarding.effects.drag": "Drag the line to compare before and after",
   "onboarding.route.element.description": "Element alone shows your accuracy and keys, blocks duplicate key presses and hides effects over the tiles.",
   "onboarding.route.element.install": "Install Element",
-  "onboarding.route.element.alt": "Real gameplay with accuracy and keys shown by Element"
+  "onboarding.route.element.alt": "Real gameplay with accuracy and keys shown by Element",
+  "onboarding.keys.noteLoadFailed": "Couldn't load ElementNote's keys. Try again, or skip and change them in ElementNote later."
 }

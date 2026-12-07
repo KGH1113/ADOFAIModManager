@@ -29,7 +29,7 @@ describe("onboarding navigation", () => {
       state = transition(state, "next");
       visited.push(state.step);
     }
-    expect(visited).toEqual(["element", "tufIntro", "tuf", "more", "ready"]);
+    expect(visited).toEqual(["element", "elementKeys", "tufIntro", "tuf", "more", "ready"]);
     expect(transition(state, "back").step).toBe("more");
     expect(
       transition(transition({ step: "installation", readyBack: "experience" }, "defer"), "back")
@@ -73,6 +73,7 @@ describe("onboarding navigation", () => {
   it("keeps each route's pages out of the other route", () => {
     expect(setupSteps(true, true, "element")).not.toContain("jrp");
     expect(setupSteps(true, true, "element")).not.toContain("effects");
+    expect(setupSteps(true, true, "jrp")).not.toContain("elementKeys");
     expect(setupSteps(true, true, "jrp")).not.toContain("element");
     expect(routeOf({ step: "chatter", readyBack: "jrp" })).toBe("jrp");
     expect(routeOf({ step: "route", readyBack: "modSettings" })).toBe("element");

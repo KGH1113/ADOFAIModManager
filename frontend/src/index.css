@@ -2150,6 +2150,15 @@ input[type="checkbox"]:disabled {
 .keys-heading p {
   color: var(--muted-foreground);
 }
+.keys-app {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.keys-app img {
+  width: 16px;
+  height: 16px;
+}
 .key-viewer-editor {
   --hand-area-height: 220px;
   display: grid;

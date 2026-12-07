@@ -76,7 +76,17 @@ export function createMockApi(): AppApi {
   const archives = new Map<string, PreviewMod>();
   const resolveArchive = (source: { token?: string }) =>
     source.token ? (archives.get(source.token) ?? current) : current;
+  let elementNoteKeys: { tab: string | null; layouts: Record<string, string[]> } = {
+    tab: null,
+    layouts: {},
+  };
   return {
+    elementNote: {
+      loadKeys: async () => structuredClone(elementNoteKeys),
+      saveKeys: async (tab, keys) => {
+        elementNoteKeys = { tab, layouts: { ...elementNoteKeys.layouts, [tab]: [...keys] } };
+      },
+    },
     updates: {
       check: async () => null,
       download: async () => {},
