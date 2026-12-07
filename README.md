@@ -77,7 +77,7 @@ Linux 게임 탐색은 일반 Steam·Flatpak Steam·추가 Steam 라이브러리
 
 UMM 0.32.5 호환 payload와 Harmony 2.3.6 ABI/MonoMod.Core 1.3.3 ARM64 호환 빌드를 포함합니다. 엔진은 게임 실행 중 변경을 차단하고, 게임 어셈블리와 모드 교체 전에 백업합니다. 모드 삭제는 확인 후 영구 삭제됩니다. ZIP은 메타데이터·파일 수·압축 해제 용량·심볼릭 링크·경로 이탈을 검사합니다.
 
-UMM을 설치하고 모드 메뉴(Ctrl+F10)를 안내한 뒤, 추천 모드를 설치할 방식을 고릅니다. 올인원은 Element 하나를, JipperResourcePack 기반은 JRP·Keyboard Chatter Blocker·Enhanced Effect Remover를 한 번에 설치하고, 설치한 모드의 소개로 이어집니다. 건너뛰면 TUF 소개로 넘어갑니다. 올인원은 Element 소개 다음에 ElementNote의 4K·8K·10K·12K·16K 키를 JRP와 같은 화면에서 정합니다. ElementNote가 아직 실행된 적이 없어도 되도록 데이터 폴더에 `pending-keys.json`을 남기고, ElementNote가 다음 시작 때 적용합니다.
+UMM을 설치하고 모드 메뉴(Ctrl+F10)를 안내한 뒤, 추천 모드를 설치할 방식을 고릅니다. 올인원은 Element 하나를, JipperResourcePack 기반은 JRP·Keyboard Chatter Blocker·Enhanced Effect Remover를 한 번에 설치하고, 설치한 모드의 소개로 이어집니다. 건너뛰면 TUF 소개로 넘어갑니다. 올인원으로 설치하면 ElementNote가 손 10K, 발 0K 키뷰어로 시작하고, Element 소개 다음에 ElementNote의 4K·8K·10K·12K·16K 키를 JRP와 같은 화면에서 정합니다. ElementNote가 아직 실행된 적이 없어도 되도록 데이터 폴더에 `pending-keys.json`을 남기고, ElementNote가 다음 시작 때 적용합니다.
 
 새로 설치하는 JipperResourcePack 1.5.2.0·1.5.3.0, KeyboardChatterBlocker 0.1.2, TUFHelper 3.1.1, Enhanced Countdown 0.2.0–0.2.3에는 추천 기본값을 적용합니다. JRP와 KCB의 키 제한 프로필을 동기화하고, JRP나 Element가 함께 활성화되어 있으면 TUF의 중복 표시를 끕니다. 기존 설정의 키 배치·스타일·다운로드 경로와 알 수 없는 항목을 보존하고, 첫 설정 수정 전에 `.amm-backup`을 만듭니다. 재설치와 업데이트에서도 설정 파일을 유지합니다. JRP 설치 다음 화면에서 Key4·Key8·Key10·Key12·Key16을 고르고 키뷰어 배치에 맞춰 입력을 편집할 수 있습니다. Key4는 양손 중지·검지, Key8은 엄지를 제외한 손가락을 사용합니다. 입력 대기 중 해당 손가락이 내려갔다가 등록 후 올라옵니다. 엄지 키 두 개는 같은 엄지 동작을 사용하고, 손날 키는 호버 색만 표시합니다. 선택한 스타일과 키 배열만 저장하고 다른 스타일의 배열과 발·Ghost·사용자 지정 키 텍스트를 보존합니다. 기존 Key20 설정은 보존하되 편집 화면에서는 Key16을 선택합니다. JRP의 JALib과 TUFHelperLite의 ADOFAI IPC 의존성도 자동으로 설치합니다.
 

@@ -1,3 +1,4 @@
+import type { ElementNoteApi } from "@/api/element-note/element-note-api";
 import { elementNoteKeyNames, elementNoteViewers } from "./element-note-data";
 import type { KeyViewerStyle } from "./key-bindings";
 
@@ -49,7 +50,27 @@ export function elementNoteKeysFrom(saved: SavedElementNoteKeys): ElementNoteKey
       return [tab, keys?.length === defaults.length ? [...keys] : [...defaults]];
     }),
   ) as Record<ElementNoteTab, string[]>;
-  return { tab: isTab(saved.tab) ? saved.tab : "hand-16k", layouts };
+  return { tab: isTab(saved.tab) ? saved.tab : welcomeStart.hand, layouts };
+}
+
+/**
+ * Where players who install Element through the welcome start: 10K hands and no
+ * foot keys, while ElementNote alone starts on 16K hands and 4K feet.
+ */
+export const welcomeStart = { hand: "hand-10k", foot: "foot-0k" } as const;
+
+/**
+ * Leaves the welcome's starting viewers for an ElementNote that has never run.
+ * A player who already has ElementNote settings, or keys waiting, keeps them.
+ */
+export async function seedElementNote(elementNote: ElementNoteApi) {
+  const saved = await elementNote.loadKeys();
+  if (saved.tab !== null) return;
+  await elementNote.saveKeys(
+    welcomeStart.hand,
+    [...elementNoteViewers[welcomeStart.hand].keys],
+    welcomeStart.foot,
+  );
 }
 
 export function elementNoteLayout(tab: ElementNoteTab) {

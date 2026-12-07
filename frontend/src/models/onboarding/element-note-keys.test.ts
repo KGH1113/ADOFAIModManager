@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   elementNoteHandSlot,
   elementNoteKeyLabel,
@@ -6,10 +6,23 @@ import {
   elementNoteKeysComplete,
   elementNoteKeysFrom,
   elementNoteLayout,
+  seedElementNote,
 } from "./element-note-keys";
 import { keySlotGuide } from "./key-bindings";
 
 describe("ElementNote keys", () => {
+  it("starts a never-run ElementNote on 10K hands and no foot keys, and leaves others alone", async () => {
+    const saveKeys = vi.fn(async () => {});
+    await seedElementNote({ loadKeys: async () => ({ tab: null, layouts: {} }), saveKeys });
+    expect(saveKeys).toHaveBeenCalledWith(
+      "hand-10k",
+      ["TAB", "1", "2", "E", "P", "EQUALS", "BACKSPACE", "BACKSLASH", "SPACE", "21"],
+      "foot-0k",
+    );
+    saveKeys.mockClear();
+    await seedElementNote({ loadKeys: async () => ({ tab: "hand-16k", layouts: {} }), saveKeys });
+    expect(saveKeys).not.toHaveBeenCalled();
+  });
   it("names keys the way ElementNote does and labels them as its keys show", () => {
     expect(elementNoteKeyName("KeyE")).toBe("E");
     expect(elementNoteKeyName("Equal")).toBe("EQUALS");
@@ -23,7 +36,7 @@ describe("ElementNote keys", () => {
   });
   it("starts from the first-install keys and keeps saved tabs of the same size", () => {
     const fresh = elementNoteKeysFrom({ tab: null, layouts: {} });
-    expect(fresh.tab).toBe("hand-16k");
+    expect(fresh.tab).toBe("hand-10k");
     expect(fresh.layouts["hand-4k"]).toEqual(["2", "E", "P", "EQUALS"]);
     const saved = elementNoteKeysFrom({
       tab: "hand-4k",
@@ -32,7 +45,7 @@ describe("ElementNote keys", () => {
     expect(saved.tab).toBe("hand-4k");
     expect(saved.layouts["hand-4k"]).toEqual(["D", "F", "J", "K"]);
     expect(saved.layouts["hand-8k"]).toHaveLength(8);
-    expect(elementNoteKeysFrom({ tab: "foot-2k", layouts: {} }).tab).toBe("hand-16k");
+    expect(elementNoteKeysFrom({ tab: "foot-2k", layouts: {} }).tab).toBe("hand-10k");
     expect(elementNoteKeysComplete("hand-4k", ["D", "", "J", "K"])).toBe(false);
   });
   it("lays keys out as ElementNote draws them and finds the finger for each", () => {

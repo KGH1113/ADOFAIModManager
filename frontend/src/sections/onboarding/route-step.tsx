@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import hero from "@/assets/onboarding/element/route-hero.webp";
 import type { useRecommendations } from "@/hooks/mods/use-recommendations";
+import { seedElementNote } from "@/models/onboarding/element-note-keys";
 import {
   type OnboardingRoute,
   type RecommendationKey,
@@ -29,6 +31,7 @@ function RouteButton({
   choose(route: OnboardingRoute): void;
 }) {
   const { t } = useTranslation();
+  const api = useApi();
   const { game, locked } = useManager();
   const mods = routeMods[route];
   const installed = (key: RecommendationKey) =>
@@ -47,7 +50,10 @@ function RouteButton({
       disabled={unsupported || locked || !game.data?.installed || !!game.data?.gameRunning}
       pending={busy}
       onClick={async () => {
-        if (ready || (await flow.installAll(mods))) choose(route);
+        if (!ready && !(await flow.installAll(mods))) return;
+        // A first ElementNote starts on 10K hands and no foot keys; the key page can change the hands.
+        if (route === "element") await seedElementNote(api.elementNote).catch(() => {});
+        choose(route);
       }}
       data-testid={`route-${route}`}
     >

@@ -470,8 +470,15 @@ describe("desktop user journeys", () => {
         /Enhanced Effect Remover/,
       ),
     ).toBeTruthy();
+    const seed = vi.spyOn(api.elementNote, "saveKeys");
     await user.click(allInOne);
     await screen.findByRole("heading", { name: "Element" });
+    // ElementNote hasn't run yet, so it will start on 10K hands and no foot keys.
+    expect(seed).toHaveBeenCalledWith(
+      "hand-10k",
+      ["TAB", "1", "2", "E", "P", "EQUALS", "BACKSPACE", "BACKSLASH", "SPACE", "21"],
+      "foot-0k",
+    );
     expect(usePreferences.getState().onboarding.route).toBe("element");
     const topics = within(screen.getByRole("group", { name: "Choose a feature" }));
     expect(topics.getAllByRole("button")).toHaveLength(5);
@@ -486,28 +493,37 @@ describe("desktop user journeys", () => {
     // ElementNote's keys, set the way JRP's are, on its own first-install layouts.
     await screen.findByRole("heading", { name: "Key bindings" });
     expect(screen.getByText("ElementNote")).toBeTruthy();
-    const layout = within(screen.getByRole("group", { name: "16K key bindings" }));
-    expect(layout.getAllByRole("button")).toHaveLength(16);
-    const thumb = layout.getByRole("button", { name: /^left thumb, current key C$/ });
+    const layout = within(screen.getByRole("group", { name: "10K key bindings" }));
+    expect(layout.getAllByRole("button")).toHaveLength(10);
+    const thumb = layout.getByRole("button", { name: /^left thumb, current key Space$/ });
     await user.click(thumb);
     fireEvent.keyDown(window, { code: "KeyV" });
     await waitFor(() => expect(thumb.textContent).toBe("V"));
-    await user.click(screen.getByRole("radio", { name: "4K" }));
-    expect(screen.getByRole("group", { name: "4K key bindings" })).toBeTruthy();
     await user.click(screen.getByRole("radio", { name: "16K" }));
-    const save = vi.spyOn(api.elementNote, "saveKeys");
+    expect(screen.getByRole("group", { name: "16K key bindings" })).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "10K" }));
+    seed.mockClear();
     await user.click(screen.getByRole("button", { name: "Save & continue" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
-    expect(save).toHaveBeenCalledWith(
-      "hand-16k",
-      expect.arrayContaining(["TAB", "CAPS LOCK", "V", "SPACE", "21", "25", "RETURN"]),
-    );
-    expect(await api.elementNote.loadKeys()).toMatchObject({ tab: "hand-16k" });
+    // The foot tab waiting from the install stays; only the hand keys change.
+    expect(seed).toHaveBeenCalledWith("hand-10k", [
+      "TAB",
+      "1",
+      "2",
+      "E",
+      "P",
+      "EQUALS",
+      "BACKSPACE",
+      "BACKSLASH",
+      "V",
+      "21",
+    ]);
+    expect(await api.elementNote.loadKeys()).toMatchObject({ tab: "hand-10k" });
     await user.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("heading", { name: "Key bindings" });
     // The saved key comes back when the page opens again.
     expect(
-      within(screen.getByRole("group", { name: "16K key bindings" })).getByRole("button", {
+      within(screen.getByRole("group", { name: "10K key bindings" })).getByRole("button", {
         name: /^left thumb, current key V$/,
       }),
     ).toBeTruthy();

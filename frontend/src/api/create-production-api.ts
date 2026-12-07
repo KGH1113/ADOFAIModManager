@@ -31,8 +31,8 @@ export function createProductionApi(client: DesktopClient): AppApi {
             layouts: z.record(z.string(), z.array(z.string())),
           })
           .parse(await client.invoke("element_note_keys")),
-      saveKeys: async (tab, keys) => {
-        await client.invoke("save_element_note_keys", { tab, keys });
+      saveKeys: async (tab, keys, foot) => {
+        await client.invoke("save_element_note_keys", { tab, keys, foot: foot ?? null });
       },
     },
     catalog: createCatalogApi(client),
