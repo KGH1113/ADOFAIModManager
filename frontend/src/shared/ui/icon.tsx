@@ -9,6 +9,7 @@ import {
   Cancel01Icon,
   CheckmarkCircle01Icon,
   Copy01Icon,
+  DashboardSquare02Icon,
   Delete02Icon,
   Download01Icon,
   FavouriteIcon,
@@ -29,10 +30,13 @@ import {
   SlidersHorizontalIcon,
   Tick01Icon,
   UserIcon,
+  ViewIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 const icons = {
+  layout: DashboardSquare02Icon,
+  eye: ViewIcon,
   copy: Copy01Icon,
   calendar: Calendar03Icon,
   heart: FavouriteIcon,

@@ -81,6 +81,8 @@ export function useRecommendations() {
           setBatch(false);
         }
       }
+      // runOperation resolves undefined on failure, so callers can tell the two apart.
+      return true as const;
     });
   return {
     active,

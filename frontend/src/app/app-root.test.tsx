@@ -406,17 +406,23 @@ describe("desktop user journeys", () => {
       ),
     ).toBe(true);
     await user.click(screen.getByRole("button", { name: "Got it" }));
-    await user.click(await screen.findByTestId("install-jrp"));
-    await waitFor(() => expect(screen.getByTestId("install-jrp").textContent).toBe("Installed"));
+    await screen.findByRole("heading", { name: "How should we install your mods?" });
+    const jrpRoute = screen.getByTestId("route-jrp");
+    await waitFor(() => expect(jrpRoute.hasAttribute("disabled")).toBe(false));
+    await user.click(jrpRoute);
+    // One button installs JRP (with JALib), the chatter blocker and the effect remover.
+    await screen.findByRole("heading", { name: "JipperResourcePack" });
     expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "jrp-defaults");
+    expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults");
+    expect(screen.queryByTestId("install-jrp")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Key bindings" });
     await user.click(await screen.findByRole("button", { name: "Save & continue" }));
-    await user.click(await screen.findByTestId("install-chatter"));
-    await waitFor(() =>
-      expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults"),
-    );
-    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Keyboard Chatter Blocker" });
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("heading", { name: "Enhanced Effect Remover" });
+    screen.getByRole("slider", { name: "Drag the line to compare before and after" });
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     const skipTufIntro = await screen.findByRole("button", { name: "Skip" });
     expect(skipTufIntro.closest(".onboarding-footer")).not.toBeNull();
@@ -435,12 +441,105 @@ describe("desktop user journeys", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "More mods" });
     expect(screen.queryByRole("heading", { name: "PACL2" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Enhanced Effect Remover" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Recommended settings" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await user.click(await screen.findByTestId("get-started"));
     await screen.findByTestId("nav-mods");
     expect(usePreferences.getState().page).toBe("mods");
+  });
+  it("installs Element alone on the all-in-one route and leaves the effect remover out", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi();
+    await api.installation.execute(path, "install");
+    act(() =>
+      usePreferences.setState({
+        gamePath: path,
+        onboarding: { step: "route", readyBack: "modSettings" },
+      }),
+    );
+    mount(api);
+    const user = userEvent.setup();
+    const allInOne = await screen.findByTestId("route-element");
+    await waitFor(() => expect(allInOne.hasAttribute("disabled")).toBe(false));
+    const allInOneCard = within(screen.getByRole("region", { name: /All-in-one/ }));
+    expect(allInOneCard.getByText("Recommended")).toBeTruthy();
+    expect(
+      within(screen.getByRole("region", { name: "Built on JipperResourcePack" })).getByText(
+        /Enhanced Effect Remover/,
+      ),
+    ).toBeTruthy();
+    const seed = vi.spyOn(api.elementNote, "saveKeys");
+    await user.click(allInOne);
+    await screen.findByRole("heading", { name: "Element" });
+    // ElementNote hasn't run yet, so it will start on 10K hands and no foot keys.
+    expect(seed).toHaveBeenCalledWith(
+      "hand-10k",
+      ["TAB", "1", "2", "E", "P", "EQUALS", "BACKSPACE", "BACKSLASH", "SPACE", "21"],
+      "foot-0k",
+    );
+    expect(usePreferences.getState().onboarding.route).toBe("element");
+    const topics = within(screen.getByRole("group", { name: "Choose a feature" }));
+    expect(topics.getAllByRole("button")).toHaveLength(5);
+    expect(document.querySelector("#element-topic-preview video")).not.toBeNull();
+    await user.click(topics.getByRole("button", { name: /See the tiles clearly/ }));
+    screen.getByRole("slider", { name: "Drag the line to compare before and after" });
+    await user.click(topics.getByRole("button", { name: /Open settings/ }));
+    expect(document.querySelector("#element-topic-preview video")).not.toBeNull();
+    expect(screen.getByText("Left Ctrl")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    // ElementNote's keys, set the way JRP's are, on its own first-install layouts.
+    await screen.findByRole("heading", { name: "Key bindings" });
+    expect(screen.getByText("ElementNote")).toBeTruthy();
+    const layout = within(screen.getByRole("group", { name: "10K key bindings" }));
+    expect(layout.getAllByRole("button")).toHaveLength(10);
+    const thumb = layout.getByRole("button", { name: /^left thumb, current key Space$/ });
+    await user.click(thumb);
+    fireEvent.keyDown(window, { code: "KeyV" });
+    await waitFor(() => expect(thumb.textContent).toBe("V"));
+    await user.click(screen.getByRole("radio", { name: "16K" }));
+    expect(screen.getByRole("group", { name: "16K key bindings" })).toBeTruthy();
+    await user.click(screen.getByRole("radio", { name: "10K" }));
+    seed.mockClear();
+    await user.click(screen.getByRole("button", { name: "Save & continue" }));
+    await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
+    // The foot tab waiting from the install stays; only the hand keys change.
+    expect(seed).toHaveBeenCalledWith("hand-10k", [
+      "TAB",
+      "1",
+      "2",
+      "E",
+      "P",
+      "EQUALS",
+      "BACKSPACE",
+      "BACKSLASH",
+      "V",
+      "21",
+    ]);
+    expect(await api.elementNote.loadKeys()).toMatchObject({ tab: "hand-10k" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Key bindings" });
+    // The saved key comes back when the page opens again.
+    expect(
+      within(screen.getByRole("group", { name: "10K key bindings" })).getByRole("button", {
+        name: /^left thumb, current key V$/,
+      }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Element" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    // Installed already, so the card now continues instead of installing again.
+    const again = await screen.findByTestId("route-element");
+    expect(again.textContent).toBe("Continue");
+    await user.click(screen.getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
+    act(() =>
+      usePreferences.setState({ onboarding: { step: "more", readyBack: "tuf", route: "element" } }),
+    );
+    await screen.findByRole("heading", { name: "More mods" });
+    expect(screen.queryByRole("heading", { name: "Enhanced Effect Remover" })).toBeNull();
   });
   it("offers to continue without alpha until a completed alpha update is detected", async () => {
     const api = createMockApi();

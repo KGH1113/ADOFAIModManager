@@ -10,6 +10,7 @@ import { type RecommendedMod, recommendations } from "@/models/onboarding/onboar
 
 type PreviewMod = RecommendedMod & { version: string };
 const previewVersions: Record<string, string> = {
+  element: "1.6.0",
   jalib: "1.0.0.45 beta45",
   jrp: "1.5.2.0",
   keyboardchatterblocker: "0.1.3",
@@ -75,7 +76,17 @@ export function createMockApi(): AppApi {
   const archives = new Map<string, PreviewMod>();
   const resolveArchive = (source: { token?: string }) =>
     source.token ? (archives.get(source.token) ?? current) : current;
+  let elementNoteKeys: { tab: string | null; layouts: Record<string, string[]> } = {
+    tab: null,
+    layouts: {},
+  };
   return {
+    elementNote: {
+      loadKeys: async () => structuredClone(elementNoteKeys),
+      saveKeys: async (tab, keys) => {
+        elementNoteKeys = { tab, layouts: { ...elementNoteKeys.layouts, [tab]: [...keys] } };
+      },
+    },
     updates: {
       check: async () => null,
       download: async () => {},

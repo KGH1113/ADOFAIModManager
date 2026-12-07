@@ -73,6 +73,26 @@ describe("recommended installation plans", () => {
     );
     expect(order).toEqual(["JALib", "JipperResourcePack", "BetterCalibration"]);
   });
+  it("installs Element on its own without dependencies or onboarding settings", async () => {
+    const api = await prepare();
+    const download = vi.spyOn(api.catalog, "download");
+    const setup = vi.spyOn(api.mods, "configureOnboarding");
+    const game = await installRecommendation(
+      api,
+      path,
+      "element",
+      session(),
+      new AbortController().signal,
+      () => {},
+    );
+    expect(game.mods.map((m) => m.id)).toEqual(["Element"]);
+    expect(download).toHaveBeenCalledOnce();
+    expect(download).toHaveBeenCalledWith(
+      "https://api.tuforums.com/v2/mods/element/1.6.0/download",
+      expect.any(String),
+    );
+    expect(setup).not.toHaveBeenCalled();
+  });
   it("rejects mismatched archives before installing any dependency and discards downloads", async () => {
     const api = await prepare();
     const inspect = api.mods.inspect;

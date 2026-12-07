@@ -5,6 +5,7 @@ import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
 import { AlphaGuide } from "@/components/onboarding/alpha-guide";
 import { CinematicScene } from "@/components/onboarding/cinematic-scene";
+import { ElementNoteKeysStep } from "@/components/onboarding/element-note-keys-step";
 import { ExperienceScene } from "@/components/onboarding/experience-scene";
 import { JrpKeysStep } from "@/components/onboarding/jrp-keys-step";
 import { ModSettingsGuide } from "@/components/onboarding/setup-guides";
@@ -13,12 +14,14 @@ import { TufIntro } from "@/components/onboarding/tuf-intro";
 import { WelcomeScene } from "@/components/onboarding/welcome-scene";
 import { LanguageMenu } from "@/components/settings/language-menu";
 import { useRecommendations } from "@/hooks/mods/use-recommendations";
-import { type OnboardingEvent, setupSteps } from "@/models/onboarding/onboarding-model";
+import { type OnboardingEvent, routeOf, setupSteps } from "@/models/onboarding/onboarding-model";
+import { ElementStep } from "@/sections/onboarding/element-step";
 import {
   MoreModsStep,
   RecommendationStep,
   TufStep,
 } from "@/sections/onboarding/recommendation-step";
+import { RouteStep } from "@/sections/onboarding/route-step";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { usePreferences } from "@/state/preferences/preferences-store";
@@ -26,12 +29,14 @@ import { usePreferences } from "@/state/preferences/preferences-store";
 export function OnboardingPage() {
   const { t } = useTranslation();
   const { game, busy, locked } = useManager();
-  const { step } = usePreferences((state) => state.onboarding);
+  const onboarding = usePreferences((state) => state.onboarding);
+  const { step } = onboarding;
+  const route = routeOf(onboarding);
   const alphaInstalled = !!game.data?.alphaInstalled;
   const jrpInstalled = !!game.data?.mods.some(
     (mod) => mod.installed && mod.id.toLowerCase() === "jipperresourcepack",
   );
-  const sequence = setupSteps(alphaInstalled && step !== "alpha", jrpInstalled);
+  const sequence = setupSteps(alphaInstalled && step !== "alpha", jrpInstalled, route);
   const recommendations = useRecommendations();
   const [navigation, setNavigation] = useState({ step, direction: 1 });
   if (navigation.step !== step)
@@ -106,19 +111,21 @@ export function OnboardingPage() {
                 </div>
               </StagedScene>
             )}
+            {step === "route" && (
+              <RouteStep flow={recommendations} choose={(choice) => send(`route:${choice}`)} />
+            )}
+            {step === "element" && <ElementStep next={() => send("next")} />}
+            {step === "elementKeys" && <ElementNoteKeysStep next={() => send("next")} />}
             {step === "modSettings" && <ModSettingsGuide next={() => send("next")} />}
             {step === "keyBindings" && <JrpKeysStep next={() => send("next")} />}
-            {(step === "jrp" || step === "chatter") && (
-              <RecommendationStep
-                key={step}
-                kind={step}
-                flow={recommendations}
-                next={() => send("next")}
-              />
+            {(step === "jrp" || step === "chatter" || step === "effects") && (
+              <RecommendationStep key={step} kind={step} next={() => send("next")} />
             )}
             {step === "tufIntro" && <TufIntro next={() => send("next")} disabled={locked} />}
             {step === "tuf" && <TufStep flow={recommendations} next={() => send("next")} />}
-            {step === "more" && <MoreModsStep flow={recommendations} next={() => send("next")} />}
+            {step === "more" && (
+              <MoreModsStep route={route} flow={recommendations} next={() => send("next")} />
+            )}
             {step === "ready" && (
               <StagedScene kind="ready">
                 <div className="ready-scene">

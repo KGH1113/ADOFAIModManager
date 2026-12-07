@@ -1,4 +1,5 @@
 import type { CatalogApi } from "./catalog/catalog-api";
+import type { ElementNoteApi } from "./element-note/element-note-api";
 import type { InstallationApi } from "./installation/installation-api";
 import type { LogsApi } from "./logs/logs-api";
 import type { ModsApi } from "./mods/mods-api";
@@ -23,6 +24,7 @@ export interface AppApi {
   updates: UpdateApi;
   installation: InstallationApi;
   mods: ModsApi;
+  elementNote: ElementNoteApi;
   catalog: CatalogApi;
   logs: LogsApi;
   desktop: DesktopApi;

@@ -2,6 +2,7 @@
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod appimage_fonts;
 mod downloads;
+mod element_note;
 mod engine;
 #[cfg(any(target_os = "linux", test))]
 mod linux_package;
@@ -182,6 +183,8 @@ pub fn run() {
             open_external,
             reveal_path,
             runtime_info,
+            element_note::element_note_keys,
+            element_note::save_element_note_keys,
             updates::check_app_update,
             updates::download_app_update,
             updates::install_app_update,

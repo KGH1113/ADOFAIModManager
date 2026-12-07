@@ -49,6 +49,32 @@ async function main() {
   const api = preview
     ? (await import("@/mocks/create-mock-api")).createMockApi()
     : createProductionApi(createTauriClient());
+  if (preview) {
+    // Development shortcut to one welcome step with UMM installed in the mock game:
+    // ?preview=1&step=route, &step=element, &step=effects&route=jrp, plus &lang=ko.
+    const params = new URLSearchParams(location.search);
+    const { onboardingSteps } = await import("@/models/onboarding/onboarding-model");
+    const step = onboardingSteps.find((name) => name === params.get("step"));
+    if (step) {
+      const { usePreferences } = await import("@/state/preferences/preferences-store");
+      const game = await api.installation.load(null);
+      if (game.gamePath) await api.installation.execute(game.gamePath, "install");
+      const route = params.get("route");
+      const language = params.get("lang");
+      usePreferences.setState({
+        hydrated: true,
+        welcomeOpen: true,
+        onboarding: {
+          step,
+          readyBack: "installation",
+          ...((route === "element" || route === "jrp") && { route }),
+        },
+        ...((language === "ko" || language === "en" || language === "es" || language === "zh") && {
+          language,
+        }),
+      });
+    }
+  }
   root.render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>

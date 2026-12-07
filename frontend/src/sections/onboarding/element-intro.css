@@ -1,0 +1,288 @@
+.element-tour-scroll {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+}
+.element-tour {
+  width: min(100%, 1280px);
+  margin: auto;
+  padding: 4px 4px 8px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.tour-header,
+.tour-actions {
+  display: flex;
+  align-items: center;
+}
+.tour-header {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 22px;
+  margin-bottom: 20px;
+}
+.tour-header > div:first-child {
+  min-width: 0;
+}
+.tour-header p {
+  margin: 7px 0 0;
+  max-width: 77ch;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+.tour-actions {
+  flex-shrink: 0;
+  gap: 5px;
+  padding-top: 3px;
+}
+.tour-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.72fr) minmax(234px, 0.84fr);
+  gap: clamp(15px, 2vw, 28px);
+  align-items: start;
+}
+.tour-evidence {
+  margin: 0;
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.tour-frame {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: #100f10;
+}
+.tour-frame > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.tour-frame .preview-video,
+.tour-frame .effect-comparison {
+  border: 0;
+  border-radius: 0;
+}
+.tour-split {
+  position: relative;
+}
+.tour-split > span {
+  position: absolute;
+  top: 10px;
+  max-width: 42%;
+  padding: 3px 9px;
+  border: 1px solid #ffffff38;
+  border-radius: 6px;
+  background: #131517de;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+}
+.tour-split > span:nth-of-type(1) {
+  left: 10px;
+}
+.tour-split > span:nth-of-type(2) {
+  left: calc(50% + 10px);
+}
+.tour-caption {
+  min-height: 79px;
+  padding: 12px 17px;
+  border-top: 1px solid var(--border);
+}
+.tour-caption strong {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.tour-caption p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: pretty;
+  color: var(--muted-foreground);
+}
+.tour-app-icon {
+  width: 20px;
+  height: 20px;
+}
+.element-key-combo {
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.element-key-combo kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  background: var(--secondary);
+  box-shadow: 0 2px 0 var(--border);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 650;
+}
+.tour-choices {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  display: grid;
+  gap: 2px;
+}
+.tour-choices button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 13px;
+  padding: clamp(9px, 1.3vh, 15px) 12px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted-foreground);
+  border-radius: 9px;
+}
+.tour-choices button > svg {
+  flex-shrink: 0;
+}
+.tour-choices button:hover {
+  background: var(--card);
+}
+.tour-choices button[aria-pressed="true"] {
+  background: var(--brand-selected);
+  border-color: var(--brand-border);
+}
+.tour-choices button[aria-pressed="true"] > svg {
+  color: var(--brand-text);
+}
+.tour-choices button > svg:last-child {
+  margin-left: auto;
+  opacity: 0;
+}
+.tour-choices button[aria-pressed="true"] > svg:last-child {
+  opacity: 1;
+}
+.tour-choices button span {
+  display: grid;
+  gap: 3px;
+}
+.tour-choices strong {
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.tour-choices small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (min-width: 730px) and (max-height: 720px) {
+  .element-tour {
+    max-width: min(100%, 170vh);
+  }
+  .tour-header {
+    margin-bottom: 12px;
+  }
+  .tour-choices button {
+    padding: 7px 9px;
+  }
+  .tour-caption {
+    min-height: 63px;
+    padding: 8px 12px;
+  }
+}
+@media (min-width: 731px) {
+  .element-tour-scroll {
+    flex: 1;
+  }
+  .element-tour {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    flex: 0 0 auto;
+    height: min(100%, 760px);
+    min-height: 360px;
+  }
+  /* The recording takes the room; the topic list keeps just the width its words need. */
+  .tour-body {
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 23%, 280px);
+    align-items: stretch;
+    min-height: 0;
+  }
+  .tour-evidence {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .tour-frame {
+    container-type: size;
+    min-height: 0;
+    aspect-ratio: auto;
+  }
+  .tour-frame > * {
+    width: min(100cqw, 177.7778cqh);
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  .tour-choices {
+    align-self: center;
+  }
+}
+@media (min-width: 731px) and (max-height: 640px) {
+  .tour-header {
+    margin-bottom: 9px;
+  }
+  .tour-header p {
+    margin-top: 4px;
+    font-size: 13px;
+    max-width: none;
+  }
+  .tour-choices button {
+    padding: 5px 8px;
+  }
+  .tour-choices button span {
+    gap: 1px;
+  }
+  /* Short windows keep the topic names and let the recording keep its height. */
+  .tour-choices small {
+    display: none;
+  }
+  .tour-caption {
+    min-height: 58px;
+  }
+  .tour-caption p {
+    font-size: 12px;
+  }
+}
+@media (max-width: 730px) {
+  .element-tour-scroll {
+    scrollbar-gutter: auto;
+  }
+  .tour-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tour-body {
+    grid-template-columns: 1fr;
+  }
+  .tour-choices {
+    grid-row: 1;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .tour-choices button {
+    padding: 7px;
+    gap: 6px;
+  }
+  .tour-choices small,
+  .tour-choices button > svg:last-child {
+    display: none;
+  }
+}

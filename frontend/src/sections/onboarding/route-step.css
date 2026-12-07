@@ -1,0 +1,108 @@
+.route-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 860px;
+  width: 100%;
+  margin: auto;
+}
+.route-step > h1 {
+  margin-bottom: 14px;
+}
+/* Recommended by size alone: no tint or outline that reads as already selected. */
+.route-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+}
+.route-hero > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+.route-hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 22px 24px;
+}
+.route-hero-copy h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.route-hero-copy p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.route-hero-copy .button {
+  margin-top: auto;
+}
+.route-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 100px;
+  background: var(--primary);
+  color: var(--sidebar-primary-foreground);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.route-alternative {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.route-alternative > div {
+  flex: 1;
+  min-width: 0;
+}
+.route-alternative h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.route-alternative p {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.route-alternative .button {
+  flex-shrink: 0;
+}
+.route-skip {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 680px) {
+  .route-hero {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 620px) {
+  .route-step {
+    gap: 8px;
+  }
+  .route-step > h1 {
+    margin-bottom: 4px;
+  }
+  .route-hero-copy {
+    padding: 16px 18px;
+  }
+}
