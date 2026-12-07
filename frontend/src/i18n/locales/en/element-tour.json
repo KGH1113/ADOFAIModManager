@@ -1,9 +1,5 @@
 {
   "elementTour.lead": "Place your accuracy and keys where you want them in ADOFAI. You can also hide distracting effects and filter duplicate key presses.",
-  "elementTour.related": "Features shared with other mods",
-  "elementTour.related.jrp": "Show play stats and key presses in the game",
-  "elementTour.related.kcb": "Filter extra signals from a single key press",
-  "elementTour.related.eer": "Hide visual effects that obscure the tiles",
   "elementTour.overlay.label": "Arrange your screen",
   "elementTour.overlay.hint": "Accuracy, progress bars, text and images",
   "elementTour.overlay.term": "Overlay",

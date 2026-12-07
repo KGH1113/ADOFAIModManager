@@ -1,9 +1,5 @@
 {
   "elementTour.lead": "在游戏中把准确率和按键显示放到喜欢的位置，还可以隐藏挡住地砖的特效、过滤重复按键。",
-  "elementTour.related": "与其他模组共有的功能",
-  "elementTour.related.jrp": "在游戏中显示游玩数据和按键",
-  "elementTour.related.kcb": "过滤按一次键却记两次的重复信号",
-  "elementTour.related.eer": "隐藏挡住地砖的特效",
   "elementTour.overlay.label": "摆放游戏信息",
   "elementTour.overlay.hint": "准确率、进度条、文字和图片",
   "elementTour.overlay.term": "叠加层",

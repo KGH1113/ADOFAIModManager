@@ -13,7 +13,6 @@
   overflow-wrap: break-word;
 }
 .tour-header,
-.tour-product,
 .tour-actions {
   display: flex;
   align-items: center;
@@ -23,12 +22,6 @@
   align-items: flex-start;
   gap: 22px;
   margin-bottom: 20px;
-}
-.tour-product {
-  gap: 8px;
-}
-.tour-product h1 {
-  margin: 0;
 }
 .tour-header > div:first-child {
   min-width: 0;
@@ -44,53 +37,6 @@
   flex-shrink: 0;
   gap: 5px;
   padding-top: 3px;
-}
-.tour-about {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.tour-about:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-.tour-related {
-  background: var(--popover);
-  border: 1px solid var(--input);
-  border-radius: var(--radius);
-  padding: 16px;
-  width: min(306px, 80vw);
-  box-shadow: 0 10px 32px #0005;
-  z-index: 5;
-}
-.tour-related > strong {
-  font-size: 13px;
-}
-.tour-related dl {
-  margin: 6px 0 0;
-}
-.tour-related dl div {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border);
-}
-.tour-related dl div:last-child {
-  border: 0;
-  padding-bottom: 0;
-}
-.tour-related dt {
-  font-size: 13px;
-  font-weight: 600;
-}
-.tour-related dd {
-  margin: 2px 0 0;
-  color: var(--muted-foreground);
-  font-size: 12px;
 }
 .tour-body {
   display: grid;

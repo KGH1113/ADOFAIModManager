@@ -1,9 +1,5 @@
 {
   "elementTour.lead": "얼불춤 화면에 정확도와 누른 키를 원하는 자리에 놓을 수 있어요. 타일을 가리는 효과와 키 중복 입력도 줄여 줘요.",
-  "elementTour.related": "기존 모드와 겹치는 기능",
-  "elementTour.related.jrp": "게임에 플레이 정보와 누른 키 표시",
-  "elementTour.related.kcb": "한 번 누른 키가 두 번 입력되는 문제 방지",
-  "elementTour.related.eer": "타일을 가리는 화면 효과 숨기기",
   "elementTour.overlay.label": "화면에 정보 놓기",
   "elementTour.overlay.hint": "정확도, 진행 막대, 글자와 그림",
   "elementTour.overlay.term": "오버레이",
@@ -18,7 +14,7 @@
   "elementTour.effects.hint": "타일을 가리는 배경 효과 숨기기",
   "elementTour.effects.term": "이펙트 제거",
   "elementTour.effects.explain": "강한 이펙트를 제거해 타일을 더 잘 보이게 할 수 있어요.",
-  "elementTour.input.label": "키가 두 번 찍힐 때",
+  "elementTour.input.label": "키가 두 번 눌릴 때",
   "elementTour.input.hint": "한 번만 눌렀는데 두 번 입력될 때",
   "elementTour.input.term": "채터 블로커",
   "elementTour.input.explain": "키보드가 한 번 누른 키를 두 번 보낼 때, 뒤따라온 입력을 걸러 줘요. 처음부터 켜져 있어요.",

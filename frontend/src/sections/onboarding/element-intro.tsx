@@ -1,7 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/shared/ui/icon";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { ElementTourMedia, type TourTopic, tourTopics } from "./element-tour-media";
 import "./element-intro.css";
 
@@ -12,39 +11,6 @@ const icons: Record<TourTopic, IconName> = {
   input: "sliders",
   settings: "settings",
 };
-
-function RelatedMods() {
-  const { t } = useTranslation();
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          className="tour-about"
-          type="button"
-          aria-label={t("elementTour.related")}
-          title={t("elementTour.related")}
-        >
-          <Icon name="info" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="tour-related" aria-label={t("elementTour.related")}>
-        <strong>{t("elementTour.related")}</strong>
-        <dl>
-          {[
-            ["JipperResourcePack", "jrp"],
-            ["KeyboardChatterBlocker", "kcb"],
-            ["Enhanced Effect Remover", "eer"],
-          ].map(([name, key]) => (
-            <div key={key}>
-              <dt>{name}</dt>
-              <dd>{t(`elementTour.related.${key}`)}</dd>
-            </div>
-          ))}
-        </dl>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 export function ElementIntro({
   action,
@@ -62,12 +28,9 @@ export function ElementIntro({
         <div className="tour-mast">
           <header className="tour-header">
             <div>
-              <div className="tour-product">
-                <h1 id="onboarding-title" tabIndex={-1}>
-                  Element
-                </h1>
-                <RelatedMods />
-              </div>
+              <h1 id="onboarding-title" tabIndex={-1}>
+                Element
+              </h1>
               <p>{t("elementTour.lead")}</p>
             </div>
             <div className="tour-actions">{action}</div>

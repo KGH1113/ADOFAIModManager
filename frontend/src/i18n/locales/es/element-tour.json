@@ -1,9 +1,5 @@
 {
   "elementTour.lead": "Pon tu precisión y las teclas que pulsas donde quieras en el juego. También puedes ocultar efectos y filtrar pulsaciones duplicadas.",
-  "elementTour.related": "Funciones que quizá ya conozcas",
-  "elementTour.related.jrp": "Ver datos de la partida y teclas pulsadas",
-  "elementTour.related.kcb": "Filtrar la doble señal de una sola pulsación",
-  "elementTour.related.eer": "Ocultar los efectos que tapan las casillas",
   "elementTour.overlay.label": "Colocar información",
   "elementTour.overlay.hint": "Precisión, barras de progreso, texto e imágenes",
   "elementTour.overlay.term": "Superposición",
