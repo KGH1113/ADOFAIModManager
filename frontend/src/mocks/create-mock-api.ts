@@ -32,7 +32,7 @@ export function createMockApi(): AppApi {
     installed: false,
     injection: "none",
     version: null,
-    bundledVersion: "0.32.5.0",
+    bundledVersion: "0.33.5.0",
     hasBackup: false,
     warning: null,
     steamBranch: "public",
@@ -100,7 +100,7 @@ export function createMockApi(): AppApi {
           ...game,
           installed: installing,
           injection: installing ? "assembly" : "none",
-          version: "0.32.5.0",
+          version: "0.33.5.0",
           hasBackup: true,
         };
         return { ...game };

@@ -237,6 +237,9 @@ internal static class DoorstopInstallationChecks
         check(installer.ReadStatus(game).Injection == InjectionMethod.Assembly &&
               !File.ReadAllBytes(game.EntryAssemblyPath).AsSpan().SequenceEqual(directBefore),
             "Install patches the assembly when default Steam launch options bypass a leftover desktop file");
+        check(File.ReadAllBytes(Path.Combine(game.ManagerPath, "0Harmony.dll")).AsSpan().SequenceEqual(
+                File.ReadAllBytes(Path.Combine(PayloadDirectory(), "0Harmony.dll"))),
+            "Install copies the bundled Harmony payload");
         WriteAssembly(game.EntryAssemblyPath, hooked: false);
 
         SetLaunchOptions(client, "");
@@ -602,7 +605,7 @@ internal static class DoorstopInstallationChecks
         module.Write(path);
     }
 
-    private static string PayloadDirectory()
+    internal static string PayloadDirectory()
     {
         foreach (var start in new[] { Directory.GetCurrentDirectory(), AppContext.BaseDirectory })
         {
