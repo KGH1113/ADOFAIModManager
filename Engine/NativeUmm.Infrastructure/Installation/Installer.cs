@@ -34,18 +34,8 @@ internal sealed class Installer(
             Injection = doorstop.Active ? InjectionMethod.Doorstop : InjectionMethod.None
         };
 
-        if (status.ManagerInstalled)
-        {
-            try
-            {
-                using var manager = ModuleDefMD.Load(File.ReadAllBytes(managerDll));
-                status.ManagerVersion = manager.Assembly?.Version?.ToString();
-            }
-            catch
-            {
-                status.ManagerVersion = "unreadable";
-            }
-        }
+        status.ManagerVersion = ReadAssemblyVersion(managerDll);
+        status.HarmonyVersion = ReadAssemblyVersion(Path.Combine(layout.ManagerPath, "0Harmony.dll"));
 
         try
         {
@@ -135,6 +125,22 @@ internal sealed class Installer(
         if (removed)
             log.Info("Removed UnityDoorstop files that launch UnityModManager.");
         return removed;
+    }
+
+    /// Null when the file is missing, "unreadable" when it is not a .NET assembly.
+    private static string? ReadAssemblyVersion(string path)
+    {
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            using var module = ModuleDefMD.Load(File.ReadAllBytes(path));
+            return module.Assembly?.Version?.ToString();
+        }
+        catch
+        {
+            return "unreadable";
+        }
     }
 
     private static InjectionMethod DescribeInjection(bool assembly, bool doorstop) => (assembly, doorstop) switch

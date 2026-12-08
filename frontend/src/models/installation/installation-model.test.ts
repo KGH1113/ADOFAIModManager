@@ -1,18 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { engineResponseSchema } from "@/schemas/engine/engine-schema";
-import { type InjectionMethod, mapInstallation } from "./installation-model";
+import { describeUmmUpdate, type InjectionMethod, mapInstallation } from "./installation-model";
 
-function response(status: {
-  injectionMethod?: InjectionMethod;
-  hookInstalled?: boolean;
-  managerInstalled?: boolean;
-  managerVersion?: string;
-}) {
+function response(
+  status: {
+    injectionMethod?: InjectionMethod;
+    hookInstalled?: boolean;
+    managerInstalled?: boolean;
+    managerVersion?: string;
+  },
+  extra: { bundledVersion?: string; ummUpdateAvailable?: boolean } = {},
+) {
   return engineResponseSchema.parse({
     ok: true,
     detected: true,
     gameRunning: false,
     status,
+    ...extra,
   });
 }
 
@@ -58,5 +62,35 @@ describe("installation status", () => {
     expect(hooked.installed).toBe(true);
     const managerOnly = mapInstallation(response({ hookInstalled: false, managerInstalled: true }));
     expect(managerOnly.installed).toBe(false);
+  });
+
+  it("offers a UMM update only for an installed UMM the engine marks as outdated", () => {
+    const old = {
+      injectionMethod: "assembly",
+      managerInstalled: true,
+      managerVersion: "0.32.5.0",
+    } as const;
+    const outdated = mapInstallation(
+      response(old, { bundledVersion: "0.33.5.0", ummUpdateAvailable: true }),
+    );
+    expect(outdated.updateAvailable).toBe(true);
+    expect(describeUmmUpdate(outdated)).toBe("0.32.5.0 → 0.33.5.0");
+    const current = mapInstallation(response(old, { bundledVersion: "0.33.5.0" }));
+    expect(current.updateAvailable).toBe(false);
+    const hookRemoved = mapInstallation(
+      response(
+        { injectionMethod: "none", managerInstalled: true, managerVersion: "0.32.5.0" },
+        { bundledVersion: "0.33.5.0", ummUpdateAvailable: true },
+      ),
+    );
+    expect(hookRemoved.updateAvailable).toBe(false);
+  });
+
+  it("shows only the new version when the installed one is unknown or the same", () => {
+    expect(describeUmmUpdate({ version: "unreadable", bundledVersion: "0.33.5.0" })).toBe(
+      "0.33.5.0",
+    );
+    expect(describeUmmUpdate({ version: null, bundledVersion: "0.33.5.0" })).toBe("0.33.5.0");
+    expect(describeUmmUpdate({ version: "0.33.5.0", bundledVersion: "0.33.5.0" })).toBe("0.33.5.0");
   });
 });

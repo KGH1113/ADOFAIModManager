@@ -23,17 +23,19 @@ const previewVersions: Record<string, string> = {
   adofaiipc: "0.4.1",
 };
 // Explicit development-only preview. No native command or filesystem operation is performed.
-export function createMockApi(): AppApi {
+// `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
+export function createMockApi({ outdatedUmm = false }: { outdatedUmm?: boolean } = {}): AppApi {
   let game: Installation = {
     detected: true,
     gamePath: "/Preview/ADanceOfFireAndIce.app",
     gameRoot: "/Preview",
     modsPath: "/Preview/Mods",
-    installed: false,
-    injection: "none",
-    version: null,
+    installed: outdatedUmm,
+    injection: outdatedUmm ? "assembly" : "none",
+    version: outdatedUmm ? "0.32.5.0" : null,
     bundledVersion: "0.33.5.0",
-    hasBackup: false,
+    updateAvailable: outdatedUmm,
+    hasBackup: outdatedUmm,
     warning: null,
     steamBranch: "public",
     alphaInstalled: false,
@@ -95,12 +97,13 @@ export function createMockApi(): AppApi {
     installation: {
       load: async () => ({ ...game }),
       execute: async (_, action) => {
-        const installing = action === "install" || action === "repair";
+        const installing = action === "install" || action === "repair" || action === "update";
         game = {
           ...game,
           installed: installing,
           injection: installing ? "assembly" : "none",
           version: "0.33.5.0",
+          updateAvailable: false,
           hasBackup: true,
         };
         return { ...game };

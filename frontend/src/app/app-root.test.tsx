@@ -205,6 +205,61 @@ describe("desktop user journeys", () => {
     await user.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(install).toHaveBeenCalledWith(path, { token: expect.any(String) }));
   });
+  it("asks to update an outdated UMM on launch and updates it", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ outdatedUmm: true });
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "A UMM update is available" });
+    expect(within(dialog).getByText("UMM 0.32.5.0 → 0.33.5.0")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Update now" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update"));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull(),
+    );
+  });
+  it("keeps offering the UMM update on the install page after Later", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ outdatedUmm: true });
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" }));
+    mount(api);
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "A UMM update is available" });
+    await user.click(within(dialog).getByRole("button", { name: "Later" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull(),
+    );
+    expect(
+      screen.getByText(
+        "A newer UMM is available (0.32.5.0 → 0.33.5.0). Update it to use recent mods.",
+      ),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Update UMM" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update"));
+    await screen.findByRole("button", { name: "Reinstall" });
+    expect(screen.queryByText(/A newer UMM is available/)).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull();
+  });
+  it("offers the UMM update on the welcome installation step instead of the launch prompt", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ outdatedUmm: true });
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() =>
+      usePreferences.setState({ onboarding: { step: "installation", readyBack: "installation" } }),
+    );
+    mount(api);
+    const user = userEvent.setup();
+    const update = await screen.findByRole("button", { name: "Update UMM" });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull();
+    await user.click(update);
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update"));
+    await screen.findByText("Installed");
+    expect(screen.queryByRole("button", { name: "Update UMM" })).toBeNull();
+  });
   it("shows update lookup failures and allows retry", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi();

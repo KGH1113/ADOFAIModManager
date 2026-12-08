@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
+import { UmmUpdateNotice } from "@/components/installation/umm-update";
 import { AlphaGuide } from "@/components/onboarding/alpha-guide";
 import { CinematicScene } from "@/components/onboarding/cinematic-scene";
 import { ElementNoteKeysStep } from "@/components/onboarding/element-note-keys-step";
@@ -82,8 +83,26 @@ export function OnboardingPage() {
                       void game.refresh();
                     }}
                   />
+                  <UmmUpdateNotice installation={game.data} />
                   <div className="onboarding-install-actions">
-                    {game.data?.installed ? (
+                    {game.data?.updateAvailable ? (
+                      <>
+                        <Button disabled={locked} onClick={() => send("next")}>
+                          {t("onboarding.continue")}
+                        </Button>
+                        <Button
+                          variant="primary"
+                          pending={busy}
+                          disabled={locked}
+                          onClick={() => {
+                            void game.execute("update");
+                          }}
+                        >
+                          <Icon name="download" />
+                          {t("umm.update.action")}
+                        </Button>
+                      </>
+                    ) : game.data?.installed ? (
                       <>
                         <span className="installed-label">
                           <Icon name="check" />

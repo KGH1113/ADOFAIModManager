@@ -240,6 +240,16 @@ internal static class DoorstopInstallationChecks
         check(File.ReadAllBytes(Path.Combine(game.ManagerPath, "0Harmony.dll")).AsSpan().SequenceEqual(
                 File.ReadAllBytes(Path.Combine(PayloadDirectory(), "0Harmony.dll"))),
             "Install copies the bundled Harmony payload");
+        var bundled = PayloadChecks.Bundled();
+        check(installer.ReadStatus(game) is { ManagerVersion: "0.33.5.0", HarmonyVersion: "2.4.3.0" } fresh &&
+              !bundled.Upgrades(fresh),
+            "A fresh install reads UMM 0.33.5 with Harmony 2.4.3 and needs no UMM update");
+        File.Copy(PayloadChecks.FakeHarmony(Path.Combine(root, "left-harmony"), "abi-2.3", new(2, 3, 6, 0)),
+            Path.Combine(game.ManagerPath, "0Harmony.dll"), overwrite: true);
+        check(bundled.Upgrades(installer.ReadStatus(game)),
+            "The Harmony 2.3.6 build that earlier AMM versions installed asks for a UMM update");
+        installer.InstallAsync(game, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        check(!bundled.Upgrades(installer.ReadStatus(game)), "Installing again brings back the bundled Harmony");
         WriteAssembly(game.EntryAssemblyPath, hooked: false);
 
         SetLaunchOptions(client, "");

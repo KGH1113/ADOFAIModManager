@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
+import { UmmUpdateNotice } from "@/components/installation/umm-update";
 import { PageTitle } from "@/components/layout/page-title";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
@@ -9,12 +10,23 @@ import { Menu, MenuItem } from "@/shared/ui/dropdown-menu";
 import { Icon } from "@/shared/ui/icon";
 import { useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
+
+const primaryLabel = {
+  install: "onboarding.umm.install",
+  update: "umm.update.action",
+  repair: "다시 설치",
+} as const;
 export function InstallationWorkspace() {
   const { t } = useTranslation();
   const { game, busy, locked } = useManager();
   const navigate = usePreferences((state) => state.navigate);
   const label = useOperations((state) => state.label);
   const [confirmation, setConfirmation] = useState<"remove" | "restore" | null>(null);
+  const primary = !game.data?.installed
+    ? "install"
+    : game.data.updateAvailable
+      ? "update"
+      : "repair";
   return (
     <div className="scroll-page">
       <PageTitle
@@ -48,17 +60,18 @@ export function InstallationWorkspace() {
             </Button>
           </p>
         )}
+        <UmmUpdateNotice installation={game.data} />
         <div className="setup-actions">
           <Button
             variant="primary"
             disabled={locked || !game.data?.detected || game.data.gameRunning}
             pending={busy}
             onClick={() => {
-              void game.execute(game.data?.installed ? "repair" : "install");
+              void game.execute(primary);
             }}
           >
-            <Icon name={game.data?.installed ? "refresh" : "download"} />
-            {label ? t(label) : t(game.data?.installed ? "다시 설치" : "onboarding.umm.install")}
+            <Icon name={primary === "repair" ? "refresh" : "download"} />
+            {label ? t(label) : t(primaryLabel[primary])}
           </Button>
           <Menu
             trigger={

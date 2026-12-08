@@ -31,6 +31,7 @@ export const engineResponseSchema = z.object({
   error: z.string().nullish(),
   gameRunning: z.boolean().default(false),
   bundledVersion: z.string().nullish(),
+  ummUpdateAvailable: z.boolean().default(false),
   status: z
     .object({
       gameRoot: z.string().optional(),
