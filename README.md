@@ -60,14 +60,13 @@ Linux 게임 탐색은 일반 Steam·Flatpak Steam·추가 Steam 라이브러리
 - `src-tauri/`: 데스크톱 앱, 플랫폼 연동, 다운로드 및 번들 설정
 - `Engine/`: .NET 설치 엔진, 플랫폼별 게임 탐색, 모드 관리 및 검증
 - `Resources/`: 앱 아이콘 원본, UMM 페이로드와 라이선스 고지
-- `scripts/`: 공통 앱 실행·리소스 준비·엔진 검증과 Harmony 페이로드 유지보수
+- `scripts/`: 공통 앱 실행·리소스 준비·엔진 검증
 
 ## 스크립트
 
 - `desktop.mjs`: `bun run dev`와 `bun run build`의 공통 진입점
 - `prepare-desktop.mjs`: 대상 OS의 Native AOT 엔진, 설치 페이로드, 아이콘 준비
 - `test-native-engine.py`: 번들 엔진의 JSON 프로토콜·프리셋·모드 가져오기·삭제 검증. 실제 게임 대신 임시 폴더를 사용합니다. `python3 scripts/test-native-engine.py <engine-path>`로 실행하며 CI에서도 사용합니다.
-- `build-harmony-compat.sh`: macOS ARM64 호환 Harmony 페이로드를 다시 만드는 유지보수 도구. 일반 앱 빌드에는 필요하지 않습니다.
 
 ## 설치 엔진
 
@@ -75,7 +74,7 @@ Linux 게임 탐색은 일반 Steam·Flatpak Steam·추가 Steam 라이브러리
 
 모드 리스트의 **업데이트 확인** 버튼은 TUF 목록의 버전과 설치 버전을 비교하며, 새 버전도 TUF 다운로드 엔드포인트로 받습니다. 다운로드 파일은 `.zip` 임시 파일로 저장하고 실제 ZIP 서명·메타데이터를 검사한 뒤 설치합니다. 로컬 ZIP 가져오기와 드래그 앤 드롭도 지원합니다.
 
-UMM 0.32.5 호환 payload와 Harmony 2.3.6 ABI/MonoMod.Core 1.3.3 ARM64 호환 빌드를 포함합니다. 엔진은 게임 실행 중 변경을 차단하고, 게임 어셈블리와 모드 교체 전에 백업합니다. 모드 삭제는 확인 후 영구 삭제됩니다. ZIP은 메타데이터·파일 수·압축 해제 용량·심볼릭 링크·경로 이탈을 검사합니다.
+UMM 0.33.5 payload와 UMM이 함께 배포하는 순정 Harmony 2.4.3(MonoMod.Core 1.3.6, Apple Silicon 등 ARM64 지원)을 포함하며, 설치에는 Harmony 2.4.3 이상 2.x만 사용합니다. 엔진은 게임 실행 중 변경을 차단하고, 게임 어셈블리와 모드 교체 전에 백업합니다. 모드 삭제는 확인 후 영구 삭제됩니다. ZIP은 메타데이터·파일 수·압축 해제 용량·심볼릭 링크·경로 이탈을 검사합니다.
 
 UMM을 설치하고 모드 메뉴(Ctrl+F10)를 안내한 뒤, 추천 모드를 설치할 방식을 고릅니다. 올인원은 Element 하나를, JipperResourcePack 기반은 JRP·Keyboard Chatter Blocker·Enhanced Effect Remover를 한 번에 설치하고, 설치한 모드의 소개로 이어집니다. 건너뛰면 TUF 소개로 넘어갑니다. 올인원으로 설치하면 ElementNote가 손 10K, 발 0K 키뷰어로 시작하고, Element 소개 다음에 ElementNote의 4K·8K·10K·12K·16K 키를 JRP와 같은 화면에서 정합니다. ElementNote가 아직 실행된 적이 없어도 되도록 데이터 폴더에 `pending-keys.json`을 남기고, ElementNote가 다음 시작 때 적용합니다.
 

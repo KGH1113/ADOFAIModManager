@@ -9,7 +9,9 @@ namespace NativeUmm.Infrastructure.Installation;
 
 internal static class PayloadResolver
 {
-    private static readonly Version CompatibleHarmonyVersion = new(2, 3, 6, 0);
+    // UnityModManager 0.33.5 is built against Harmony 2.4.3. Harmony 2.3 builds lack the
+    // MethodCreator internals that 2.4-era mods patch, and Harmony 3 is a new major ABI.
+    private static readonly Version MinimumHarmonyVersion = new(2, 4, 3, 0);
 
     public static async Task<Payload> ResolveAsync(
         GameInstallation installation,
@@ -69,7 +71,7 @@ internal static class PayloadResolver
             ? new Payload(files, isBundled) : null;
     }
 
-    private static bool IsCompatibleFile(string name, string path)
+    internal static bool IsCompatibleFile(string name, string path)
     {
         if (!name.Equals("0Harmony.dll", StringComparison.OrdinalIgnoreCase)) return true;
         try
@@ -78,9 +80,9 @@ internal static class PayloadResolver
             var usesUnsupportedRuntime = module.GetAssemblyRefs().Any(reference =>
                 reference.Name.String.Equals("System.Runtime", StringComparison.OrdinalIgnoreCase)
                 && reference.Version is { Major: >= 5 });
+            var version = module.Assembly?.Version;
             return !usesUnsupportedRuntime
-                   && module.Assembly?.Version == CompatibleHarmonyVersion
-                   && module.Find("HarmonyLib.MethodPatcher", isReflectionName: false) is not null
+                   && version is { Major: 2 } && version >= MinimumHarmonyVersion
                    && module.Find("MonoMod.Core.Platforms.Architectures.Arm64Arch", isReflectionName: false) is not null
                    && module.Find("MonoMod.Core.Platforms.Systems.MacOSSystem", isReflectionName: false) is not null;
         }

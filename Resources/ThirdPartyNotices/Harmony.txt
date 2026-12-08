@@ -2,6 +2,6 @@ Harmony is distributed under the MIT License.
 Copyright (c) 2017 Andreas Pardeike.
 Source: https://github.com/pardeike/Harmony
 
-The bundled 0Harmony.dll is built from Harmony v2.3.6.0 with
-MonoMod.Core 1.3.3 to retain the Harmony 2.3.6 ABI while adding the
-native ARM64 detour backend.
+The bundled 0Harmony.dll is the unmodified net48 build of Harmony 2.4.3
+from the Lib.Harmony NuGet package, the same file Unity Mod Manager 0.33.5
+distributes.

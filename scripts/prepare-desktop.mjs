@@ -85,8 +85,8 @@ cpSync(join(root, "Resources/UMMPayload"), payload, { recursive: true });
 if (rid.startsWith("osx")) {
   const harmony = readFileSync(join(payload, "0Harmony.dll"));
   for (const marker of [
-    "MonoMod.Core, Version=1.3.3.0",
-    "MethodPatcher",
+    "0Harmony, Version=2.4.3.0",
+    "MonoMod.Core, Version=1.3.6.0",
     "Arm64Arch",
     "exhelper_macos_arm64.dylib",
     "exhelper_macos_x86_64.dylib",
