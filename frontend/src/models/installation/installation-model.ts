@@ -1,7 +1,7 @@
 import type { EngineResponseDto, InstalledModDto } from "@/schemas/engine/engine-schema";
 export type InstalledMod = InstalledModDto;
 export type Installation = ReturnType<typeof mapInstallation>;
-export type InstallationAction = "install" | "repair" | "remove" | "restore";
+export type InstallationAction = "install" | "repair" | "update" | "remove" | "restore";
 const injectionMethods = ["none", "assembly", "doorstop", "both"] as const;
 export type InjectionMethod = (typeof injectionMethods)[number];
 function readInjection(value: string | null | undefined, hookInstalled: boolean | undefined) {
@@ -13,15 +13,18 @@ function readInjection(value: string | null | undefined, hookInstalled: boolean 
 }
 export function mapInstallation(dto: EngineResponseDto) {
   const injection = readInjection(dto.status?.injectionMethod, dto.status?.hookInstalled);
+  const installed = injection !== "none" && !!dto.status?.managerInstalled;
   return {
     detected: dto.detected,
     gamePath: dto.status?.appPath ?? null,
     gameRoot: dto.status?.gameRoot ?? null,
     modsPath: dto.status?.modsPath ?? null,
     injection,
-    installed: injection !== "none" && !!dto.status?.managerInstalled,
+    installed,
     version: dto.status?.managerVersion ?? null,
     bundledVersion: dto.bundledVersion ?? null,
+    // The engine compares the game's UnityModManager and Harmony with the bundled payload.
+    updateAvailable: installed && dto.ummUpdateAvailable,
     hasBackup: dto.status?.hasBackup ?? false,
     warning: dto.status?.warning ?? null,
     steamBranch: dto.status?.steamBranch ?? null,
@@ -30,4 +33,11 @@ export function mapInstallation(dto: EngineResponseDto) {
     mods: dto.mods.filter((mod) => mod.installed),
     log: dto.log,
   };
+}
+
+/** "0.32.5.0 → 0.33.5.0", or only the new version when the installed one is unknown or the same. */
+export function describeUmmUpdate(installation: Pick<Installation, "version" | "bundledVersion">) {
+  const next = installation.bundledVersion ?? "";
+  const current = installation.version;
+  return current && current !== next && /^\d/.test(current) ? `${current} → ${next}` : next;
 }

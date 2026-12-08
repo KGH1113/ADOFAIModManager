@@ -30,12 +30,27 @@ public sealed class InstallStatus
     public bool ManagerInstalled { get; set; }
     public InjectionMethod Injection { get; set; }
     public string? ManagerVersion { get; set; }
+    public string? HarmonyVersion { get; set; }
     public bool HasOriginalBackup { get; set; }
     public string OriginalBackupPath { get; set; } = "";
     public string? Warning { get; set; }
 }
 
 public sealed record Payload(IReadOnlyDictionary<string, string> Files, bool IsBundled = false);
+
+/// Assembly versions of the UMM payload bundled with the app.
+public sealed record BundledPayload(Version? Manager, Version? Harmony)
+{
+    /// True when installing this payload would upgrade the game's UnityModManager or its
+    /// Harmony, or replace either one that is missing or unreadable. Mods built for a newer
+    /// UMM need its Harmony, so an older Harmony alone also counts.
+    public bool Upgrades(InstallStatus installed) =>
+        installed.ManagerInstalled && Manager is not null && Harmony is not null &&
+        (IsOlder(installed.ManagerVersion, Manager) || IsOlder(installed.HarmonyVersion, Harmony));
+
+    private static bool IsOlder(string? installed, Version bundled) =>
+        !Version.TryParse(installed, out var version) || version < bundled;
+}
 
 public enum InsertPlace
 {

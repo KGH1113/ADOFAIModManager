@@ -32,7 +32,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-`dev`는 설치 엔진과 리소스를 준비한 뒤 Tauri를 실행합니다. 프론트엔드만 확인하려면 `bun run prepare:desktop`, `bun run frontend:dev`를 실행하고 개발 주소에 `?preview=1`을 붙입니다. 이 프리뷰는 명시적으로 표시된 샘플 데이터만 사용하며 실제 게임에 접근하지 않습니다. 배포 번들에는 샘플 API가 포함되지 않습니다.
+`dev`는 설치 엔진과 리소스를 준비한 뒤 Tauri를 실행합니다. 프론트엔드만 확인하려면 `bun run prepare:desktop`, `bun run frontend:dev`를 실행하고 개발 주소에 `?preview=1`을 붙입니다. `&umm=old`를 더하면 이전 앱 버전이 설치한 UMM 0.32.5 상태에서 시작합니다. 이 프리뷰는 명시적으로 표시된 샘플 데이터만 사용하며 실제 게임에 접근하지 않습니다. 배포 번들에는 샘플 API가 포함되지 않습니다.
 
 ## 빌드와 검증
 
@@ -74,7 +74,7 @@ Linux 게임 탐색은 일반 Steam·Flatpak Steam·추가 Steam 라이브러리
 
 모드 리스트의 **업데이트 확인** 버튼은 TUF 목록의 버전과 설치 버전을 비교하며, 새 버전도 TUF 다운로드 엔드포인트로 받습니다. 다운로드 파일은 `.zip` 임시 파일로 저장하고 실제 ZIP 서명·메타데이터를 검사한 뒤 설치합니다. 로컬 ZIP 가져오기와 드래그 앤 드롭도 지원합니다.
 
-UMM 0.33.5 payload와 UMM이 함께 배포하는 순정 Harmony 2.4.3(MonoMod.Core 1.3.6, Apple Silicon 등 ARM64 지원)을 포함하며, 설치에는 Harmony 2.4.3 이상 2.x만 사용합니다. 엔진은 게임 실행 중 변경을 차단하고, 게임 어셈블리와 모드 교체 전에 백업합니다. 모드 삭제는 확인 후 영구 삭제됩니다. ZIP은 메타데이터·파일 수·압축 해제 용량·심볼릭 링크·경로 이탈을 검사합니다.
+UMM 0.33.5 payload와 UMM이 함께 배포하는 순정 Harmony 2.4.3(MonoMod.Core 1.3.6, Apple Silicon 등 ARM64 지원)을 포함하며, 설치에는 Harmony 2.4.3 이상 2.x만 사용합니다. 게임의 UMM이나 Harmony가 번들보다 오래됐거나 없으면 앱을 시작할 때 **UMM 업데이트가 있어요** 창으로 묻고, 설치 화면과 웰컴의 UMM 설치 단계에도 **UMM 업데이트** 버튼을 보여 줍니다. 업데이트는 UMM 파일만 교체하며 설치한 모드와 UMM 설정은 유지합니다. 번들보다 새 UMM에는 업데이트를 권하지 않습니다. 엔진은 게임 실행 중 변경을 차단하고, 게임 어셈블리와 모드 교체 전에 백업합니다. 모드 삭제는 확인 후 영구 삭제됩니다. ZIP은 메타데이터·파일 수·압축 해제 용량·심볼릭 링크·경로 이탈을 검사합니다.
 
 UMM을 설치하고 모드 메뉴(Ctrl+F10)를 안내한 뒤, 추천 모드를 설치할 방식을 고릅니다. 올인원은 Element 하나를, JipperResourcePack 기반은 JRP·Keyboard Chatter Blocker·Enhanced Effect Remover를 한 번에 설치하고, 설치한 모드의 소개로 이어집니다. 건너뛰면 TUF 소개로 넘어갑니다. 올인원으로 설치하면 ElementNote가 손 10K, 발 0K 키뷰어로 시작하고, Element 소개 다음에 ElementNote의 4K·8K·10K·12K·16K 키를 JRP와 같은 화면에서 정합니다. ElementNote가 아직 실행된 적이 없어도 되도록 데이터 폴더에 `pending-keys.json`을 남기고, ElementNote가 다음 시작 때 적용합니다.
 

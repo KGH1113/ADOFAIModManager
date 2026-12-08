@@ -46,8 +46,11 @@ async function main() {
     );
     return;
   }
+  // ?preview=1&umm=old starts the mock game on the UMM that earlier app versions installed.
   const api = preview
-    ? (await import("@/mocks/create-mock-api")).createMockApi()
+    ? (await import("@/mocks/create-mock-api")).createMockApi({
+        outdatedUmm: new URLSearchParams(location.search).get("umm") === "old",
+      })
     : createProductionApi(createTauriClient());
   if (preview) {
     // Development shortcut to one welcome step with UMM installed in the mock game:

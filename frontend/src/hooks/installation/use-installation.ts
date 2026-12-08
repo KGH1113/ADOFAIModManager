@@ -63,7 +63,11 @@ export function useInstallation() {
       }),
     execute: (action: InstallationAction) =>
       runOperation(
-        action === "install" || action === "repair" ? "onboarding.umm.install" : "처리 중…",
+        action === "update"
+          ? "umm.update.running"
+          : action === "install" || action === "repair"
+            ? "onboarding.umm.install"
+            : "처리 중…",
         async () => {
           if (!path) throw new Error("choose_game");
           await update(() => api.installation.execute(path, action));

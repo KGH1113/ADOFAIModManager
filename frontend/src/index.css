@@ -2836,6 +2836,11 @@ input[type="checkbox"]:disabled {
   line-height: 1.7;
   list-style: decimal;
 }
+.umm-update-versions {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
 .migration-notice {
   margin-top: 16px;
   padding: 12px 14px;

@@ -48,6 +48,15 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     if "--status-only" in sys.argv[2:]:
         print("Native AOT literal UTF-8 Korean game and payload path checks passed.")
         sys.exit(0)
+    shutil.copyfile(repository / "Resources/UMMPayload/0Harmony.dll", payload / "0Harmony.dll")
+    assert request("status")["ummUpdateAvailable"] is False, "A game without UMM gets the install action, not an update."
+    manager = managed / "UnityModManager"
+    manager.mkdir()
+    shutil.copyfile(payload / "UnityModManager.dll", manager / "UnityModManager.dll")
+    assert request("status")["ummUpdateAvailable"] is True, "UMM without its Harmony needs an update."
+    shutil.copyfile(payload / "0Harmony.dll", manager / "0Harmony.dll")
+    current = request("status")
+    assert current["ummUpdateAvailable"] is False and current["status"]["harmonyVersion"] == "2.4.3.0", current
     original = "<DisableEffectsSettings><Preserved>custom</Preserved></DisableEffectsSettings>"
     settings = mod / "DisableEffectsSettings.xml"
     settings.write_text(original)
@@ -83,4 +92,4 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     assert (managed / "UnityModManager/Params.xml").is_file()
     request("removemod", path=str(mods / "Sample"))
     assert not (mods / "Sample").exists()
-print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")
+print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update detection, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")

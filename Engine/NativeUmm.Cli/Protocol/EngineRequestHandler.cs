@@ -78,7 +78,7 @@ internal sealed class EngineRequestHandler(
             return BuildResponse(null, null, null, null, detected: false,
                 error: "A Dance of Fire and Ice was not found. Select the game application or folder.");
 
-        var bundledVersion = BundledVersion(payloadDir);
+        var bundled = ReadBundledPayload(payloadDir);
         if (action is "install" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
         {
             if (processProbe.IsRunning()) throw new InvalidOperationException("game_running");
@@ -117,40 +117,40 @@ internal sealed class EngineRequestHandler(
                 installer.RestoreOriginal(layout);
                 break;
             case "mods":
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "installmod":
                 if (string.IsNullOrWhiteSpace(zipPath))
-                    return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: "No zip path provided.");
+                    return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: "No zip path provided.");
                 modService.Install(layout, zipPath);
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "inspectmod":
                 if (string.IsNullOrWhiteSpace(zipPath))
-                    return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: "No zip path provided.");
+                    return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: "No zip path provided.");
                 return BuildInspection(modService.Inspect(layout, zipPath));
             case "setmodenabled":
                 if (string.IsNullOrWhiteSpace(modId) || enabled is null)
-                    return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: "No mod state provided.");
+                    return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: "No mod state provided.");
                 modService.SetEnabled(layout, modId, enabled.Value);
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "installmods":
                 foreach (var url in urls)
                 {
                     try { modService.InstallFromUrlAsync(layout, url).GetAwaiter().GetResult(); }
                     catch (Exception ex) { log.Fail($"Failed to install {url}: {ex.Message}"); }
                 }
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "uninstallmod":
                 if (!string.IsNullOrWhiteSpace(modPath))
                     modService.Uninstall(layout, modPath);
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "restoremod":
                 if (!string.IsNullOrWhiteSpace(modPath))
                     modService.Restore(layout, modPath);
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "removemod":
                 if (!string.IsNullOrWhiteSpace(modPath))
                     modService.Remove(layout, modPath);
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "logtail":
                 return BuildLogTail(Path.Combine(layout.ManagerPath, "Log.txt"), 400);
             case "gamelog":
@@ -162,7 +162,7 @@ internal sealed class EngineRequestHandler(
                 return BuildLogTail(gameLogPath, 30);
             case "onboardingsetup":
                 new OnboardingSetupService().Apply(modService.List(layout), presetKind ?? "");
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
             case "jrpkeys":
             case "savejrpkeys":
                 var setup = new OnboardingSetupService();
@@ -177,13 +177,13 @@ internal sealed class EngineRequestHandler(
                 if (action == "savepreset") presets.Save(mod, presetKind ?? "", presetValues);
                 return BuildPreset(presets.Load(mod, presetKind ?? ""));
             default:
-                return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: $"Unknown action: {action}");
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: $"Unknown action: {action}");
         }
 
-        return BuildResponse(layout, installer.ReadStatus(layout), bundledVersion, modService.List(layout), detected: true, error: null);
+        return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
     }
 
-    private string BuildResponse(GameInstallation? layout, InstallStatus? status, string? bundledVersion,
+    private string BuildResponse(GameInstallation? layout, InstallStatus? status, BundledPayload? bundled,
         List<ModInfo>? mods, bool detected, string? error)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -195,8 +195,10 @@ internal sealed class EngineRequestHandler(
             w.WriteBoolean("gameRunning", processProbe.IsRunning());
             if (error is not null)
                 w.WriteString("error", error);
-            if (bundledVersion is not null)
-                w.WriteString("bundledVersion", bundledVersion);
+            if (bundled?.Manager is not null)
+                w.WriteString("bundledVersion", bundled.Manager.ToString());
+            if (status is not null && bundled is not null)
+                w.WriteBoolean("ummUpdateAvailable", bundled.Upgrades(status));
 
             w.WriteStartObject("status");
             if (layout is not null)
@@ -218,6 +220,8 @@ internal sealed class EngineRequestHandler(
                 w.WriteBoolean("managerInstalled", status.ManagerInstalled);
                 if (status.ManagerVersion is not null)
                     w.WriteString("managerVersion", status.ManagerVersion);
+                if (status.HarmonyVersion is not null)
+                    w.WriteString("harmonyVersion", status.HarmonyVersion);
                 w.WriteBoolean("hasBackup", status.HasOriginalBackup);
                 w.WriteString("backupPath", status.OriginalBackupPath);
                 if (status.Warning is not null)
@@ -369,18 +373,24 @@ internal sealed class EngineRequestHandler(
         w.WriteEndArray();
     }
 
-    /// Version of the UMM payload bundled in the app (what install would write).
-    private static string? BundledVersion(string? payloadDir)
+    /// Versions of the UMM payload bundled in the app (what install would write).
+    private static BundledPayload? ReadBundledPayload(string? payloadDir)
     {
         if (string.IsNullOrWhiteSpace(payloadDir))
             return null;
-        var dll = Path.Combine(payloadDir, "UnityModManager.dll");
-        if (!File.Exists(dll))
+        return new BundledPayload(
+            ReadVersion(Path.Combine(payloadDir, "UnityModManager.dll")),
+            ReadVersion(Path.Combine(payloadDir, "0Harmony.dll")));
+    }
+
+    private static Version? ReadVersion(string path)
+    {
+        if (!File.Exists(path))
             return null;
         try
         {
-            using var module = ModuleDefMD.Load(File.ReadAllBytes(dll));
-            return module.Assembly?.Version?.ToString();
+            using var module = ModuleDefMD.Load(File.ReadAllBytes(path));
+            return module.Assembly?.Version;
         }
         catch
         {
