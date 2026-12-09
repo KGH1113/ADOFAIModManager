@@ -536,20 +536,27 @@ describe("desktop user journeys", () => {
     await screen.findByRole("heading", { name: "How should we install your mods?" });
     const jrpRoute = screen.getByTestId("route-jrp");
     await waitFor(() => expect(jrpRoute.hasAttribute("disabled")).toBe(false));
+    expect(jrpRoute.getAttribute("aria-labelledby")).toBe("route-jrp-title");
     await user.click(jrpRoute);
-    // One button installs JRP (with JALib), the chatter blocker and the effect remover.
+    // The route page only leads on; each JRP page installs or skips its own mod.
     await screen.findByRole("heading", { name: "JipperResourcePack" });
+    expect(setup).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("install-jrp"));
+    await waitFor(() => expect(screen.getByTestId("install-jrp").textContent).toBe("Installed"));
     expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "jrp-defaults");
-    expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults");
-    expect(screen.queryByTestId("install-jrp")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Key bindings" });
     await user.click(await screen.findByRole("button", { name: "Save & continue" }));
     await screen.findByRole("heading", { name: "Keyboard Chatter Blocker" });
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(screen.getByTestId("install-chatter"));
+    await waitFor(() =>
+      expect(setup).toHaveBeenCalledWith("/Preview/ADanceOfFireAndIce.app", "chatter-defaults"),
+    );
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
     await screen.findByRole("heading", { name: "Enhanced Effect Remover" });
     screen.getByRole("slider", { name: "Drag the line to compare before and after" });
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByTestId("install-effects").textContent).toBe("Install");
+    await user.click(screen.getByRole("button", { name: "Skip" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     const skipTufIntro = await screen.findByRole("button", { name: "Skip" });
     expect(skipTufIntro.closest(".onboarding-footer")).not.toBeNull();

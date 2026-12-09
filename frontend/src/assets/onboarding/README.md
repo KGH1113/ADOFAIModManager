@@ -10,7 +10,7 @@
 
 ## 설치 방식 선택과 Element 소개
 
-UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Element)과 JipperResourcePack 기반 중 어느 방식으로 설치할지 고르고, 그 화면에서 바로 설치합니다. 이후 화면은 설치한 모드의 소개입니다.
+UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Element)과 JipperResourcePack 기반 중 어느 방식으로 설치할지 고릅니다. 올인원은 그 화면에서 Element를 설치하고 소개로 넘어갑니다. JipperResourcePack 기반은 설치 없이 넘어가서 JRP, Keyboard Chatter Blocker, Enhanced Effect Remover 화면마다 설치하거나 건너뜁니다.
 `bun run frontend:dev`로 연 개발 주소에 `?preview=1&step=<단계>&lang=ko`를 붙이면 UMM이 설치된 mock 게임으로 그 단계를 바로 엽니다.
 예: `step=route`, `step=element&route=element`, `step=effects&route=jrp`.
 
@@ -23,7 +23,7 @@ UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Eleme
 | `chatter.mp4` | `~/Movies/adofai-mod-manager-showcase/element-onboarding/chatter/chatter.mp4` | 한 번 누른 P가 41ms 뒤 한 번 더 들어올 때(매크로 `bounce.swift`), 채터 블로커를 끈 왼쪽에만 Early!! 판정이 더 나옵니다. 손 영상은 `kcb.mov`에서 가져왔고, 꺼짐·켜짐 표시는 앱이 언어별로 얹습니다. P 키와 노트 효과는 ElementNote를 처음 설치했을 때의 16K 기본 모양을 ElementNote의 키 컴포넌트와 노트 렌더러로 그려 넣었습니다. ElementNote의 P 카운터는 두 쪽 모두 2 → 4로 올라갑니다. |
 | `settings.mp4` | `~/Movies/Recording 2026-12-06 at 02.57.47.mp4` | 왼쪽 Ctrl + F9로 Element 설정을 여는 화면. 창 제목 표시줄 28px을 잘라내고 2배속(약 9초)으로 만들었습니다. |
 | `note-icon.png` | ElementNote 앱 아이콘 | ElementNote 항목의 설명 옆 아이콘 |
-| `route-hero.webp` | `overlay.mp4`와 같은 TUFReplay 영상의 12초 | 설치 방식 화면의 올인원 카드 사진 |
+| `route-hero.webp` | `settings.mp4`의 원본 녹화 1.15초(창 제목 표시줄 28px 제외) | 설치 방식 화면의 올인원 카드 사진. 플레이 중 Element 설정이 막 열린 순간을 960×540으로 줄였습니다. |
 
 `effects/before.webp`, `effects/after.webp`는 키뷰어·오버레이 모드를 모두 끈 얼불춤에서 `tuf-52`(MAXIMUM BLASTER)를 에디터 자동 플레이로 돌려 15번 타일을 지나는 같은 순간을 찍은 두 장입니다. after에는 Enhanced Effect Remover 1.7.0을 적용했습니다. JipperResourcePack 중심의 Enhanced Effect Remover 화면과 Element 소개의 ‘타일이 잘 보이게 하기’가 같은 비교 화면을 씁니다. 원본 PNG, EER 설정, 맞춤 방법은 `~/Movies/adofai-mod-manager-showcase/element-onboarding/eer/README.md`에 있습니다.
 

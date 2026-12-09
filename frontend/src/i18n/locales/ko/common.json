@@ -574,7 +574,7 @@
   "desktop.required": "이 화면은 Tauri 데스크톱 앱에서 열어 주세요.",
   "원본 복원": "원본 복원",
   "onboarding.recommend.jrp.description": "얼불춤 커뮤니티에서 널리 사용하는 오버레이 모드예요. 플레이 중 키뷰어와 오버레이 텍스트를 표시해요.",
-  "onboarding.recommend.jrp.note": "JipperResourcePack의 실행과 자동 업데이트에 필요한 의존성 모드 JALib도 함께 설치했어요.",
+  "onboarding.recommend.jrp.note": "JipperResourcePack의 실행과 자동 업데이트에 필요한 의존성 모드 JALib도 자동으로 설치해요.",
   "onboarding.recommend.chatter.description": "키보드의 중복 입력을 줄이고, 게임에서 입력할 수 있는 키를 설정해요.",
   "onboarding.recommend.chatter.note": "채터링 임계값을 35ms로 설정해요. JRP가 있으면 키 제한을 켜고 키뷰어 설정과 자동으로 동기화해요. 고스트 키는 그대로 유지해요.",
   "onboarding.recommend.tuf.title": "게임에서도 TUF",
@@ -639,7 +639,7 @@
   "onboarding.modSettings.video": "모드 메뉴를 열고 설치된 모드를 설정하는 안내 영상",
   "onboarding.modSettings.understand": "알겠어요",
   "onboarding.route.title": "추천 모드는 어떻게 설치할까요?",
-  "onboarding.route.element": "올인원",
+  "onboarding.route.element": "올인원 (Element)",
   "onboarding.route.recommended": "추천",
   "onboarding.route.jrp": "JipperResourcePack 기반",
   "onboarding.effects.before": "원래 화면",
@@ -647,6 +647,6 @@
   "onboarding.effects.drag": "가운데 선을 밀어 효과 제거 전후 비교하기",
   "onboarding.route.element.description": "Element 하나로 정확도·누른 키 표시, 키 중복 입력 막기, 타일 가리는 효과 숨기기까지 해요.",
   "onboarding.route.element.install": "Element 설치",
-  "onboarding.route.element.alt": "Element로 정확도와 누른 키를 띄운 실제 플레이 화면",
+  "onboarding.route.element.alt": "플레이 중에 Element 설정을 연 화면",
   "onboarding.keys.noteLoadFailed": "ElementNote 키 설정을 불러오지 못했어요. 다시 시도하거나 건너뛴 뒤 ElementNote에서 바꿔 주세요."
 }

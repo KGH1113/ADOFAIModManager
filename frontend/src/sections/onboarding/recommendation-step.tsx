@@ -90,17 +90,22 @@ export function Progress({ flow }: { flow: Flow }) {
   );
 }
 
-/** Introduces one mod of the JRP route; the route page already installed it. */
+/** One mod of the JRP route: install it, or skip it and go on. */
 export function RecommendationStep({
   kind,
+  flow,
   next,
 }: {
   kind: "jrp" | "chatter" | "effects";
+  flow: Flow;
   next(): void;
 }) {
   const { t } = useTranslation();
-  const { locked } = useManager();
+  const { game, locked } = useManager();
   const mod = recommendations[kind];
+  const installed = game.data?.mods.some(
+    (m) => m.installed && m.id.toLowerCase() === mod.installedId.toLowerCase(),
+  );
   return (
     <div className="recommendation-step">
       <div className="recommendation-sidebar">
@@ -115,10 +120,12 @@ export function RecommendationStep({
         {kind === "jrp" && (
           <p className="recommendation-note">{t("onboarding.recommend.jrp.note")}</p>
         )}
+        <Progress flow={flow} />
         <footer className="recommendation-actions">
           <div>
-            <Button variant="primary" disabled={locked} onClick={next}>
-              {t("onboarding.continue")}
+            <InstallButton modKey={kind} flow={flow} />
+            <Button variant={installed ? "primary" : "ghost"} disabled={locked} onClick={next}>
+              {t(installed ? "onboarding.continue" : "onboarding.skip")}
               <Icon name="right" />
             </Button>
           </div>

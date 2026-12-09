@@ -69,7 +69,7 @@ function RouteButton({
   );
 }
 
-/** The all-in-one way leads; the JRP way is one row under it. Installing opens its introductions. */
+/** The all-in-one way leads and installs Element; the JRP way is one row under it that leads on. */
 export function RouteStep({ flow, choose }: { flow: Flow; choose(route: OnboardingRoute): void }) {
   const { t } = useTranslation();
   const { locked } = useManager();
@@ -99,7 +99,17 @@ export function RouteStep({ flow, choose }: { flow: Flow; choose(route: Onboardi
           <h2 id="route-jrp-title">{t("onboarding.route.jrp")}</h2>
           <p>{routeMods.jrp.map((key) => recommendations[key].name).join(" · ")}</p>
         </div>
-        <RouteButton route="jrp" label={t("common.install")} flow={flow} choose={choose} />
+        {/* Only leads on: each page of the JRP route installs or skips its own mod. */}
+        <Button
+          size="icon"
+          className="route-next"
+          disabled={locked}
+          aria-labelledby="route-jrp-title"
+          onClick={() => choose("jrp")}
+          data-testid="route-jrp"
+        >
+          <Icon name="right" size={18} />
+        </Button>
       </section>
       <Progress flow={flow} />
       <div className="route-skip">

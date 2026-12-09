@@ -574,7 +574,7 @@
   "desktop.required": "请在 Tauri 桌面应用中打开此界面。",
   "원본 복원": "恢复原始文件",
   "onboarding.recommend.jrp.description": "ADOFAI 社区广泛使用的叠加层模组，在游玩时显示按键和叠加文字。",
-  "onboarding.recommend.jrp.note": "JipperResourcePack 运行和自动更新所需的依赖模组 JALib 也已一并安装。",
+  "onboarding.recommend.jrp.note": "需要 JALib 来运行 JipperResourcePack 并自动更新。JALib 会自动安装。",
   "onboarding.recommend.chatter.description": "减少键盘重复输入，并管理允许输入的按键。",
   "onboarding.recommend.chatter.note": "防抖阈值自动设为 35ms。安装了 JRP 时启用按键限制并同步按键配置，保留幽灵键设置。",
   "onboarding.recommend.tuf.title": "在游戏中使用 TUF",
@@ -639,7 +639,7 @@
   "onboarding.modSettings.video": "打开模组菜单并配置已安装模组的教程视频",
   "onboarding.modSettings.understand": "明白了",
   "onboarding.route.title": "推荐模组要怎么装？",
-  "onboarding.route.element": "一体化",
+  "onboarding.route.element": "一体化（Element）",
   "onboarding.route.recommended": "推荐",
   "onboarding.route.jrp": "基于 JipperResourcePack",
   "onboarding.effects.before": "原画面",
@@ -647,6 +647,6 @@
   "onboarding.effects.drag": "拖动中线，对比移除特效前后",
   "onboarding.route.element.description": "只用 Element 就能显示准确率和按键、防止重复按键，并隐藏挡住地砖的特效。",
   "onboarding.route.element.install": "安装 Element",
-  "onboarding.route.element.alt": "用 Element 显示准确率和按键的实际游玩画面",
+  "onboarding.route.element.alt": "游玩时打开的 Element 设置",
   "onboarding.keys.noteLoadFailed": "无法读取 ElementNote 的按键。请重试，或跳过后在 ElementNote 中修改。"
 }

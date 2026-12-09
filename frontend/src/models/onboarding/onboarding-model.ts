@@ -160,7 +160,7 @@ export const routeMods: Record<OnboardingRoute, readonly RecommendationKey[]> = 
   skip: [],
 };
 const moreMods: RecommendationKey[] = ["countdown", "calibration", "youtube", "effects"];
-/** The JRP route already installed the effect remover, and an active Element covers it. */
+/** The JRP route offers the effect remover on its own page, and an active Element covers it. */
 export const moreModsFor = (route: OnboardingRoute, elementEnabled: boolean) =>
   route === "jrp" || elementEnabled ? moreMods.filter((key) => key !== "effects") : moreMods;
 export type OnboardingSetup =

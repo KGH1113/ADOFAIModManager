@@ -574,7 +574,7 @@
   "desktop.required": "Open this interface in the Tauri desktop app.",
   "원본 복원": "Restore original",
   "onboarding.recommend.jrp.description": "The community-standard overlay setup for ADOFAI. Features a key viewer and overlay text during gameplay.",
-  "onboarding.recommend.jrp.note": "JALib, which JipperResourcePack needs to run and update itself, was installed too.",
+  "onboarding.recommend.jrp.note": "Requires JALib, a dependency mod that allows JipperResourcePack to function and automatically update. JALib is installed automatically.",
   "onboarding.recommend.chatter.description": "Reduces keyboard chatter and allows you to configure which keys can input in-game.",
   "onboarding.recommend.chatter.note": "The chatter threshold is set to 35 ms. With JRP installed, key limiting is enabled and follows your key viewer bindings. Ghost keys stay unchanged.",
   "onboarding.recommend.tuf.title": "TUF, in-game",
@@ -639,7 +639,7 @@
   "onboarding.modSettings.video": "Opening the mod menu and configuring an installed mod",
   "onboarding.modSettings.understand": "Got it",
   "onboarding.route.title": "How should we install your mods?",
-  "onboarding.route.element": "All-in-one",
+  "onboarding.route.element": "All-in-one (Element)",
   "onboarding.route.recommended": "Recommended",
   "onboarding.route.jrp": "Built on JipperResourcePack",
   "onboarding.effects.before": "Original",
@@ -647,6 +647,6 @@
   "onboarding.effects.drag": "Drag the line to compare before and after",
   "onboarding.route.element.description": "Element alone shows your accuracy and keys, blocks duplicate key presses and hides effects over the tiles.",
   "onboarding.route.element.install": "Install Element",
-  "onboarding.route.element.alt": "Real gameplay with accuracy and keys shown by Element",
+  "onboarding.route.element.alt": "Element settings opened during play",
   "onboarding.keys.noteLoadFailed": "Couldn't load ElementNote's keys. Try again, or skip and change them in ElementNote later."
 }

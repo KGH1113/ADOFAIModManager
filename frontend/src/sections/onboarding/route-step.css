@@ -61,12 +61,30 @@
   letter-spacing: 0;
 }
 .route-alternative {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 14px 18px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  transition: background-color 150ms;
+}
+/* The whole row leads on, and its chevron nudges forward under the pointer. */
+.route-next::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+.route-next > svg {
+  transition: transform 150ms ease-out;
+}
+.route-next:hover:not(:disabled) > svg {
+  transform: translateX(3px);
+}
+.route-alternative:has(> .route-next:hover:not(:disabled)) {
+  background: var(--card);
 }
 .route-alternative > div {
   flex: 1;
