@@ -1,9 +1,15 @@
+import { z } from "zod";
 import type { EngineGateway } from "@/api/engine/engine-gateway";
 import { mapInstallation } from "@/models/installation/installation-model";
+import type { DesktopClient } from "@/shared/clients/desktop-client";
 import type { InstallationApi } from "./installation-api";
-export function createInstallationApi(engine: EngineGateway): InstallationApi {
+export function createInstallationApi(
+  engine: EngineGateway,
+  client: DesktopClient,
+): InstallationApi {
   return {
     load: async (gamePath) => mapInstallation(await engine("status", gamePath)),
+    isGameRunning: async () => z.boolean().parse(await client.invoke("game_running")),
     execute: async (gamePath, action, options) =>
       mapInstallation(
         // Every install writes the bundled payload, so an update is a plain install.

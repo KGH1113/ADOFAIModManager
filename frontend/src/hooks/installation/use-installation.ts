@@ -2,7 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useApi } from "@/api/app-api-provider";
 import type { InstallationAction, InstalledMod } from "@/models/installation/installation-model";
-import { installationKey, installationQuery } from "@/state/installation/installation-queries";
+import {
+  GAME_RUNNING_POLL_MS,
+  gameRunningKey,
+  installationKey,
+  installationQuery,
+  setGameRunning,
+} from "@/state/installation/installation-queries";
 import { runOperation, useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
 
@@ -21,6 +27,22 @@ export function useInstallation() {
     refetchOnWindowFocus: watchingAlpha ? "always" : false,
   });
   const { refetch } = query;
+  // ADOFAI can start or quit at any time. Poll only the process check, which is cheap, and
+  // write it into the status so buttons that need the game closed follow along.
+  useQuery({
+    queryKey: gameRunningKey,
+    queryFn: async () => {
+      const running = await api.installation.isGameRunning();
+      // Mods can be switched on or off in the game, so read the full status once it quits.
+      if (setGameRunning(cache, selectedPath, running) && !running)
+        void cache.invalidateQueries({ queryKey: installationKey(selectedPath) });
+      return running;
+    },
+    enabled: !!query.data?.detected,
+    refetchInterval: GAME_RUNNING_POLL_MS,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
   useEffect(() => {
     if (!watchingAlpha || busy) return;
     // Steam can change the manifest while this app is open. Ignore the cached

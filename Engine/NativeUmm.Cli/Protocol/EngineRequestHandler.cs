@@ -72,6 +72,9 @@ internal sealed class EngineRequestHandler(
                 }
         }
 
+        // The app polls this every few seconds, so it skips locating the game and the log.
+        if (action == "gamerunning") return BuildGameRunning();
+
         log.Begin();
 
         var layout = gameLocator.Locate(string.IsNullOrWhiteSpace(gamePath) ? null : gamePath);
@@ -298,6 +301,19 @@ internal sealed class EngineRequestHandler(
             w.WriteEndObject();
         }
 
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private string BuildGameRunning()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteBoolean("ok", true);
+            writer.WriteBoolean("gameRunning", processProbe.IsRunning());
+            writer.WriteEndObject();
+        }
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 

@@ -21,7 +21,7 @@ export function createProductionApi(client: DesktopClient): AppApi {
         await client.invoke("install_app_update");
       },
     },
-    installation: createInstallationApi(engine),
+    installation: createInstallationApi(engine, client),
     mods: createModsApi(engine),
     elementNote: {
       loadKeys: async () =>

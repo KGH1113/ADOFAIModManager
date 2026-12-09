@@ -256,6 +256,29 @@ describe("desktop user journeys", () => {
     expect(await screen.findByText("UMM is up to date", {}, { timeout: 8000 })).toBeTruthy();
     expect(execute).toHaveBeenCalledTimes(2);
   }, 15000);
+  it("follows ADOFAI starting and quitting without a refresh", async () => {
+    const api = createMockApi();
+    let running = false;
+    vi.spyOn(api.installation, "isGameRunning").mockImplementation(async () => running);
+    const load = vi.spyOn(api.installation, "load");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" }));
+    mount(api);
+    const install = () => screen.getByRole<HTMLButtonElement>("button", { name: "Install UMM" });
+    await waitFor(() => expect(install().disabled).toBe(false));
+    running = true;
+    expect(
+      await screen.findByText("Close ADOFAI before installing.", {}, { timeout: 4000 }),
+    ).toBeTruthy();
+    expect(install().disabled).toBe(true);
+    const loads = load.mock.calls.length;
+    running = false;
+    await waitFor(() => expect(screen.queryByText("Close ADOFAI before installing.")).toBeNull(), {
+      timeout: 4000,
+    });
+    expect(install().disabled).toBe(false);
+    // Mods switched on or off in the game are saved when it quits, so the status is read again.
+    await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(loads));
+  }, 15000);
   it("explains a failed update with steps, its state and the error details", async () => {
     const api = createMockApi({ outdatedUmm: true, ummFailure: "access_denied" });
     const reveal = vi.spyOn(api.desktop, "reveal");

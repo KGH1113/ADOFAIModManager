@@ -45,6 +45,28 @@ pub enum Action {
     Savejrpkeys,
     Ummshortcut,
     Saveummshortcut,
+    Gamerunning,
+}
+
+impl EngineRequest {
+    fn only(action: Action) -> Self {
+        Self {
+            action,
+            game_path: None,
+            zip_path: None,
+            download_token: None,
+            path: None,
+            mod_id: None,
+            enabled: None,
+            force_payload: false,
+            preset_kind: None,
+            preset_values: None,
+            key_bindings: None,
+            key_viewer_style: None,
+            shortcut_key: None,
+            shortcut_modifiers: None,
+        }
+    }
 }
 
 // Errors start with a stable code ("engine_timeout: ...") that the app maps to guidance.
@@ -129,6 +151,16 @@ pub async fn run(
         })?
         .map_err(|e| e.to_string())?;
     parse_response(&output.stdout, &output.stderr)
+}
+
+/// Asks the engine only whether ADOFAI is running. The engine reads the process list and
+/// nothing else, so this need not wait for an install that holds the engine lock.
+pub async fn game_running(app: &tauri::AppHandle) -> Result<bool, String> {
+    let response = run(app, EngineRequest::only(Action::Gamerunning), None).await?;
+    response["gameRunning"].as_bool().ok_or_else(|| {
+        "engine_invalid_response: The installation engine did not say whether the game is running."
+            .into()
+    })
 }
 
 /// Runs one install with administrator rights after the user accepts the UAC prompt.

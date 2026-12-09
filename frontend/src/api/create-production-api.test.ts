@@ -204,6 +204,13 @@ describe("native API adapters", () => {
     await expect(invalid.installation.load(null)).rejects.toThrow();
     await expect(api.installation.execute("/game", "install")).rejects.toThrow("not found");
   });
+  it("asks the native side only whether the game is running", async () => {
+    const invoke = vi.fn(async () => true);
+    expect(await createProductionApi(client(invoke)).installation.isGameRunning()).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("game_running");
+    const invalid = createProductionApi(client(async () => ({ gameRunning: true })));
+    await expect(invalid.installation.isGameRunning()).rejects.toThrow();
+  });
   it("passes captured archive identity and uses forcePayload for repair", async () => {
     const invoke = vi.fn(async () => ({ ok: true, detected: true, status: {}, mods: [] }));
     const api = createProductionApi(client(invoke));

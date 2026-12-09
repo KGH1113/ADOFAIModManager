@@ -128,10 +128,11 @@ export function createMockApi({
       install: async () => {},
     },
     installation: {
-      load: async () => {
-        // A previewed "game running" failure clears at the next status check.
+      load: async () => ({ ...game, gameRunning: runningChecks > 0 }),
+      isGameRunning: async () => {
+        // A previewed "game running" failure clears at the next running check.
         if (runningChecks > 0) runningChecks -= 1;
-        return { ...game, gameRunning: runningChecks > 0 };
+        return runningChecks > 0;
       },
       execute: async (_, action) => {
         const installing = action === "install" || action === "repair" || action === "update";

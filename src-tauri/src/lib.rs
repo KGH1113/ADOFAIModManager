@@ -44,6 +44,12 @@ async fn engine_request(
     engine::run(&app, request, downloaded).await
 }
 
+/// Polled while the window is visible, without taking the engine lock.
+#[tauri::command]
+async fn game_running(app: tauri::AppHandle) -> Result<bool, String> {
+    engine::game_running(&app).await
+}
+
 #[tauri::command]
 async fn catalog_fetch() -> Result<serde_json::Value, String> {
     downloads::catalog().await
@@ -218,6 +224,7 @@ pub fn run() {
         .manage(Runtime::default())
         .invoke_handler(tauri::generate_handler![
             engine_request,
+            game_running,
             catalog_fetch,
             catalog_details,
             download_mod,
