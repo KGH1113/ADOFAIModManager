@@ -57,6 +57,25 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     shutil.copyfile(payload / "0Harmony.dll", manager / "0Harmony.dll")
     current = request("status")
     assert current["ummUpdateAvailable"] is False and current["status"]["harmonyVersion"] == "2.4.3.0", current
+    # The elevated install on Windows passes the request and response through files.
+    request_file, response_file = root / "요청.json", root / "응답.json"
+    request_file.write_text(json.dumps({"protocolVersion": 1, "gamePath": str(game), "payloadDir": str(payload), "action": "status"}, ensure_ascii=False), encoding="utf-8")
+    env = {**os.environ, "ADOFAI_MOD_MANAGER_DATA": str(root / "app-data")}
+    subprocess.run([str(engine), "--request", str(request_file), "--response", str(response_file)], check=True, capture_output=True, env=env)
+    by_file = json.loads(response_file.read_text(encoding="utf-8"))
+    assert by_file["ok"] and by_file["status"]["harmonyVersion"] == "2.4.3.0", by_file
+    # A failed install names its cause and leaves nothing half done. The empty fixture
+    # CoreModule cannot be patched, so the install stops after copying the payload.
+    for name in ["UnityModManager.xml", "dnlib.dll", "System.Xml.dll"]:
+        shutil.copyfile(repository / "Resources/UMMPayload" / name, payload / name)
+    before = {path.name for path in manager.iterdir()}
+    failed = subprocess.run([str(engine)], input=json.dumps({"protocolVersion": 1, "gamePath": str(game), "payloadDir": str(payload), "action": "install"}, ensure_ascii=False), encoding="utf-8", capture_output=True, env=env)
+    failure = json.loads(failed.stdout)
+    assert failed.returncode == 1 and not failure["ok"] and failure["errorCode"] in ("game_files_invalid", "game_running"), failure
+    if failure["errorCode"] == "game_files_invalid":
+        assert failure["rolledBack"] is True and failure["errorPath"].endswith("UnityEngine.CoreModule.dll"), failure
+        left = {path.name for path in manager.iterdir() if ".nativeumm_backup_" not in path.name}
+        assert left == before, (left, before)
     original = "<DisableEffectsSettings><Preserved>custom</Preserved></DisableEffectsSettings>"
     settings = mod / "DisableEffectsSettings.xml"
     settings.write_text(original)
@@ -92,4 +111,4 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     assert (managed / "UnityModManager/Params.xml").is_file()
     request("removemod", path=str(mods / "Sample"))
     assert not (mods / "Sample").exists()
-print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update detection, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")
+print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update detection, file requests, install failure codes, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")
