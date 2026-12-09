@@ -126,8 +126,11 @@ internal sealed class Installer(
             CopyPayload(payload, forcePayload);
             WriteGameConfig();
             WriteDoorstop(doorstop);
-            launchResult = SteamLaunchOptions.Write(layout, steamClientRoots, launch, options.LaunchOptionRequested,
-                steamIsRunning, Track);
+            launchResult = options.SkipLaunchOption
+                ? new(!launch.Required ? LaunchOptionOutcome.NotRequired
+                    : launch.State == LaunchOptionState.Set ? LaunchOptionOutcome.Set : LaunchOptionOutcome.Skipped)
+                : SteamLaunchOptions.Write(layout, steamClientRoots, launch, options.LaunchOptionRequested,
+                    steamIsRunning, Track);
             restored = RestoreEntryAssembly();
         }
         catch (Exception error)

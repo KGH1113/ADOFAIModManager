@@ -336,6 +336,12 @@ internal static class DoorstopInstallationChecks
               SteamLaunchOptions.State("WINEDLLOVERRIDES=\"d3d11,winhttp=n;dxgi=b\" %command%", game, proton: true) == LaunchOptionState.Set,
             "Proton gets a WINEDLLOVERRIDES entry for winhttp, and an existing one is left alone");
 
+        SetLaunchOptions(client, "");
+        var pasting = installer.InstallAsync(game, PayloadDirectory(), forcePayload: false, new InstallOptions(SkipLaunchOption: true))
+            .GetAwaiter().GetResult();
+        check(pasting.LaunchOption.Outcome == LaunchOptionOutcome.Skipped && Current() == "",
+            "An install for someone who pastes the option themselves leaves Steam's config alone");
+
         SetLaunchOptions(client, "gamemoderun %command%");
         installer.InstallAsync(game, PayloadDirectory(), forcePayload: false, new InstallOptions(true)).GetAwaiter().GetResult();
         check(Current() == "gamemoderun " + quoted + " %command%", "The install keeps the person's own launch options around Doorstop");

@@ -42,6 +42,7 @@ internal sealed class EngineRequestHandler(
         int shortcutModifiers;
         string? accountId;
         bool launchOptionRequested;
+        bool skipLaunchOption;
 
         using (var doc = JsonDocument.Parse(requestJson))
         {
@@ -67,11 +68,14 @@ internal sealed class EngineRequestHandler(
             shortcutKey = root.TryGetProperty("shortcutKey", out var sk) ? sk.GetString() : null;
             shortcutModifiers = root.TryGetProperty("shortcutModifiers", out var sm) && sm.ValueKind == JsonValueKind.Number ? sm.GetInt32() : 0;
             accountId = root.TryGetProperty("accountId", out var acc) && acc.ValueKind == JsonValueKind.String ? acc.GetString() : null;
-            // "launchOption": true or { "accountId": "..." } means the app quit Steam to write it.
+            // "launchOption": true or { "accountId": "..." } means the app quit Steam to write it;
+            // false installs without touching it, for a person who pastes it in Steam instead.
             launchOptionRequested = false;
+            skipLaunchOption = false;
             if (root.TryGetProperty("launchOption", out var lo))
             {
                 launchOptionRequested = lo.ValueKind is JsonValueKind.True or JsonValueKind.Object;
+                skipLaunchOption = lo.ValueKind == JsonValueKind.False;
                 if (lo.ValueKind == JsonValueKind.Object && lo.TryGetProperty("accountId", out var loAccount) &&
                     loAccount.ValueKind == JsonValueKind.String)
                     accountId = loAccount.GetString();
@@ -127,7 +131,7 @@ internal sealed class EngineRequestHandler(
                 break;
             case "install":
                 installResult = installer.InstallAsync(layout, payloadDir, forcePayload,
-                    new InstallOptions(launchOptionRequested, accountId)).GetAwaiter().GetResult();
+                    new InstallOptions(launchOptionRequested, accountId, skipLaunchOption)).GetAwaiter().GetResult();
                 launchResult = installResult.LaunchOption;
                 break;
             case "setlaunchoption":

@@ -50,7 +50,8 @@ public sealed record LaunchStatus(
 public sealed record LaunchOptionResult(string Outcome, string? Reason = null);
 
 /// <param name="LaunchOptionRequested">The app quit Steam to write the option, so a running Steam is an error.</param>
-public sealed record InstallOptions(bool LaunchOptionRequested = false, string? AccountId = null);
+/// <param name="SkipLaunchOption">Install without touching Steam's launch option; the person pastes it themselves.</param>
+public sealed record InstallOptions(bool LaunchOptionRequested = false, string? AccountId = null, bool SkipLaunchOption = false);
 
 /// <param name="GameFilesRestored">False when the patched game assembly could only be unhooked, not restored from its original copy.</param>
 public sealed record InstallResult(LaunchOptionResult LaunchOption, bool GameFilesRestored);
