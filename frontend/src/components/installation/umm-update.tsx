@@ -19,7 +19,6 @@ import { usePreferences } from "@/state/preferences/preferences-store";
 
 const ISSUES_PAGE = "https://github.com/KGH1113/ADOFAIModManager/issues/new";
 const DONE_MS = 4500;
-const WAIT_POLL_MS = 2000;
 const externalActions = new Set<UmmFailureAction>([
   "windowsSecurity",
   "appManagement",
@@ -31,32 +30,12 @@ type UmmUpdate = ReturnType<typeof useUmmUpdate>;
 
 /**
  * Mounted once beside the manager: the update toast, the failure guide and the
- * timers that wait for ADOFAI to close and clear the finished toast.
+ * timer that clears the finished toast.
  */
 export function UmmUpdateHost() {
   const update = useUmmUpdate();
-  const { game } = useManager();
-  const resume = useRef(update.resume);
-  resume.current = update.resume;
   const finish = useRef(update.finish);
   finish.current = update.finish;
-  const refetch = game.refetch;
-
-  useEffect(() => {
-    if (update.phase !== "waiting") return;
-    let stopped = false;
-    const timer = window.setInterval(async () => {
-      const result = await refetch();
-      if (stopped || !result.data || result.data.gameRunning) return;
-      stopped = true;
-      window.clearInterval(timer);
-      void resume.current();
-    }, WAIT_POLL_MS);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
-  }, [update.phase, refetch]);
 
   useEffect(() => {
     if (update.phase !== "done") return;
@@ -86,7 +65,6 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
     page !== "install" &&
     !!installation?.installed &&
     (offer ||
-      update.phase === "waiting" ||
       update.phase === "updating" ||
       (fromToast && (update.phase === "done" || update.phase === "failed")));
   const failed = update.phase === "failed" && update.failure;
@@ -126,17 +104,6 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
                   </Button>
                 </span>
               </>
-            ) : update.phase === "waiting" ? (
-              <>
-                <Icon name="clock" size={17} className="text-muted-foreground" />
-                <strong>{t("umm.update.waitingTitle")}</strong>
-                <span className="umm-toast-hint">{t("umm.update.waitingHint")}</span>
-                <span className="umm-toast-actions">
-                  <Button variant="ghost" size="small" onClick={update.cancel}>
-                    {t("common.cancel")}
-                  </Button>
-                </span>
-              </>
             ) : update.phase === "updating" ? (
               <>
                 <Icon name="loading" size={17} className="animate-spin text-brand-text" />
@@ -153,7 +120,14 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
               <>
                 <Icon name="download" size={17} className="text-brand-text" />
                 <strong>{t("umm.update.title")}</strong>
-                <span className="umm-toast-hint">{describeUmmUpdate(installation)}</span>
+                {/* The update waits for the game to close; the running check enables it again. */}
+                {installation.gameRunning ? (
+                  <span className="umm-toast-hint umm-toast-hint-warning">
+                    {t("umm.update.closeGame")}
+                  </span>
+                ) : (
+                  <span className="umm-toast-hint">{describeUmmUpdate(installation)}</span>
+                )}
                 <span className="umm-toast-actions">
                   <Button variant="ghost" size="small" onClick={update.dismiss}>
                     {t("umm.update.later")}
@@ -161,7 +135,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
                   <Button
                     variant="primary"
                     size="small"
-                    disabled={locked}
+                    disabled={locked || installation.gameRunning}
                     onClick={() => {
                       void update.start("toast");
                     }}
@@ -394,28 +368,20 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
   );
 }
 
-/** The update button on the install page and in welcome, including the wait for ADOFAI to close. */
+/**
+ * The update button on the install page and in welcome. It stays off while ADOFAI runs;
+ * the game card beside it asks to close the game.
+ */
 export function UmmUpdateButton() {
   const { t } = useTranslation();
   const update = useUmmUpdate();
   const { game, locked } = useManager();
-  if (update.phase === "waiting")
-    return (
-      <>
-        <Button variant="primary" pending disabled>
-          {t("umm.update.waitingButton")}
-        </Button>
-        <Button variant="ghost" size="small" onClick={update.cancel}>
-          {t("common.cancel")}
-        </Button>
-      </>
-    );
   const updating = update.phase === "updating";
   return (
     <Button
       variant="primary"
       pending={updating}
-      disabled={locked || !game.data?.detected}
+      disabled={locked || !game.data?.detected || game.data.gameRunning}
       onClick={() => {
         void update.start("page");
       }}

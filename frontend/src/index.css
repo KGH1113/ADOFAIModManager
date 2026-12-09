@@ -2881,6 +2881,9 @@ input[type="checkbox"]:disabled {
 .umm-toast-hint {
   color: var(--muted-foreground);
 }
+.umm-toast-hint-warning {
+  color: var(--warning);
+}
 .umm-toast-plain {
   padding-right: 18px;
 }

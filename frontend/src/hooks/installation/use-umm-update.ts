@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { toUmmFailure } from "@/models/installation/umm-update-failure";
-import { installationKey } from "@/state/installation/installation-queries";
+import { installationKey, setGameRunning } from "@/state/installation/installation-queries";
 import { type UmmUpdateSource, useUmmUpdateStore } from "@/state/installation/umm-update-store";
 import { useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
@@ -33,8 +33,12 @@ export function useUmmUpdate() {
       if (source === "page") useOperations.getState().setNotice("umm.update.done");
     } catch (error) {
       const failure = toUmmFailure(error);
-      if (failure.code === "game_running") set({ phase: "waiting" });
-      else set({ phase: "failed", failure, detailsOpen: source === "page" });
+      if (failure.code === "game_running") {
+        // The running check had not seen the game yet. The update buttons now ask to close
+        // it and come back once the check sees it quit.
+        setGameRunning(cache, selectedPath, true);
+        set({ phase: "idle" });
+      } else set({ phase: "failed", failure, detailsOpen: source === "page" });
     } finally {
       useOperations.setState({ label: null });
     }
@@ -46,8 +50,6 @@ export function useUmmUpdate() {
     start: (source: UmmUpdateSource) => run(source),
     retry: () => run(state.source, state.elevated),
     retryElevated: () => run(state.source, true),
-    /** Runs the update a waiting attempt was holding for the game to close. */
-    resume: () => run(state.source, state.elevated),
     cancel: () => set({ phase: "idle", failure: null }),
     dismiss: () => set({ phase: "idle", failure: null, dismissed: true, detailsOpen: false }),
     openDetails: () => set({ detailsOpen: true }),

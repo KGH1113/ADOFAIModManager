@@ -242,18 +242,52 @@ describe("desktop user journeys", () => {
     act(() => usePreferences.setState({ page: "mods" }));
     expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull();
   });
-  it("waits for ADOFAI to close and then finishes the update", async () => {
+  it("keeps the update off while ADOFAI runs and turns it on once the game quits", async () => {
+    const api = createMockApi({ outdatedUmm: true });
+    let running = true;
+    vi.spyOn(api.installation, "isGameRunning").mockImplementation(async () => running);
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" }));
+    mount(api);
+    const update = () => screen.getByRole<HTMLButtonElement>("button", { name: "Update UMM" });
+    expect(await screen.findByText("Close ADOFAI before installing.")).toBeTruthy();
+    expect(update().disabled).toBe(true);
+    act(() => usePreferences.setState({ page: "mods" }));
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    expect(within(toast).getByText("Close ADOFAI to update")).toBeTruthy();
+    expect(within(toast).getByRole<HTMLButtonElement>("button", { name: "Update" }).disabled).toBe(
+      true,
+    );
+    running = false;
+    await waitFor(
+      () =>
+        expect(
+          within(toast).getByRole<HTMLButtonElement>("button", { name: "Update" }).disabled,
+        ).toBe(false),
+      { timeout: 4000 },
+    );
+    expect(within(toast).queryByText("Close ADOFAI to update")).toBeNull();
+    act(() => usePreferences.setState({ page: "install" }));
+    expect(update().disabled).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+  }, 15000);
+  it("asks to close ADOFAI when the update finds it running, without retrying on its own", async () => {
+    // The running check has not seen the game yet, so only the engine notices it.
     const api = createMockApi({ outdatedUmm: true, ummFailure: "game_running" });
     const execute = vi.spyOn(api.installation, "execute");
     act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
     mount(api);
     const user = userEvent.setup();
     const toast = await screen.findByRole("status", { name: "UMM update" });
-    await user.click(within(toast).getByRole("button", { name: "Update" }));
-    expect(await screen.findByText("ADOFAI is running")).toBeTruthy();
-    expect(screen.getByText("The update continues once you close the game")).toBeTruthy();
+    const update = () => within(toast).getByRole<HTMLButtonElement>("button", { name: "Update" });
+    await user.click(update());
+    expect(await within(toast).findByText("Close ADOFAI to update")).toBeTruthy();
+    expect(update().disabled).toBe(true);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(await screen.findByText("UMM is up to date", {}, { timeout: 8000 })).toBeTruthy();
+    await waitFor(() => expect(update().disabled).toBe(false), { timeout: 4000 });
+    expect(execute).toHaveBeenCalledTimes(1);
+    await user.click(update());
+    expect(await screen.findByText("UMM is up to date")).toBeTruthy();
     expect(execute).toHaveBeenCalledTimes(2);
   }, 15000);
   it("follows ADOFAI starting and quitting without a refresh", async () => {
