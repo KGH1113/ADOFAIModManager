@@ -40,6 +40,8 @@ internal sealed class EngineRequestHandler(
         int keyViewerStyle;
         string? shortcutKey;
         int shortcutModifiers;
+        string? accountId;
+        bool launchOptionRequested;
 
         using (var doc = JsonDocument.Parse(requestJson))
         {
@@ -64,6 +66,16 @@ internal sealed class EngineRequestHandler(
                 ? ks.GetInt32() : 10;
             shortcutKey = root.TryGetProperty("shortcutKey", out var sk) ? sk.GetString() : null;
             shortcutModifiers = root.TryGetProperty("shortcutModifiers", out var sm) && sm.ValueKind == JsonValueKind.Number ? sm.GetInt32() : 0;
+            accountId = root.TryGetProperty("accountId", out var acc) && acc.ValueKind == JsonValueKind.String ? acc.GetString() : null;
+            // "launchOption": true or { "accountId": "..." } means the app quit Steam to write it.
+            launchOptionRequested = false;
+            if (root.TryGetProperty("launchOption", out var lo))
+            {
+                launchOptionRequested = lo.ValueKind is JsonValueKind.True or JsonValueKind.Object;
+                if (lo.ValueKind == JsonValueKind.Object && lo.TryGetProperty("accountId", out var loAccount) &&
+                    loAccount.ValueKind == JsonValueKind.String)
+                    accountId = loAccount.GetString();
+            }
             if (root.TryGetProperty("urls", out var arr) && arr.ValueKind == JsonValueKind.Array)
                 foreach (var item in arr.EnumerateArray())
                 {
@@ -83,6 +95,8 @@ internal sealed class EngineRequestHandler(
                 error: "A Dance of Fire and Ice was not found. Select the game application or folder.");
 
         var bundled = ReadBundledPayload(payloadDir);
+        InstallResult? installResult = null;
+        LaunchOptionResult? launchResult = null;
         if (action is "install" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
         {
             if (processProbe.IsRunning()) throw new InvalidOperationException(InstallFailureCode.GameRunning);
@@ -112,7 +126,12 @@ internal sealed class EngineRequestHandler(
             case "status":
                 break;
             case "install":
-                installer.InstallAsync(layout, payloadDir, forcePayload).GetAwaiter().GetResult();
+                installResult = installer.InstallAsync(layout, payloadDir, forcePayload,
+                    new InstallOptions(launchOptionRequested, accountId)).GetAwaiter().GetResult();
+                launchResult = installResult.LaunchOption;
+                break;
+            case "setlaunchoption":
+                launchResult = installer.SetLaunchOption(layout, accountId);
                 break;
             case "remove":
                 installer.RemoveHook(layout);
@@ -184,11 +203,13 @@ internal sealed class EngineRequestHandler(
                 return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: $"Unknown action: {action}");
         }
 
-        return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
+        return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null,
+            installer.ReadLaunch(layout, accountId), launchResult, installResult);
     }
 
     private string BuildResponse(GameInstallation? layout, InstallStatus? status, BundledPayload? bundled,
-        List<ModInfo>? mods, bool detected, string? error)
+        List<ModInfo>? mods, bool detected, string? error,
+        LaunchStatus? launch = null, LaunchOptionResult? launchResult = null, InstallResult? installResult = null)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer))
@@ -203,6 +224,23 @@ internal sealed class EngineRequestHandler(
                 w.WriteString("bundledVersion", bundled.Manager.ToString());
             if (status is not null && bundled is not null)
                 w.WriteBoolean("ummUpdateAvailable", bundled.Upgrades(status));
+            if (bundled?.Doorstop is not null)
+                w.WriteString("bundledDoorstopVersion", bundled.Doorstop);
+            if (launch is not null)
+            {
+                w.WriteBoolean("steamRunning", launch.SteamRunning);
+                WriteLaunch(w, launch);
+            }
+            if (launchResult is not null)
+            {
+                w.WriteStartObject("launchOptionResult");
+                w.WriteString("outcome", launchResult.Outcome);
+                if (launchResult.Reason is not null)
+                    w.WriteString("reason", launchResult.Reason);
+                w.WriteEndObject();
+            }
+            if (installResult is not null)
+                w.WriteBoolean("gameFilesRestored", installResult.GameFilesRestored);
 
             w.WriteStartObject("status");
             if (layout is not null)
@@ -227,6 +265,9 @@ internal sealed class EngineRequestHandler(
                 if (status.HarmonyVersion is not null)
                     w.WriteString("harmonyVersion", status.HarmonyVersion);
                 w.WriteBoolean("hasBackup", status.HasOriginalBackup);
+                w.WriteBoolean("doorstopInstalled", status.DoorstopInstalled);
+                if (status.DoorstopVersion is not null)
+                    w.WriteString("doorstopVersion", status.DoorstopVersion);
                 w.WriteString("backupPath", status.OriginalBackupPath);
                 if (status.Warning is not null)
                     w.WriteString("warning", status.Warning);
@@ -312,9 +353,44 @@ internal sealed class EngineRequestHandler(
             writer.WriteStartObject();
             writer.WriteBoolean("ok", true);
             writer.WriteBoolean("gameRunning", processProbe.IsRunning());
+            writer.WriteBoolean("steamRunning", LaunchEnvironment.SteamIsRunning());
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+
+    private static void WriteLaunch(Utf8JsonWriter w, LaunchStatus launch)
+    {
+        w.WriteStartObject("launch");
+        w.WriteBoolean("required", launch.Required);
+        w.WriteBoolean("proton", launch.Proton);
+        w.WriteString("state", launch.State);
+        w.WriteBoolean("steamFound", launch.SteamFound);
+        w.WriteBoolean("steamRunning", launch.SteamRunning);
+        w.WriteStartArray("accounts");
+        foreach (var account in launch.Accounts)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", account.Id);
+            if (account.AccountName is not null)
+                w.WriteString("accountName", account.AccountName);
+            if (account.PersonaName is not null)
+                w.WriteString("personaName", account.PersonaName);
+            w.WriteBoolean("mostRecent", account.MostRecent);
+            w.WriteBoolean("hasGame", account.HasGame);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        if (launch.SelectedAccount is not null)
+            w.WriteString("selectedAccount", launch.SelectedAccount);
+        w.WriteBoolean("accountAmbiguous", launch.AccountAmbiguous);
+        if (launch.Current is not null)
+            w.WriteString("current", launch.Current);
+        if (launch.Option is not null)
+            w.WriteString("option", launch.Option);
+        if (launch.Reason is not null)
+            w.WriteString("reason", launch.Reason);
+        w.WriteEndObject();
     }
 
     private static string BuildPreset(bool[] values)
@@ -397,7 +473,8 @@ internal sealed class EngineRequestHandler(
             return null;
         return new BundledPayload(
             ReadVersion(Path.Combine(payloadDir, "UnityModManager.dll")),
-            ReadVersion(Path.Combine(payloadDir, "0Harmony.dll")));
+            ReadVersion(Path.Combine(payloadDir, "0Harmony.dll")),
+            LaunchEnvironment.BundledDoorstopVersion(payloadDir));
     }
 
     private static Version? ReadVersion(string path)

@@ -168,6 +168,7 @@ try {
     Reject(() => shortcuts.Save(shortcutDirectory, "F10", 1), "Preserve malformed UMM settings");
     ModInstallationChecks.Run(root, Check);
     DoorstopInstallationChecks.Run(root, Check);
+    DoorstopInstallationChecks.CheckVdf(Check);
     PayloadChecks.Run(root, Check);
     InstallFailureChecks.Run(root, Check);
     Console.WriteLine($"{checks} Linux/Proton discovery, architecture, preset, onboarding, preservation, payload, failure and path checks passed.");

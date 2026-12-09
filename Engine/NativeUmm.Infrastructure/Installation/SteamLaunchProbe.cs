@@ -68,7 +68,7 @@ internal static class SteamLaunchProbe
         }
     }
 
-    private static string? GameLibrary(string gameRoot)
+    internal static string? GameLibrary(string gameRoot)
     {
         // Keep the manifest's lexical library location: an individual installed game may be a symlink.
         var game = new DirectoryInfo(Path.GetFullPath(gameRoot));
@@ -86,7 +86,7 @@ internal static class SteamLaunchProbe
         return steamapps.Parent?.FullName;
     }
 
-    private static bool OwnsLibrary(string client, string library)
+    internal static bool OwnsLibrary(string client, string library)
     {
         if (SamePath(client, library))
             return true;
@@ -283,9 +283,9 @@ internal static class SteamLaunchProbe
                    0xcafebabe or 0xbebafeca or 0xcafebabf or 0xbfbafeca; // Mach-O
     }
 
-    private readonly record struct ShellWord(string Text, bool Dynamic);
+    internal readonly record struct ShellWord(string Text, bool Dynamic);
 
-    private static bool TryShellWords(string command, out List<ShellWord> words)
+    internal static bool TryShellWords(string command, out List<ShellWord> words)
     {
         words = [];
         var text = new StringBuilder();
@@ -354,7 +354,7 @@ internal static class SteamLaunchProbe
         return true;
     }
 
-    private static IReadOnlyList<string> DiscoverClientRoots()
+    internal static IReadOnlyList<string> DiscoverClientRoots()
     {
         var roots = new List<string>();
         void Add(string? path)
@@ -403,11 +403,11 @@ internal static class SteamLaunchProbe
             add(Path.Combine(programs, "Steam"));
     }
 
-    private static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+    internal static StringComparer PathComparer => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private static bool SamePath(string left, string right) => PathComparer.Equals(CanonicalPath(left), CanonicalPath(right));
+    internal static bool SamePath(string left, string right) => PathComparer.Equals(CanonicalPath(left), CanonicalPath(right));
 
-    private static string CanonicalPath(string path)
+    internal static string CanonicalPath(string path)
     {
         var full = Path.GetFullPath(path);
         var root = Path.GetPathRoot(full)!;
@@ -422,7 +422,7 @@ internal static class SteamLaunchProbe
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(current));
     }
 
-    private sealed class VdfNode(string? value, Dictionary<string, VdfNode>? entries)
+    internal sealed class VdfNode(string? value, Dictionary<string, VdfNode>? entries)
     {
         public string? Value { get; } = value;
         public Dictionary<string, VdfNode>? Entries { get; } = entries;
@@ -430,7 +430,7 @@ internal static class SteamLaunchProbe
         public string? Text(string key) => Entries?.GetValueOrDefault(key)?.Value;
     }
 
-    private static VdfNode? ReadVdf(string path)
+    internal static VdfNode? ReadVdf(string path)
     {
         if (!File.Exists(path))
             return null;

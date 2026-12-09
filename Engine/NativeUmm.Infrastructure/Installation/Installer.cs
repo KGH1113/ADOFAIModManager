@@ -12,26 +12,40 @@ using NativeUmm.Domain.Installation;
 
 namespace NativeUmm.Infrastructure.Installation;
 
+/// <summary>
+/// Installs UnityModManager and starts it with UnityDoorstop. Earlier AMM versions patched
+/// UnityEngine.CoreModule.dll instead; an install puts that file back, because some mods only
+/// accept Doorstop. On macOS and Linux it also writes the Steam launch option Doorstop needs.
+/// </summary>
+/// <param name="steamRunning">Whether Steam runs now; checks pass a fixed answer.</param>
+/// <param name="unixHost">Overrides the host OS for the launch option, so checks can test both.</param>
 internal sealed class Installer(
     GameInstallation layout,
     IOperationLog log,
     IAppDataPaths appData,
-    IReadOnlyList<string>? steamClientRoots = null)
+    IReadOnlyList<string>? steamClientRoots = null,
+    Func<bool>? steamRunning = null,
+    bool? unixHost = null)
 {
+    private readonly Func<bool> steamIsRunning = steamRunning ?? SteamLaunchOptions.SteamIsRunning;
+
+    private const string StarterType = "UnityModManagerNet.Injection.UnityModManagerStarter";
+    private const string MarkerType = "UnityModManagerNet.Marks.IsDirty";
+
     public InstallStatus ReadStatus()
     {
         var entryAssemblyPath = layout.EntryAssemblyPath;
         var managerDll = Path.Combine(layout.ManagerPath, "UnityModManager.dll");
         var doorstop = DoorstopProbe.Inspect(layout, steamClientRoots);
         var warnings = new List<string>();
-        if (doorstop.NeedsLaunchConfirmation)
-            warnings.Add(DoorstopProbe.UnverifiedLaunchWarning);
         var status = new InstallStatus
         {
             ManagerInstalled = File.Exists(managerDll),
             HasOriginalBackup = File.Exists(layout.OriginalBackupPath),
             OriginalBackupPath = layout.OriginalBackupPath,
-            Injection = doorstop.Active ? InjectionMethod.Doorstop : InjectionMethod.None
+            Injection = doorstop.Active ? InjectionMethod.Doorstop : InjectionMethod.None,
+            DoorstopInstalled = doorstop.Configured,
+            DoorstopVersion = DoorstopFiles.InstalledVersion(layout)
         };
 
         status.ManagerVersion = ReadAssemblyVersion(managerDll);
@@ -42,8 +56,6 @@ internal sealed class Installer(
             using var module = ModuleDefMD.Load(File.ReadAllBytes(entryAssemblyPath));
             status.HookInstalled = HasStarterHook(module);
             status.Injection = DescribeInjection(status.HookInstalled, doorstop.Active);
-            if (!doorstop.Active && ValidateEntryPoint(module, createMissing: false) is null)
-                warnings.Add("Target entry method missing; installer can create static constructor during install.");
 
             if (status.HasOriginalBackup && !OriginalBackupMatches(module, layout.OriginalBackupPath))
                 warnings.Add("Original backup does not match current game assembly; install/repair will refresh it.");
@@ -69,17 +81,25 @@ internal sealed class Installer(
     /// The file or folder the install is working on, reported when it fails.
     private string? currentPath;
 
-    public async Task InstallAsync(string? payloadDir, bool forcePayload)
-    {
-        var doorstop = DoorstopProbe.Inspect(layout, steamClientRoots);
-        if (doorstop.NeedsLaunchConfirmation)
-            throw new InstallFailure(InstallFailureCode.LaunchUnverified, DoorstopProbe.UnverifiedLaunchWarning, layout.GameRoot);
+    public LaunchStatus ReadLaunch(string? accountId) =>
+        SteamLaunchOptions.Read(layout, steamClientRoots, accountId, steamIsRunning, unixHost);
 
+    public async Task<InstallResult> InstallAsync(string? payloadDir, bool forcePayload, InstallOptions options)
+    {
         // Check what can be checked before the first file changes.
         if (!Directory.Exists(layout.GameRoot) || !Directory.Exists(layout.ManagedPath))
             throw new InstallFailure(InstallFailureCode.GameNotFound, $"Game files not found: {layout.ManagedPath}", layout.ManagedPath);
-        if (!doorstop.Active && !File.Exists(layout.EntryAssemblyPath))
+        if (!File.Exists(layout.EntryAssemblyPath))
             throw new InstallFailure(InstallFailureCode.GameFilesInvalid, $"Game file missing: {layout.EntryAssemblyPath}", layout.EntryAssemblyPath);
+        if (DoorstopProbe.ForeignTarget(layout) is { } foreign)
+            throw new InstallFailure(InstallFailureCode.LoaderConflict,
+                $"UnityDoorstop in this game folder already starts {foreign}.", layout.GameRoot);
+
+        var launch = ReadLaunch(options.AccountId);
+        if (options.LaunchOptionRequested && launch is { Required: true, Reason: null } &&
+            launch.State != LaunchOptionState.Set && steamIsRunning())
+            throw new InstallFailure(InstallFailureCode.SteamRunning,
+                "Steam is running, so it would overwrite the launch option when it quits.", layout.GameRoot);
 
         Payload payload;
         try
@@ -90,9 +110,12 @@ internal sealed class Installer(
         {
             throw new InstallFailure(InstallFailureCode.AppFilesMissing, error.Message, payloadDir, error);
         }
+        var doorstop = DoorstopFiles.Plan(layout, payloadDir);
         EnsureFreeSpace(payload);
 
         journal = new InstallJournal(log, BackupTimestamped);
+        LaunchOptionResult launchResult;
+        bool restored;
         try
         {
             currentPath = layout.ManagerPath;
@@ -102,10 +125,10 @@ internal sealed class Installer(
 
             CopyPayload(payload, forcePayload);
             WriteGameConfig();
-            if (doorstop.Active)
-                log.Info("UnityDoorstop is already set to launch UnityModManager; left UnityEngine.CoreModule.dll unchanged.");
-            else
-                PatchEntryAssembly();
+            WriteDoorstop(doorstop);
+            launchResult = SteamLaunchOptions.Write(layout, steamClientRoots, launch, options.LaunchOptionRequested,
+                steamIsRunning, Track);
+            restored = RestoreEntryAssembly();
         }
         catch (Exception error)
         {
@@ -118,7 +141,103 @@ internal sealed class Installer(
             journal = null;
             currentPath = null;
         }
-        log.Info("Install / repair complete.");
+        log.Info($"Install / repair complete. Steam launch option: {launchResult.Outcome}" +
+                 (launchResult.Reason is null ? "." : $" ({launchResult.Reason})."));
+        return new InstallResult(launchResult, restored);
+    }
+
+    /// Writes only the Steam launch option, for one that went missing after the install.
+    public LaunchOptionResult SetLaunchOption(string? accountId)
+    {
+        if (!DoorstopProbe.Inspect(layout, steamClientRoots).Configured)
+            throw new InvalidOperationException("UnityDoorstop is not installed for UnityModManager. Install UMM first.");
+
+        var launch = ReadLaunch(accountId);
+        journal = new InstallJournal(log, BackupTimestamped);
+        try
+        {
+            var result = SteamLaunchOptions.Write(layout, steamClientRoots, launch, requested: true, steamIsRunning, Track);
+            log.Info($"Steam launch option: {result.Outcome}" + (result.Reason is null ? "." : $" ({result.Reason})."));
+            return result;
+        }
+        catch (Exception error)
+        {
+            var failure = InstallErrorClassifier.Classify(error, layout, currentPath);
+            log.Fail($"Launch option stopped ({failure.Code}) at {failure.Path}: {failure.Message}");
+            throw failure.WithRollback(journal.Rollback());
+        }
+        finally
+        {
+            journal = null;
+            currentPath = null;
+        }
+    }
+
+    private void WriteDoorstop(IReadOnlyList<DoorstopFiles.Planned> files)
+    {
+        foreach (var file in files)
+        {
+            if (!File.Exists(file.Destination) || !File.ReadAllBytes(file.Destination).AsSpan().SequenceEqual(file.Content))
+            {
+                Track(file.Destination);
+                File.WriteAllBytes(file.Destination, file.Content);
+                log.Info($"Wrote {Path.GetFileName(file.Destination)}");
+            }
+            currentPath = file.Destination;
+            if (file.Executable && !OperatingSystem.IsWindows())
+                File.SetUnixFileMode(file.Destination,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                    UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                    UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+    }
+
+    /// <summary>
+    /// Puts back the game assembly that an assembly-patch install changed. True when it was never
+    /// patched or its clean original copy came back; false when no clean copy existed and the
+    /// UMM starter could only be removed in place, which leaves a rewritten but working file.
+    /// </summary>
+    private bool RestoreEntryAssembly()
+    {
+        currentPath = layout.EntryAssemblyPath;
+        using var module = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath));
+        if (!IsPatched(module))
+            return true;
+
+        if (HasCleanOriginal(module))
+        {
+            Track(layout.EntryAssemblyPath);
+            currentPath = layout.OriginalBackupPath;
+            File.Copy(layout.OriginalBackupPath, layout.EntryAssemblyPath, overwrite: true);
+            log.Info("Restored the original UnityEngine.CoreModule.dll; UnityDoorstop starts UMM now.");
+            return true;
+        }
+
+        Track(layout.EntryAssemblyPath);
+        RemoveStarterHook(module);
+        RemoveMarker(module);
+        WriteModuleAtomically(module, layout.EntryAssemblyPath);
+        log.Warn("No clean copy of UnityEngine.CoreModule.dll was left, so the UMM starter was removed in place. " +
+                 "Steam's file check restores the exact original.");
+        return false;
+    }
+
+    private static bool IsPatched(ModuleDefMD module) =>
+        HasStarterHook(module) || module.Types.Any(t => t.FullName is StarterType or MarkerType);
+
+    private bool HasCleanOriginal(ModuleDefMD module)
+    {
+        if (!File.Exists(layout.OriginalBackupPath))
+            return false;
+        try
+        {
+            using var original = ModuleDefMD.Load(File.ReadAllBytes(layout.OriginalBackupPath));
+            return original.Mvid == module.Mvid && !IsPatched(original);
+        }
+        catch (Exception ex) when (ex is IOException or BadImageFormatException)
+        {
+            return false;
+        }
     }
 
     /// Each replaced file is copied aside first, so the install needs room for both copies.
@@ -171,6 +290,20 @@ internal sealed class Installer(
         if (!inspection.OwnedByUmm)
             return false;
 
+        if (DoorstopProbe.RuntimeOf(layout) != GameRuntime.Windows)
+        {
+            // Steam may still start the game through run.sh; deleting it would stop the game from launching.
+            var script = Path.Combine(layout.GameRoot, "run.sh");
+            var text = File.ReadAllText(script);
+            var disabled = DoorstopFiles.Disable(text);
+            if (disabled == text)
+                return false;
+            BackupTimestamped(script);
+            File.WriteAllText(script, disabled);
+            log.Info("Turned off the UnityDoorstop run.sh that launches UnityModManager.");
+            return true;
+        }
+
         var removed = false;
         foreach (var path in inspection.Files)
         {
@@ -222,53 +355,6 @@ internal sealed class Installer(
         BackupTimestamped(layout.EntryAssemblyPath);
         File.Copy(layout.OriginalBackupPath, layout.EntryAssemblyPath, overwrite: true);
         log.Info("Original assembly restored.");
-    }
-
-    private void PatchEntryAssembly()
-    {
-        Track(layout.EntryAssemblyPath);
-
-        using (var cleanModule = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath)))
-        {
-            var cleanModuleWasMutated = RemoveStarterHook(cleanModule);
-            cleanModuleWasMutated |= RemoveMarker(cleanModule);
-            RefreshOriginalBackup(cleanModule, cleanModuleWasMutated);
-        }
-
-        currentPath = layout.EntryAssemblyPath;
-        using var module = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath));
-        RemoveStarterHook(module);
-
-        var method = ValidateEntryPoint(module, createMissing: true)
-                     ?? throw new InstallFailure(InstallFailureCode.GameFilesInvalid,
-                         "Could not create or find target entry method.", layout.EntryAssemblyPath);
-
-        EnsureMarker(module);
-        var starter = EnsureStarter(module);
-        var start = starter.Methods.First(m => m.Name == "Start");
-        var call = OpCodes.Call.ToInstruction(start);
-
-        if (UmmSpecification.EntryPoint.Place == InsertPlace.Before)
-            method.Body.Instructions.Insert(0, call);
-        else
-            method.Body.Instructions.Insert(Math.Max(0, method.Body.Instructions.Count - 1), call);
-
-        WriteModuleAtomically(module, layout.EntryAssemblyPath);
-    }
-
-    private void RefreshOriginalBackup(ModuleDefMD cleanModule, bool cleanModuleWasMutated)
-    {
-        if (File.Exists(layout.OriginalBackupPath) && OriginalBackupMatches(cleanModule, layout.OriginalBackupPath))
-            return;
-
-        Track(layout.OriginalBackupPath);
-
-        if (cleanModuleWasMutated)
-            WriteModuleAtomically(cleanModule, layout.OriginalBackupPath);
-        else
-            File.Copy(layout.EntryAssemblyPath, layout.OriginalBackupPath, overwrite: true);
-
-        log.Info("Refreshed UnityEngine.CoreModule.dll.original_");
     }
 
     private void CopyPayload(Payload payload, bool force)
@@ -391,34 +477,9 @@ internal sealed class Installer(
         return true;
     }
 
-    private MethodDef? ValidateEntryPoint(ModuleDefMD module, bool createMissing)
-    {
-        var type = module.Types.FirstOrDefault(t => t.FullName == UmmSpecification.EntryPoint.TypeName);
-        if (type is null)
-            return null;
-
-        var method = type.Methods.FirstOrDefault(m => m.Name == UmmSpecification.EntryPoint.MethodName);
-        if (method is not null)
-            return method;
-
-        if (!createMissing || UmmSpecification.EntryPoint.MethodName != ".cctor")
-            return null;
-
-        method = new MethodDefUser(
-            ".cctor",
-            MethodSig.CreateStatic(module.CorLibTypes.Void),
-            DnMethodImplAttributes.IL | DnMethodImplAttributes.Managed,
-            DnMethodAttributes.Private | DnMethodAttributes.Static | DnMethodAttributes.HideBySig |
-            DnMethodAttributes.SpecialName | DnMethodAttributes.RTSpecialName);
-        method.Body = new CilBody();
-        method.Body.Instructions.Add(OpCodes.Ret.ToInstruction());
-        type.Methods.Add(method);
-        return method;
-    }
-
     private static bool HasStarterHook(ModuleDefMD module)
     {
-        return module.Types.Any(t => t.FullName == "UnityModManagerNet.Injection.UnityModManagerStarter") &&
+        return module.Types.Any(t => t.FullName == StarterType) &&
                module.GetTypes().SelectMany(t => t.Methods)
                    .Where(m => m.HasBody)
                    .SelectMany(m => m.Body.Instructions)
@@ -474,148 +535,6 @@ internal sealed class Installer(
         return method.Name == "Start" &&
                (typeName == "UnityModManagerNet.Injection.UnityModManagerStarter" ||
                 typeName == "UnityModManagerNet.UnityModManager");
-    }
-
-    private static void EnsureMarker(ModuleDefMD module)
-    {
-        if (module.Types.Any(t => t.FullName == "UnityModManagerNet.Marks.IsDirty"))
-            return;
-
-        var marker = new TypeDefUser(
-            "UnityModManagerNet.Marks",
-            "IsDirty",
-            module.CorLibTypes.Object.TypeDefOrRef)
-        {
-            Attributes = DnTypeAttributes.Public | DnTypeAttributes.Abstract |
-                         DnTypeAttributes.Sealed | DnTypeAttributes.BeforeFieldInit
-        };
-        module.Types.Add(marker);
-    }
-
-    private static TypeDef EnsureStarter(ModuleDefMD module)
-    {
-        var existing = module.Types.FirstOrDefault(t => t.FullName == "UnityModManagerNet.Injection.UnityModManagerStarter");
-        if (existing is not null)
-            return existing;
-
-        var starter = new TypeDefUser(
-            "UnityModManagerNet.Injection",
-            "UnityModManagerStarter",
-            module.CorLibTypes.Object.TypeDefOrRef)
-        {
-            Attributes = DnTypeAttributes.Public | DnTypeAttributes.AutoLayout |
-                         DnTypeAttributes.Class | DnTypeAttributes.AnsiClass |
-                         DnTypeAttributes.BeforeFieldInit
-        };
-
-        starter.Methods.Add(BuildStarterMethod(module));
-        module.Types.Add(starter);
-        return starter;
-    }
-
-    private static MethodDef BuildStarterMethod(ModuleDefMD module)
-    {
-        var corlib = module.CorLibTypes.AssemblyRef;
-        var consoleType = new TypeRefUser(module, "System", "Console", corlib);
-        var pathType = new TypeRefUser(module, "System.IO", "Path", corlib);
-        var assemblyType = new TypeRefUser(module, "System.Reflection", "Assembly", corlib);
-        var bindingFlagsType = new TypeRefUser(module, "System.Reflection", "BindingFlags", corlib);
-        var typeType = new TypeRefUser(module, "System", "Type", corlib);
-        var methodInfoType = new TypeRefUser(module, "System.Reflection", "MethodInfo", corlib);
-        var exceptionType = new TypeRefUser(module, "System", "Exception", corlib);
-        var objectType = module.CorLibTypes.Object.ToTypeDefOrRef();
-
-        MemberRefUser Method(IMemberRefParent type, string name, MethodSig sig) => new(module, name, sig, type);
-
-        var getExecutingAssembly = Method(assemblyType, "GetExecutingAssembly", MethodSig.CreateStatic(new ClassSig(assemblyType)));
-        var getLocation = Method(assemblyType, "get_Location", MethodSig.CreateInstance(module.CorLibTypes.String));
-        var loadFrom = Method(assemblyType, "LoadFrom", MethodSig.CreateStatic(new ClassSig(assemblyType), module.CorLibTypes.String));
-        var getAssemblyType = Method(assemblyType, "GetType", MethodSig.CreateInstance(new ClassSig(typeType), module.CorLibTypes.String));
-        var getMethod = Method(typeType, "GetMethod", MethodSig.CreateInstance(new ClassSig(methodInfoType), module.CorLibTypes.String, new ValueTypeSig(bindingFlagsType)));
-        var invoke = Method(methodInfoType, "Invoke", MethodSig.CreateInstance(module.CorLibTypes.Object, module.CorLibTypes.Object, new SZArraySig(module.CorLibTypes.Object)));
-        var getDirectoryName = Method(pathType, "GetDirectoryName", MethodSig.CreateStatic(module.CorLibTypes.String, module.CorLibTypes.String));
-        var combine = Method(pathType, "Combine", MethodSig.CreateStatic(module.CorLibTypes.String, module.CorLibTypes.String, module.CorLibTypes.String));
-        var writeLine = Method(consoleType, "WriteLine", MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.String));
-        var concat = Method(new TypeRefUser(module, "System", "String", corlib), "Concat", MethodSig.CreateStatic(module.CorLibTypes.String, module.CorLibTypes.String, module.CorLibTypes.String));
-        var exceptionToString = Method(exceptionType, "ToString", MethodSig.CreateInstance(module.CorLibTypes.String));
-
-        var start = new MethodDefUser(
-            "Start",
-            MethodSig.CreateStatic(module.CorLibTypes.Void),
-            DnMethodImplAttributes.IL | DnMethodImplAttributes.Managed,
-            DnMethodAttributes.Public | DnMethodAttributes.Static | DnMethodAttributes.HideBySig);
-
-        var body = new CilBody { InitLocals = true, MaxStack = 5 };
-        start.Body = body;
-        var fileLocal = new Local(module.CorLibTypes.String);
-        var assemblyLocal = new Local(new ClassSig(assemblyType));
-        var typeLocal = new Local(new ClassSig(typeType));
-        var methodLocal = new Local(new ClassSig(methodInfoType));
-        var exceptionLocal = new Local(new ClassSig(exceptionType));
-        body.Variables.Add(fileLocal);
-        body.Variables.Add(assemblyLocal);
-        body.Variables.Add(typeLocal);
-        body.Variables.Add(methodLocal);
-        body.Variables.Add(exceptionLocal);
-
-        var done = Instruction.Create(OpCodes.Ret);
-        var tryStart = Instruction.Create(OpCodes.Call, getExecutingAssembly);
-        var tryEnd = Instruction.Create(OpCodes.Leave_S, done);
-        var catchStart = Instruction.Create(OpCodes.Stloc, exceptionLocal);
-
-        body.Instructions.Add(tryStart);
-        body.Instructions.Add(Instruction.Create(OpCodes.Callvirt, getLocation));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, getDirectoryName));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, "UnityModManager"));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, combine));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, "UnityModManager.dll"));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, combine));
-        body.Instructions.Add(Instruction.Create(OpCodes.Stloc, fileLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, "[Assembly] Loading UnityModManager by "));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, fileLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, concat));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, writeLine));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, fileLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, loadFrom));
-        body.Instructions.Add(Instruction.Create(OpCodes.Stloc, assemblyLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, assemblyLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, "UnityModManagerNet.Injector"));
-        body.Instructions.Add(Instruction.Create(OpCodes.Callvirt, getAssemblyType));
-        body.Instructions.Add(Instruction.Create(OpCodes.Stloc, typeLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, typeLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldstr, "Run"));
-        body.Instructions.Add(Instruction.CreateLdcI4((int)(BindingFlags.Static | BindingFlags.Public)));
-        body.Instructions.Add(Instruction.Create(OpCodes.Callvirt, getMethod));
-        body.Instructions.Add(Instruction.Create(OpCodes.Stloc, methodLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, methodLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldnull));
-        body.Instructions.Add(Instruction.CreateLdcI4(1));
-        body.Instructions.Add(Instruction.Create(OpCodes.Newarr, objectType));
-        body.Instructions.Add(Instruction.Create(OpCodes.Dup));
-        body.Instructions.Add(Instruction.CreateLdcI4(0));
-        body.Instructions.Add(Instruction.CreateLdcI4(0));
-        body.Instructions.Add(Instruction.Create(OpCodes.Box, module.CorLibTypes.Boolean.ToTypeDefOrRef()));
-        body.Instructions.Add(Instruction.Create(OpCodes.Stelem_Ref));
-        body.Instructions.Add(Instruction.Create(OpCodes.Callvirt, invoke));
-        body.Instructions.Add(Instruction.Create(OpCodes.Pop));
-        body.Instructions.Add(tryEnd);
-        body.Instructions.Add(catchStart);
-        body.Instructions.Add(Instruction.Create(OpCodes.Ldloc, exceptionLocal));
-        body.Instructions.Add(Instruction.Create(OpCodes.Callvirt, exceptionToString));
-        body.Instructions.Add(Instruction.Create(OpCodes.Call, writeLine));
-        body.Instructions.Add(Instruction.Create(OpCodes.Leave_S, done));
-        body.Instructions.Add(done);
-
-        body.ExceptionHandlers.Add(new ExceptionHandler(ExceptionHandlerType.Catch)
-        {
-            TryStart = tryStart,
-            TryEnd = catchStart,
-            HandlerStart = catchStart,
-            HandlerEnd = done,
-            CatchType = exceptionType
-        });
-
-        return start;
     }
 
     /// Copies <paramref name="path"/> aside and returns the copy, or null when there is no file.

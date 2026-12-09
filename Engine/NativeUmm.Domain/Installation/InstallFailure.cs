@@ -14,6 +14,12 @@ public static class InstallFailureCode
     public const string GameFilesInvalid = "game_files_invalid";
     public const string AppFilesMissing = "app_files_missing";
     public const string LaunchUnverified = "launch_unverified";
+
+    /// Steam has to be closed while its launch option is written, or it overwrites it on exit.
+    public const string SteamRunning = "steam_running";
+
+    /// Another mod loader (such as BepInEx) already uses UnityDoorstop in this game folder.
+    public const string LoaderConflict = "loader_conflict";
     public const string Unknown = "unknown";
 }
 

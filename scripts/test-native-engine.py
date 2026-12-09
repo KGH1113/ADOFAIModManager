@@ -64,11 +64,17 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     subprocess.run([str(engine), "--request", str(request_file), "--response", str(response_file)], check=True, capture_output=True, env=env)
     by_file = json.loads(response_file.read_text(encoding="utf-8"))
     assert by_file["ok"] and by_file["status"]["harmonyVersion"] == "2.4.3.0", by_file
+    # Moving to UnityDoorstop is part of the update, so a payload that bundles it asks for one.
+    shutil.copytree(repository / "Resources/UMMPayload/Doorstop", payload / "Doorstop")
+    moving = request("status")
+    assert moving["ummUpdateAvailable"] is True and moving["status"]["doorstopInstalled"] is False, moving
+    assert moving["launch"]["required"] is (sys.platform != "win32") and moving["bundledDoorstopVersion"], moving
     # A failed install names its cause and leaves nothing half done. The empty fixture
-    # CoreModule cannot be patched, so the install stops after copying the payload.
+    # CoreModule cannot be read, so the install stops after copying the payload and Doorstop.
     for name in ["UnityModManager.xml", "dnlib.dll", "System.Xml.dll"]:
         shutil.copyfile(repository / "Resources/UMMPayload" / name, payload / name)
     before = {path.name for path in manager.iterdir()}
+    game_root = root if sys.platform == "darwin" else game
     failed = subprocess.run([str(engine)], input=json.dumps({"protocolVersion": 1, "gamePath": str(game), "payloadDir": str(payload), "action": "install"}, ensure_ascii=False), encoding="utf-8", capture_output=True, env=env)
     failure = json.loads(failed.stdout)
     assert failed.returncode == 1 and not failure["ok"] and failure["errorCode"] in ("game_files_invalid", "game_running"), failure
@@ -76,6 +82,8 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
         assert failure["rolledBack"] is True and failure["errorPath"].endswith("UnityEngine.CoreModule.dll"), failure
         left = {path.name for path in manager.iterdir() if ".nativeumm_backup_" not in path.name}
         assert left == before, (left, before)
+        doorstop = [name for name in ["winhttp.dll", "doorstop_config.ini", "run.sh", "libdoorstop.so", "libdoorstop.dylib", ".doorstop_version"] if (game_root / name).exists()]
+        assert not doorstop, doorstop
     original = "<DisableEffectsSettings><Preserved>custom</Preserved></DisableEffectsSettings>"
     settings = mod / "DisableEffectsSettings.xml"
     settings.write_text(original)
@@ -111,4 +119,4 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     assert (managed / "UnityModManager/Params.xml").is_file()
     request("removemod", path=str(mods / "Sample"))
     assert not (mods / "Sample").exists()
-print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update detection, file requests, install failure codes, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")
+print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update and Doorstop detection, file requests, install failure codes, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")

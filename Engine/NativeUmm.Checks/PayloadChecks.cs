@@ -44,7 +44,8 @@ internal static class PayloadChecks
     {
         var directory = DoorstopInstallationChecks.PayloadDirectory();
         Version? Read(string name) => ModuleDefMD.Load(File.ReadAllBytes(Path.Combine(directory, name))).Assembly?.Version;
-        return new BundledPayload(Read("UnityModManager.dll"), Read("0Harmony.dll"));
+        return new BundledPayload(Read("UnityModManager.dll"), Read("0Harmony.dll"),
+            File.ReadAllText(Path.Combine(directory, "Doorstop", "VERSION")).Trim());
     }
 
     internal static string FakeHarmony(string root, string name, Version version, bool arm64 = true)

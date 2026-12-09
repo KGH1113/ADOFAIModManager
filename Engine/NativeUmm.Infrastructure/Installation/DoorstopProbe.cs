@@ -27,11 +27,13 @@ internal static class DoorstopProbe
         "Use this game's ./run.sh %command% without Doorstop command-line overrides in Steam, " +
         "or disable the unverified Doorstop launcher before installing the assembly hook.";
 
+    /// <param name="Configured">UMM's Doorstop files are present and enabled, whether or not anything launches them.</param>
     internal readonly record struct Inspection(
         bool Active,
         bool OwnedByUmm,
         IReadOnlyList<string> Files,
-        bool NeedsLaunchConfirmation = false)
+        bool NeedsLaunchConfirmation = false,
+        bool Configured = false)
     {
         public static Inspection None { get; } = new(false, false, []);
     }
@@ -80,7 +82,32 @@ internal static class DoorstopProbe
             OwnedByUmm: true,
             files,
             NeedsLaunchConfirmation: File.Exists(library) &&
-                ((enabled && launch == DoorstopLaunch.Unknown) || launch == DoorstopLaunch.Overridden));
+                ((enabled && launch == DoorstopLaunch.Unknown) || launch == DoorstopLaunch.Overridden),
+            Configured: configured);
+    }
+
+    /// <summary>
+    /// The target of a Doorstop config in the game folder that belongs to another loader, such as
+    /// BepInEx, or null when there is none. Doorstop's own placeholder target counts as unused.
+    /// </summary>
+    internal static string? ForeignTarget(GameInstallation layout)
+    {
+        try
+        {
+            var runtime = RuntimeOf(layout);
+            var configPath = Path.Combine(layout.GameRoot, runtime == GameRuntime.Windows ? "doorstop_config.ini" : "run.sh");
+            if (!File.Exists(configPath) || !TryReadConfig(runtime, configPath, out _, out var target))
+                return null;
+            if (target.Trim() is "" or "Doorstop.dll")
+                return null;
+            var expected = Path.GetFullPath(Path.Combine(layout.ManagerPath, "UnityModManager.dll"));
+            var resolved = Resolve(layout, runtime, target);
+            return resolved is not null && SamePath(resolved, expected, runtime) ? null : target;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     internal static GameRuntime RuntimeOf(GameInstallation layout)

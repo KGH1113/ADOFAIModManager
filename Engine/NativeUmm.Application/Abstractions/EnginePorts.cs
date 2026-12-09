@@ -22,7 +22,10 @@ public interface IArchitectureReader
 public interface IUmmInstaller
 {
     InstallStatus ReadStatus(GameInstallation installation);
-    Task InstallAsync(GameInstallation installation, string? payloadDirectory, bool forcePayload);
+    Task<InstallResult> InstallAsync(GameInstallation installation, string? payloadDirectory, bool forcePayload,
+        InstallOptions? options = null);
+    LaunchStatus ReadLaunch(GameInstallation installation, string? accountId);
+    LaunchOptionResult SetLaunchOption(GameInstallation installation, string? accountId);
     void RemoveHook(GameInstallation installation);
     void RestoreOriginal(GameInstallation installation);
 }
