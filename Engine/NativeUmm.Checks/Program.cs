@@ -169,5 +169,6 @@ try {
     ModInstallationChecks.Run(root, Check);
     DoorstopInstallationChecks.Run(root, Check);
     PayloadChecks.Run(root, Check);
-    Console.WriteLine($"{checks} Linux/Proton discovery, architecture, preset, onboarding, preservation, payload and path checks passed.");
+    InstallFailureChecks.Run(root, Check);
+    Console.WriteLine($"{checks} Linux/Proton discovery, architecture, preset, onboarding, preservation, payload, failure and path checks passed.");
 } finally { Directory.Delete(root, recursive: true); }

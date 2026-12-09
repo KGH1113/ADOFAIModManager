@@ -63,23 +63,83 @@ internal sealed class Installer(
         return status;
     }
 
+    /// Changes made by the install in progress, so a failure can undo them.
+    private InstallJournal? journal;
+
+    /// The file or folder the install is working on, reported when it fails.
+    private string? currentPath;
+
     public async Task InstallAsync(string? payloadDir, bool forcePayload)
     {
         var doorstop = DoorstopProbe.Inspect(layout, steamClientRoots);
         if (doorstop.NeedsLaunchConfirmation)
-            throw new InvalidOperationException(DoorstopProbe.UnverifiedLaunchWarning);
+            throw new InstallFailure(InstallFailureCode.LaunchUnverified, DoorstopProbe.UnverifiedLaunchWarning, layout.GameRoot);
 
-        Directory.CreateDirectory(layout.ManagerPath);
-        Directory.CreateDirectory(layout.ModsPath);
+        // Check what can be checked before the first file changes.
+        if (!Directory.Exists(layout.GameRoot) || !Directory.Exists(layout.ManagedPath))
+            throw new InstallFailure(InstallFailureCode.GameNotFound, $"Game files not found: {layout.ManagedPath}", layout.ManagedPath);
+        if (!doorstop.Active && !File.Exists(layout.EntryAssemblyPath))
+            throw new InstallFailure(InstallFailureCode.GameFilesInvalid, $"Game file missing: {layout.EntryAssemblyPath}", layout.EntryAssemblyPath);
 
-        var payload = await PayloadResolver.ResolveAsync(layout, payloadDir, forceDownload: forcePayload, log, appData);
-        CopyPayload(payload, forcePayload);
-        WriteGameConfig();
-        if (doorstop.Active)
-            log.Info("UnityDoorstop is already set to launch UnityModManager; left UnityEngine.CoreModule.dll unchanged.");
-        else
-            PatchEntryAssembly();
+        Payload payload;
+        try
+        {
+            payload = await PayloadResolver.ResolveAsync(layout, payloadDir, forceDownload: forcePayload, log, appData);
+        }
+        catch (Exception error) when (error is not InstallFailure)
+        {
+            throw new InstallFailure(InstallFailureCode.AppFilesMissing, error.Message, payloadDir, error);
+        }
+        EnsureFreeSpace(payload);
+
+        journal = new InstallJournal(log, BackupTimestamped);
+        try
+        {
+            currentPath = layout.ManagerPath;
+            Directory.CreateDirectory(layout.ManagerPath);
+            currentPath = layout.ModsPath;
+            Directory.CreateDirectory(layout.ModsPath);
+
+            CopyPayload(payload, forcePayload);
+            WriteGameConfig();
+            if (doorstop.Active)
+                log.Info("UnityDoorstop is already set to launch UnityModManager; left UnityEngine.CoreModule.dll unchanged.");
+            else
+                PatchEntryAssembly();
+        }
+        catch (Exception error)
+        {
+            var failure = InstallErrorClassifier.Classify(error, layout, currentPath);
+            log.Fail($"Install stopped ({failure.Code}) at {failure.Path}: {failure.Message}");
+            throw failure.WithRollback(journal.Rollback());
+        }
+        finally
+        {
+            journal = null;
+            currentPath = null;
+        }
         log.Info("Install / repair complete.");
+    }
+
+    /// Each replaced file is copied aside first, so the install needs room for both copies.
+    private void EnsureFreeSpace(Payload payload)
+    {
+        long required = payload.Files.Values.Sum(source => new FileInfo(source).Length) * 2;
+        if (File.Exists(layout.EntryAssemblyPath))
+            required += new FileInfo(layout.EntryAssemblyPath).Length * 3;
+        if (InstallErrorClassifier.FreeBytes(layout.ManagedPath) is { } free && free < required)
+            throw InstallErrorClassifier.DiskFull(layout.ManagedPath, required);
+    }
+
+    /// Records <paramref name="path"/> before it changes so a failed install can restore it.
+    private void Track(string path)
+    {
+        currentPath = path;
+        if (journal is not null)
+            journal.Track(path);
+        else
+            BackupTimestamped(path);
+        InstallJournal.ClearReadOnly(path);
     }
 
     public void RemoveHook()
@@ -166,7 +226,7 @@ internal sealed class Installer(
 
     private void PatchEntryAssembly()
     {
-        BackupTimestamped(layout.EntryAssemblyPath);
+        Track(layout.EntryAssemblyPath);
 
         using (var cleanModule = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath)))
         {
@@ -175,11 +235,13 @@ internal sealed class Installer(
             RefreshOriginalBackup(cleanModule, cleanModuleWasMutated);
         }
 
+        currentPath = layout.EntryAssemblyPath;
         using var module = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath));
         RemoveStarterHook(module);
 
         var method = ValidateEntryPoint(module, createMissing: true)
-                     ?? throw new InvalidOperationException("Could not create or find target entry method.");
+                     ?? throw new InstallFailure(InstallFailureCode.GameFilesInvalid,
+                         "Could not create or find target entry method.", layout.EntryAssemblyPath);
 
         EnsureMarker(module);
         var starter = EnsureStarter(module);
@@ -199,8 +261,7 @@ internal sealed class Installer(
         if (File.Exists(layout.OriginalBackupPath) && OriginalBackupMatches(cleanModule, layout.OriginalBackupPath))
             return;
 
-        if (File.Exists(layout.OriginalBackupPath))
-            BackupTimestamped(layout.OriginalBackupPath);
+        Track(layout.OriginalBackupPath);
 
         if (cleanModuleWasMutated)
             WriteModuleAtomically(cleanModule, layout.OriginalBackupPath);
@@ -218,16 +279,14 @@ internal sealed class Installer(
                 continue;
 
             if (!payload.Files.TryGetValue(name, out var source))
-                throw new FileNotFoundException($"Payload file missing: {name}");
+                throw new InstallFailure(InstallFailureCode.AppFilesMissing, $"Payload file missing: {name}", name);
 
             var dest = Path.Combine(layout.ManagerPath, name);
             var shouldCopy = force || payload.IsBundled || !File.Exists(dest) || !FilesEqual(source, dest);
             if (!shouldCopy)
                 continue;
 
-            if (File.Exists(dest))
-                BackupTimestamped(dest);
-
+            Track(dest);
             File.Copy(source, dest, overwrite: true);
             log.Info($"Copied {name}");
         }
@@ -257,17 +316,25 @@ internal sealed class Installer(
         var configPath = Path.Combine(layout.ManagerPath, "Config.xml");
         var xml = BuildGameConfig();
 
-        if (File.Exists(configPath))
-        {
-            var existing = XDocument.Load(configPath);
-            if (ConfigMatches(expected: xml, actual: existing))
-                return;
+        if (File.Exists(configPath) && ReadsAsGameConfig(configPath, xml))
+            return;
 
-            BackupTimestamped(configPath);
-        }
-
+        // An unreadable Config.xml is rewritten like a mismatched one.
+        Track(configPath);
         xml.Save(configPath);
         log.Info("Wrote Config.xml");
+    }
+
+    private static bool ReadsAsGameConfig(string configPath, XDocument expected)
+    {
+        try
+        {
+            return ConfigMatches(expected, XDocument.Load(configPath));
+        }
+        catch (System.Xml.XmlException)
+        {
+            return false;
+        }
     }
 
     private string? ReadConfigWarning()
@@ -551,10 +618,11 @@ internal sealed class Installer(
         return start;
     }
 
-    private static void BackupTimestamped(string path)
+    /// Copies <paramref name="path"/> aside and returns the copy, or null when there is no file.
+    private static string? BackupTimestamped(string path)
     {
         if (!File.Exists(path))
-            return;
+            return null;
 
         var stem = $"{path}.nativeumm_backup_{DateTime.Now:yyyyMMdd_HHmmss_fff}";
         var backup = stem;
@@ -562,6 +630,7 @@ internal sealed class Installer(
         while (File.Exists(backup))
             backup = $"{stem}-{suffix++}";
         File.Copy(path, backup, overwrite: false);
+        return backup;
     }
 
     private static bool OriginalBackupMatches(ModuleDefMD module, string backupPath)
@@ -583,8 +652,17 @@ internal sealed class Installer(
     private static void WriteModuleAtomically(ModuleDefMD module, string path)
     {
         var temp = $"{path}.nativeumm_tmp_{Environment.ProcessId}";
-        module.Write(temp);
-        File.Copy(temp, path, overwrite: true);
-        File.Delete(temp);
+        try
+        {
+            module.Write(temp);
+            InstallJournal.ClearReadOnly(path);
+            File.Copy(temp, path, overwrite: true);
+        }
+        finally
+        {
+            // Never let cleanup hide the error that stopped the write.
+            try { File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 }

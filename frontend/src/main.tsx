@@ -50,6 +50,8 @@ async function main() {
   const api = preview
     ? (await import("@/mocks/create-mock-api")).createMockApi({
         outdatedUmm: new URLSearchParams(location.search).get("umm") === "old",
+        // &ummError=access_denied (any engine failure code) fails the first update.
+        ummFailure: new URLSearchParams(location.search).get("ummError"),
       })
     : createProductionApi(createTauriClient());
   if (preview) {

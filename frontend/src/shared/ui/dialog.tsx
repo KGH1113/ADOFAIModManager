@@ -7,6 +7,7 @@ export function Dialog({
   onOpenChange,
   title,
   description,
+  eyebrow,
   children,
   locked = false,
   autoFocusTitle = false,
@@ -16,6 +17,8 @@ export function Dialog({
   onOpenChange(open: boolean): void;
   title: string;
   description?: string;
+  /** A short line above the title, e.g. what the dialog is about. */
+  eyebrow?: ReactNode;
   children: ReactNode;
   locked?: boolean;
   autoFocusTitle?: boolean;
@@ -41,6 +44,7 @@ export function Dialog({
             }
           }}
         >
+          {eyebrow && <p className="dialog-eyebrow">{eyebrow}</p>}
           <Primitive.Title
             ref={titleRef}
             tabIndex={autoFocusTitle ? -1 : undefined}

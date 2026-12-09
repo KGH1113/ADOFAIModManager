@@ -385,7 +385,8 @@ internal static class DoorstopInstallationChecks
         {
             installer.InstallAsync(game, PayloadDirectory(), forcePayload: true).GetAwaiter().GetResult();
         }
-        catch (InvalidOperationException error) when (error.Message == DoorstopProbe.UnverifiedLaunchWarning)
+        catch (InstallFailure error) when (error.Code == InstallFailureCode.LaunchUnverified &&
+                                           error.Message == DoorstopProbe.UnverifiedLaunchWarning && error.RolledBack is null)
         {
             rejected = true;
         }
@@ -506,7 +507,7 @@ internal static class DoorstopInstallationChecks
 
     private static InstallStatus Read(GameInstallation layout) => InstallerFor(layout.GameRoot).ReadStatus(layout);
 
-    private static DnlibUmmInstaller InstallerFor(string root, TestLog? log = null,
+    internal static DnlibUmmInstaller InstallerFor(string root, TestLog? log = null,
         IReadOnlyList<string>? steamClientRoots = null) => new(log ?? new TestLog(), new TestAppData(root), steamClientRoots ?? []);
 
     private static bool Readable(InstallStatus status) =>
@@ -560,7 +561,7 @@ internal static class DoorstopInstallationChecks
             Path.Combine(managed, "UnityModManager"), Path.Combine(root, "Mods"), entry + ".original_");
     }
 
-    private static GameInstallation LinuxGame(string root)
+    internal static GameInstallation LinuxGame(string root)
     {
         var managed = Path.Combine(root, "ADanceOfFireAndIce_Data", "Managed");
         Directory.CreateDirectory(managed);
@@ -579,7 +580,7 @@ internal static class DoorstopInstallationChecks
             Path.Combine(managed, "UnityModManager"), Path.Combine(root, "Mods"), entry + ".original_");
     }
 
-    private static void WriteAssembly(string path, bool hooked)
+    internal static void WriteAssembly(string path, bool hooked)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var module = new ModuleDefUser("UnityEngine.CoreModule.dll") { Kind = ModuleKind.Dll };
@@ -636,7 +637,7 @@ internal static class DoorstopInstallationChecks
         public string RemovedUmm => Path.Combine(root, "removed-umm");
     }
 
-    private sealed class TestLog : IOperationLog
+    internal sealed class TestLog : IOperationLog
     {
         private readonly List<OperationLogLine> lines = [];
         public void Begin() => lines.Clear();

@@ -9,6 +9,7 @@ using NativeUmm.Domain.Games;
 using NativeUmm.Domain.Installation;
 using NativeUmm.Domain.Mods;
 using NativeUmm.Infrastructure.Games;
+using NativeUmm.Infrastructure.Installation;
 using NativeUmm.Infrastructure.Presets;
 
 namespace NativeUmm.Cli.Protocol;
@@ -81,7 +82,7 @@ internal sealed class EngineRequestHandler(
         var bundled = ReadBundledPayload(payloadDir);
         if (action is "install" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
         {
-            if (processProbe.IsRunning()) throw new InvalidOperationException("game_running");
+            if (processProbe.IsRunning()) throw new InvalidOperationException(InstallFailureCode.GameRunning);
         }
 
         switch (action)
@@ -404,17 +405,5 @@ internal sealed class EngineRequestHandler(
         catch { return "unknown"; }
     }
 
-    internal static string ErrorJson(string message)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var w = new Utf8JsonWriter(buffer))
-        {
-            w.WriteStartObject();
-            w.WriteBoolean("ok", false);
-            w.WriteBoolean("detected", false);
-            w.WriteString("error", message);
-            w.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(buffer.WrittenSpan);
-    }
+    internal static string ErrorJson(Exception error) => EngineErrorJson.Write(error);
 }

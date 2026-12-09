@@ -1,4 +1,5 @@
 import type { EngineResponseDto, InstalledModDto } from "@/schemas/engine/engine-schema";
+import { shortVersion } from "./umm-update-failure";
 export type InstalledMod = InstalledModDto;
 export type Installation = ReturnType<typeof mapInstallation>;
 export type InstallationAction = "install" | "repair" | "update" | "remove" | "restore";
@@ -35,9 +36,11 @@ export function mapInstallation(dto: EngineResponseDto) {
   };
 }
 
-/** "0.32.5.0 → 0.33.5.0", or only the new version when the installed one is unknown or the same. */
+/** "0.32.5 → 0.33.5", or only the new version when the installed one is unknown or the same. */
 export function describeUmmUpdate(installation: Pick<Installation, "version" | "bundledVersion">) {
   const next = installation.bundledVersion ?? "";
   const current = installation.version;
-  return current && current !== next && /^\d/.test(current) ? `${current} → ${next}` : next;
+  return current && current !== next && /^\d/.test(current)
+    ? `${shortVersion(current)} → ${shortVersion(next)}`
+    : shortVersion(next);
 }

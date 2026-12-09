@@ -47,15 +47,12 @@ pub enum Action {
     Saveummshortcut,
 }
 
-pub async fn run(
-    app: &tauri::AppHandle,
-    request: EngineRequest,
-    downloaded: Option<PathBuf>,
-) -> Result<Value, String> {
+// Errors start with a stable code ("engine_timeout: ...") that the app maps to guidance.
+fn engine_executable() -> Result<PathBuf, String> {
     let executable = std::env::current_exe()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("engine_missing: {e}"))?
         .parent()
-        .ok_or("Application directory is unavailable")?
+        .ok_or("engine_missing: Application directory is unavailable")?
         .join(if cfg!(windows) {
             "UMMInstallerEngine.exe"
         } else {
@@ -63,15 +60,24 @@ pub async fn run(
         });
     if !executable.is_file() {
         return Err(
-            "The installation engine is missing. Rebuild with bun run prepare:desktop.".into(),
+            "engine_missing: The installation engine is missing. Rebuild with bun run prepare:desktop."
+                .into(),
         );
     }
+    Ok(executable)
+}
+
+fn request_body(
+    app: &tauri::AppHandle,
+    request: EngineRequest,
+    downloaded: Option<PathBuf>,
+) -> Result<Value, String> {
     let resources = app.path().resource_dir().map_err(|e| e.to_string())?;
     let mut payload = resources.join("UMMPayload");
     if cfg!(debug_assertions) && !payload.is_dir() {
         payload = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources/UMMPayload");
     }
-    let body = serde_json::json!({
+    Ok(serde_json::json!({
         "protocolVersion": 1, "action": request.action,
         "gamePath": request.game_path, "payloadDir": payload,
         "zipPath": downloaded.map(|p| p.to_string_lossy().into_owned()).or(request.zip_path),
@@ -80,7 +86,25 @@ pub async fn run(
         "presetValues": request.preset_values,
         "keyBindings": request.key_bindings, "keyViewerStyle": request.key_viewer_style,
         "shortcutKey": request.shortcut_key, "shortcutModifiers": request.shortcut_modifiers,
-    });
+    }))
+}
+
+fn parse_response(stdout: &[u8], stderr: &[u8]) -> Result<Value, String> {
+    serde_json::from_slice(stdout).map_err(|_| {
+        format!(
+            "engine_invalid_response: The installation engine returned an invalid response. {}",
+            String::from_utf8_lossy(stderr)
+        )
+    })
+}
+
+pub async fn run(
+    app: &tauri::AppHandle,
+    request: EngineRequest,
+    downloaded: Option<PathBuf>,
+) -> Result<Value, String> {
+    let executable = engine_executable()?;
+    let body = request_body(app, request, downloaded)?;
     let mut command = Command::new(executable);
     command
         .stdin(Stdio::piped())
@@ -91,7 +115,7 @@ pub async fn run(
     command.creation_flags(0x08000000);
     let mut child = command
         .spawn()
-        .map_err(|e| format!("Cannot start installation engine: {e}"))?;
+        .map_err(|e| format!("engine_start_failed: Cannot start installation engine: {e}"))?;
     let mut input = child.stdin.take().ok_or("Engine input is unavailable")?;
     input
         .write_all(body.to_string().as_bytes())
@@ -101,15 +125,77 @@ pub async fn run(
     let output = tokio::time::timeout(Duration::from_secs(180), child.wait_with_output())
         .await
         .map_err(|_| {
-            "The installation engine timed out. Refresh the game status before trying again."
+            "engine_timeout: The installation engine timed out. Refresh the game status before trying again."
         })?
         .map_err(|e| e.to_string())?;
-    serde_json::from_slice(&output.stdout).map_err(|_| {
-        format!(
-            "The installation engine returned an invalid response. {}",
-            String::from_utf8_lossy(&output.stderr)
-        )
-    })
+    parse_response(&output.stdout, &output.stderr)
+}
+
+/// Runs one install with administrator rights after the user accepts the UAC prompt.
+/// Elevated processes cannot inherit our pipes, so the request and response go through files.
+#[cfg(windows)]
+pub async fn run_elevated(app: &tauri::AppHandle, request: EngineRequest) -> Result<Value, String> {
+    let executable = engine_executable()?;
+    let body = request_body(app, request, None)?;
+    let folder = std::env::temp_dir().join(format!("amm-elevated-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let request_file = folder.join("request.json");
+    let response_file = folder.join("response.json");
+    std::fs::write(&request_file, body.to_string()).map_err(|e| e.to_string())?;
+    let script = elevation_script(&executable, &request_file, &response_file);
+    let mut command = Command::new("powershell.exe");
+    command
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    command.creation_flags(0x08000000);
+    let output = tokio::time::timeout(Duration::from_secs(300), command.output()).await;
+    let response = std::fs::read(&response_file);
+    let _ = std::fs::remove_dir_all(&folder);
+    let output = output
+        .map_err(|_| "engine_timeout: The elevated installation engine timed out.".to_string())?
+        .map_err(|e| format!("engine_start_failed: Cannot start PowerShell: {e}"))?;
+    match response {
+        Ok(bytes) => parse_response(&bytes, &output.stderr),
+        Err(_) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+            // Start-Process reports a declined UAC prompt as "canceled by the user".
+            if stderr.contains("canceled by the user") || stderr.contains("cancelled by the user") {
+                Err(format!("elevation_cancelled: {}", stderr.trim()))
+            } else {
+                Err(format!("engine_start_failed: {}", stderr.trim()))
+            }
+        }
+    }
+}
+
+/// PowerShell for Start-Process -Verb RunAs. Each value is a single-quoted literal, and each
+/// argument is also wrapped in double quotes so paths with spaces stay one argument.
+#[cfg(any(windows, test))]
+fn elevation_script(
+    executable: &std::path::Path,
+    request: &std::path::Path,
+    response: &std::path::Path,
+) -> String {
+    let literal = |text: &str| format!("'{}'", text.replace('\'', "''"));
+    let argument = |path: &std::path::Path| literal(&format!("\"{}\"", path.to_string_lossy()));
+    format!(
+        "$ErrorActionPreference = 'Stop'; $p = Start-Process -FilePath {} -ArgumentList {},{},{},{} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+        literal(&executable.to_string_lossy()),
+        literal("--request"),
+        argument(request),
+        literal("--response"),
+        argument(response),
+    )
 }
 
 #[cfg(test)]
@@ -136,5 +222,24 @@ mod tests {
         )
         .is_err());
         assert!(serde_json::from_str::<EngineRequest>(r#"{"action":"status"}"#).is_ok());
+    }
+    #[test]
+    fn quotes_elevation_paths_for_powershell() {
+        let script = elevation_script(
+            std::path::Path::new("C:/Program Files/AMM/UMMInstallerEngine.exe"),
+            std::path::Path::new("C:/Users/O'Neil Doe/Temp/request.json"),
+            std::path::Path::new("C:/Users/O'Neil Doe/Temp/response.json"),
+        );
+        assert!(script.contains("-FilePath 'C:/Program Files/AMM/UMMInstallerEngine.exe'"));
+        assert!(script.contains("'--request','\"C:/Users/O''Neil Doe/Temp/request.json\"'"));
+        assert!(script.contains("'--response','\"C:/Users/O''Neil Doe/Temp/response.json\"'"));
+        assert!(script.contains("-Verb RunAs"));
+    }
+
+    #[test]
+    fn invalid_engine_output_names_its_code() {
+        let error = parse_response(b"not json", b"crashed").unwrap_err();
+        assert!(error.starts_with("engine_invalid_response: "));
+        assert!(error.ends_with("crashed"));
     }
 }

@@ -34,6 +34,8 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-brand-text: var(--brand-text);
   --color-fire: var(--destructive);
   --color-ice: var(--foreground);
   --radius-sm: calc(var(--radius) - 4px);
@@ -449,12 +451,16 @@ input[type="checkbox"]:disabled {
   line-height: 1.3;
   letter-spacing: -0.03em;
 }
+.setup-overview h2,
+.setup-overview p {
+  word-break: keep-all;
+}
 .setup-overview p {
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.65;
   margin-top: 10px;
-  max-width: 520px;
+  max-width: 560px;
 }
 .setup-detail {
   display: flex;
@@ -476,6 +482,9 @@ input[type="checkbox"]:disabled {
 }
 .setup-row-icon.text-success {
   color: var(--success);
+}
+.setup-row-icon.text-warning {
+  color: var(--warning);
 }
 .setup-row strong {
   font-size: 13px;
@@ -2835,6 +2844,133 @@ input[type="checkbox"]:disabled {
   font-size: 13px;
   line-height: 1.7;
   list-style: decimal;
+}
+.umm-toast-layer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.umm-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  box-shadow: 0 8px 24px #0006;
+  font-size: 13px;
+  word-break: keep-all;
+}
+.umm-toast > svg {
+  flex-shrink: 0;
+}
+.umm-toast strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.umm-toast-hint {
+  color: var(--muted-foreground);
+}
+.umm-toast-plain {
+  padding-right: 18px;
+}
+.umm-toast-failed {
+  border-color: color-mix(in oklab, var(--warning) 30%, transparent);
+}
+.umm-toast-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+}
+.dialog-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding-right: 28px;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+}
+.umm-failure-dialog {
+  width: min(560px, calc(100vw - 40px));
+  word-break: keep-all;
+}
+.umm-failure-label {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+.umm-failure-steps {
+  margin-top: 6px;
+  padding-left: 20px;
+  list-style: decimal;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.umm-failure-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.umm-failure-state > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.umm-failure-details {
+  margin-top: 16px;
+}
+.umm-failure-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.umm-failure-details dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.umm-failure-details dt {
+  color: var(--muted-foreground);
+}
+.umm-failure-details dd {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.umm-failure-detail-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
 }
 .umm-update-versions {
   font-size: 13px;
