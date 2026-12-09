@@ -3,6 +3,7 @@
   "onboarding.element.features": "选择功能",
   "onboarding.element.leftCtrl": "左 Ctrl",
   "onboarding.element.unsupported": "可在 Windows 和 macOS 上安装",
+  "onboarding.element.installAndContinue": "安装并继续",
   "updates.title": "应用更新",
   "updates.checking": "正在检查更新…",
   "updates.downloading": "正在下载版本 {{version}}…",
@@ -646,7 +647,7 @@
   "onboarding.effects.after": "移除特效",
   "onboarding.effects.drag": "拖动中线，对比移除特效前后",
   "onboarding.route.element.description": "只用 Element 就能显示准确率和按键、防止重复按键，并隐藏挡住地砖的特效。",
-  "onboarding.route.element.install": "安装 Element",
+  "onboarding.route.element.next": "了解 Element",
   "onboarding.route.element.alt": "游玩时打开的 Element 设置",
   "onboarding.keys.noteLoadFailed": "无法读取 ElementNote 的按键。请重试，或跳过后在 ElementNote 中修改。"
 }

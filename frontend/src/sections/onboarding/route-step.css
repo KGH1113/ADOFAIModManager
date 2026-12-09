@@ -70,20 +70,21 @@
   border-radius: var(--radius);
   transition: background-color 150ms;
 }
-/* The whole row leads on, and its chevron nudges forward under the pointer. */
-.route-next::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius);
-}
+/* Both ways only lead on: their chevrons nudge forward under the pointer. */
 .route-next > svg {
   transition: transform 150ms ease-out;
 }
 .route-next:hover:not(:disabled) > svg {
   transform: translateX(3px);
 }
-.route-alternative:has(> .route-next:hover:not(:disabled)) {
+/* The whole JRP row leads on. */
+.route-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+.route-alternative:has(> .route-row-link:hover:not(:disabled)) {
   background: var(--card);
 }
 .route-alternative > div {

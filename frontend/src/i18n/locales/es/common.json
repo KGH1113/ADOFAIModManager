@@ -3,6 +3,7 @@
   "onboarding.element.features": "Elige una función",
   "onboarding.element.leftCtrl": "Ctrl izquierdo",
   "onboarding.element.unsupported": "Disponible en Windows y macOS",
+  "onboarding.element.installAndContinue": "Instalar y continuar",
   "updates.title": "Actualizaciones de la aplicación",
   "updates.checking": "Buscando actualizaciones…",
   "updates.downloading": "Descargando la versión {{version}}…",
@@ -646,7 +647,7 @@
   "onboarding.effects.after": "Sin efectos",
   "onboarding.effects.drag": "Arrastra la línea para comparar antes y después",
   "onboarding.route.element.description": "Solo con Element ves tu precisión y tus teclas, evitas pulsaciones dobles y ocultas los efectos sobre las casillas.",
-  "onboarding.route.element.install": "Instalar Element",
+  "onboarding.route.element.next": "Conocer Element",
   "onboarding.route.element.alt": "Ajustes de Element abiertos durante una partida",
   "onboarding.keys.noteLoadFailed": "No se pudieron cargar las teclas de ElementNote. Inténtalo de nuevo, u omítelo y cámbialas luego en ElementNote."
 }

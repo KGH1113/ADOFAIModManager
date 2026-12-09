@@ -604,16 +604,16 @@ describe("desktop user journeys", () => {
         /Enhanced Effect Remover/,
       ),
     ).toBeTruthy();
+    expect(allInOne.textContent).toBe("Explore Element");
     const seed = vi.spyOn(api.elementNote, "saveKeys");
     await user.click(allInOne);
     await screen.findByRole("heading", { name: "Element" });
-    // ElementNote hasn't run yet, so it will start on 10K hands and no foot keys.
-    expect(seed).toHaveBeenCalledWith(
-      "hand-10k",
-      ["TAB", "1", "2", "E", "P", "EQUALS", "BACKSPACE", "BACKSLASH", "SPACE", "21"],
-      "foot-0k",
-    );
     expect(usePreferences.getState().onboarding.route).toBe("element");
+    // The route page only leads on; the introduction installs Element.
+    expect(
+      (await api.installation.load(path)).mods.some((mod) => mod.id === "Element" && mod.installed),
+    ).toBe(false);
+    expect(seed).not.toHaveBeenCalled();
     const topics = within(screen.getByRole("group", { name: "Choose a feature" }));
     expect(topics.getAllByRole("button")).toHaveLength(5);
     expect(document.querySelector("#element-topic-preview video")).not.toBeNull();
@@ -622,10 +622,18 @@ describe("desktop user journeys", () => {
     await user.click(topics.getByRole("button", { name: /Open settings/ }));
     expect(document.querySelector("#element-topic-preview video")).not.toBeNull();
     expect(screen.getByText("Left Ctrl")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Continue" }));
+    const install = screen.getByTestId("element-continue");
+    await waitFor(() => expect(install.hasAttribute("disabled")).toBe(false));
+    expect(install.textContent).toBe("Install and continue");
+    await user.click(install);
     // ElementNote's keys, set the way JRP's are, on its own first-install layouts.
     await screen.findByRole("heading", { name: "Key bindings" });
+    // ElementNote hasn't run yet, so it will start on 10K hands and no foot keys.
+    expect(seed).toHaveBeenCalledWith(
+      "hand-10k",
+      ["TAB", "1", "2", "E", "P", "EQUALS", "BACKSPACE", "BACKSLASH", "SPACE", "21"],
+      "foot-0k",
+    );
     expect(screen.getByText("ElementNote")).toBeTruthy();
     const layout = within(screen.getByRole("group", { name: "10K key bindings" }));
     expect(layout.getAllByRole("button")).toHaveLength(10);
@@ -663,10 +671,10 @@ describe("desktop user journeys", () => {
     ).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("heading", { name: "Element" });
+    // Installed already, so the introduction now continues instead of installing again.
+    expect(screen.getByTestId("element-continue").textContent).toBe("Continue");
     await user.click(screen.getByRole("button", { name: "Back" }));
-    // Installed already, so the card now continues instead of installing again.
-    const again = await screen.findByTestId("route-element");
-    expect(again.textContent).toBe("Continue");
+    await screen.findByTestId("route-element");
     await user.click(screen.getByRole("button", { name: "Skip" }));
     await waitFor(() => expect(usePreferences.getState().onboarding.step).toBe("tufIntro"));
     act(() =>

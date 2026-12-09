@@ -38,6 +38,17 @@
   gap: 5px;
   padding-top: 3px;
 }
+.tour-status {
+  display: grid;
+  gap: 8px;
+  margin: -6px 0 16px;
+}
+.tour-status:empty {
+  display: none;
+}
+.tour-status .inline-warning {
+  margin-top: 0;
+}
 .tour-body {
   display: grid;
   grid-template-columns: minmax(0, 1.72fr) minmax(234px, 0.84fr);

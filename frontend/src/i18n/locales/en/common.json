@@ -3,6 +3,7 @@
   "onboarding.element.features": "Choose a feature",
   "onboarding.element.leftCtrl": "Left Ctrl",
   "onboarding.element.unsupported": "Available on Windows and macOS",
+  "onboarding.element.installAndContinue": "Install and continue",
   "updates.title": "App updates",
   "updates.checking": "Checking for updates…",
   "updates.downloading": "Downloading version {{version}}…",
@@ -646,7 +647,7 @@
   "onboarding.effects.after": "Effects removed",
   "onboarding.effects.drag": "Drag the line to compare before and after",
   "onboarding.route.element.description": "Element alone shows your accuracy and keys, blocks duplicate key presses and hides effects over the tiles.",
-  "onboarding.route.element.install": "Install Element",
+  "onboarding.route.element.next": "Explore Element",
   "onboarding.route.element.alt": "Element settings opened during play",
   "onboarding.keys.noteLoadFailed": "Couldn't load ElementNote's keys. Try again, or skip and change them in ElementNote later."
 }

@@ -120,10 +120,8 @@ export function OnboardingPage() {
                 </div>
               </StagedScene>
             )}
-            {step === "route" && (
-              <RouteStep flow={recommendations} choose={(choice) => send(`route:${choice}`)} />
-            )}
-            {step === "element" && <ElementStep next={() => send("next")} />}
+            {step === "route" && <RouteStep choose={(choice) => send(`route:${choice}`)} />}
+            {step === "element" && <ElementStep flow={recommendations} next={() => send("next")} />}
             {step === "elementKeys" && <ElementNoteKeysStep next={() => send("next")} />}
             {step === "modSettings" && <ModSettingsGuide next={() => send("next")} />}
             {step === "keyBindings" && <JrpKeysStep next={() => send("next")} />}

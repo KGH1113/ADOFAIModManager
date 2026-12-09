@@ -14,9 +14,12 @@ const icons: Record<TourTopic, IconName> = {
 
 export function ElementIntro({
   action,
+  status,
   disabled,
 }: {
   action: ReactNode;
+  /** Install progress and warnings under the heading. */
+  status?: ReactNode;
   /** Installed but switched off in the mod list. */
   disabled: boolean;
 }) {
@@ -35,6 +38,7 @@ export function ElementIntro({
             </div>
             <div className="tour-actions">{action}</div>
           </header>
+          <div className="tour-status">{status}</div>
           {disabled && <p className="inline-warning">{t("onboarding.element.intro.disabled")}</p>}
         </div>
         <div className="tour-body">

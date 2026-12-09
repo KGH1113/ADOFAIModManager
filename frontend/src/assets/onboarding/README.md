@@ -10,7 +10,7 @@
 
 ## 설치 방식 선택과 Element 소개
 
-UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Element)과 JipperResourcePack 기반 중 어느 방식으로 설치할지 고릅니다. 올인원은 그 화면에서 Element를 설치하고 소개로 넘어갑니다. JipperResourcePack 기반은 설치 없이 넘어가서 JRP, Keyboard Chatter Blocker, Enhanced Effect Remover 화면마다 설치하거나 건너뜁니다.
+UMM 설치와 모드 메뉴 안내가 끝나면 추천 모드를 올인원(Element)과 JipperResourcePack 기반 중 어느 방식으로 설치할지 고릅니다. 이 화면에서는 설치하지 않습니다. 올인원은 Element 소개의 ‘설치하고 계속하기’로 설치하고, JipperResourcePack 기반은 JRP, Keyboard Chatter Blocker, Enhanced Effect Remover 화면마다 설치하거나 건너뜁니다.
 `bun run frontend:dev`로 연 개발 주소에 `?preview=1&step=<단계>&lang=ko`를 붙이면 UMM이 설치된 mock 게임으로 그 단계를 바로 엽니다.
 예: `step=route`, `step=element&route=element`, `step=effects&route=jrp`.
 

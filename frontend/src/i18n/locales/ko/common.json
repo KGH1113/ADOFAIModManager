@@ -3,6 +3,7 @@
   "onboarding.element.features": "사용법 고르기",
   "onboarding.element.leftCtrl": "왼쪽 Ctrl",
   "onboarding.element.unsupported": "Windows와 macOS에서 설치할 수 있어요",
+  "onboarding.element.installAndContinue": "설치하고 계속하기",
   "updates.title": "앱 업데이트",
   "updates.checking": "업데이트를 확인하고 있어요…",
   "updates.downloading": "새 버전 {{version}}을 다운로드하고 있어요…",
@@ -646,7 +647,7 @@
   "onboarding.effects.after": "효과 제거",
   "onboarding.effects.drag": "가운데 선을 밀어 효과 제거 전후 비교하기",
   "onboarding.route.element.description": "Element 하나로 정확도·누른 키 표시, 키 중복 입력 막기, 타일 가리는 효과 숨기기까지 해요.",
-  "onboarding.route.element.install": "Element 설치",
+  "onboarding.route.element.next": "Element 살펴보기",
   "onboarding.route.element.alt": "플레이 중에 Element 설정을 연 화면",
   "onboarding.keys.noteLoadFailed": "ElementNote 키 설정을 불러오지 못했어요. 다시 시도하거나 건너뛴 뒤 ElementNote에서 바꿔 주세요."
 }
