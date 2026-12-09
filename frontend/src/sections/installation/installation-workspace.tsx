@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
-import { UmmUpdateNotice } from "@/components/installation/umm-update";
+import { UmmUpdateButton } from "@/components/installation/umm-update";
 import { PageTitle } from "@/components/layout/page-title";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
@@ -13,7 +13,6 @@ import { usePreferences } from "@/state/preferences/preferences-store";
 
 const primaryLabel = {
   install: "onboarding.umm.install",
-  update: "umm.update.action",
   repair: "다시 설치",
 } as const;
 export function InstallationWorkspace() {
@@ -60,19 +59,22 @@ export function InstallationWorkspace() {
             </Button>
           </p>
         )}
-        <UmmUpdateNotice installation={game.data} />
         <div className="setup-actions">
-          <Button
-            variant="primary"
-            disabled={locked || !game.data?.detected || game.data.gameRunning}
-            pending={busy}
-            onClick={() => {
-              void game.execute(primary);
-            }}
-          >
-            <Icon name={primary === "repair" ? "refresh" : "download"} />
-            {label ? t(label) : t(primaryLabel[primary])}
-          </Button>
+          {primary === "update" ? (
+            <UmmUpdateButton />
+          ) : (
+            <Button
+              variant="primary"
+              disabled={locked || !game.data?.detected || game.data.gameRunning}
+              pending={busy}
+              onClick={() => {
+                void game.execute(primary);
+              }}
+            >
+              <Icon name={primary === "repair" ? "refresh" : "download"} />
+              {label ? t(label) : t(primaryLabel[primary])}
+            </Button>
+          )}
           <Menu
             trigger={
               <Button variant="ghost" size="small" disabled={locked || !game.data?.detected}>

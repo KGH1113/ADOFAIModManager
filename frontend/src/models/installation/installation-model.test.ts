@@ -74,7 +74,7 @@ describe("installation status", () => {
       response(old, { bundledVersion: "0.33.5.0", ummUpdateAvailable: true }),
     );
     expect(outdated.updateAvailable).toBe(true);
-    expect(describeUmmUpdate(outdated)).toBe("0.32.5.0 → 0.33.5.0");
+    expect(describeUmmUpdate(outdated)).toBe("0.32.5 → 0.33.5");
     const current = mapInstallation(response(old, { bundledVersion: "0.33.5.0" }));
     expect(current.updateAvailable).toBe(false);
     const hookRemoved = mapInstallation(
@@ -87,10 +87,8 @@ describe("installation status", () => {
   });
 
   it("shows only the new version when the installed one is unknown or the same", () => {
-    expect(describeUmmUpdate({ version: "unreadable", bundledVersion: "0.33.5.0" })).toBe(
-      "0.33.5.0",
-    );
-    expect(describeUmmUpdate({ version: null, bundledVersion: "0.33.5.0" })).toBe("0.33.5.0");
-    expect(describeUmmUpdate({ version: "0.33.5.0", bundledVersion: "0.33.5.0" })).toBe("0.33.5.0");
+    expect(describeUmmUpdate({ version: "unreadable", bundledVersion: "0.33.5.0" })).toBe("0.33.5");
+    expect(describeUmmUpdate({ version: null, bundledVersion: "0.33.5.0" })).toBe("0.33.5");
+    expect(describeUmmUpdate({ version: "0.33.5.0", bundledVersion: "0.33.5.0" })).toBe("0.33.5");
   });
 });

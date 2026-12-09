@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "@/api/app-api-provider";
 import i18n from "@/i18n/i18n";
 import { createMockApi } from "@/mocks/create-mock-api";
+import { initialUmmUpdateState, useUmmUpdateStore } from "@/state/installation/umm-update-store";
 import { useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
 import { AppRoot } from "./app-root";
@@ -13,6 +14,7 @@ import { ManagerProvider } from "./manager-provider";
 beforeEach(async () => {
   localStorage.clear();
   useOperations.setState({ label: null, error: null, notice: null });
+  useUmmUpdateStore.setState(initialUmmUpdateState);
   usePreferences.setState({
     hydrated: true,
     language: "en",
@@ -205,45 +207,115 @@ describe("desktop user journeys", () => {
     await user.click(screen.getByRole("button", { name: "Install" }));
     await waitFor(() => expect(install).toHaveBeenCalledWith(path, { token: expect.any(String) }));
   });
-  it("asks to update an outdated UMM on launch and updates it", async () => {
+  it("offers the UMM update in a toast and updates from it", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi({ outdatedUmm: true });
     const execute = vi.spyOn(api.installation, "execute");
     act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
     mount(api);
     const user = userEvent.setup();
-    const dialog = await screen.findByRole("dialog", { name: "A UMM update is available" });
-    expect(within(dialog).getByText("UMM 0.32.5.0 → 0.33.5.0")).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Update now" }));
-    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update"));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull(),
-    );
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    expect(within(toast).getByText("A UMM update is available")).toBeTruthy();
+    expect(within(toast).getByText("0.32.5 → 0.33.5")).toBeTruthy();
+    await user.click(within(toast).getByRole("button", { name: "Update" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update", { elevated: false }));
+    expect(await screen.findByText("UMM is up to date")).toBeTruthy();
+    expect(useOperations.getState().notice).toBeNull();
   });
-  it("keeps offering the UMM update on the install page after Later", async () => {
+  it("hides the toast on the install tab, where the card asks for the update", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi({ outdatedUmm: true });
     const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    await screen.findByRole("status", { name: "UMM update" });
+    act(() => usePreferences.setState({ page: "install" }));
+    await waitFor(() => expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull());
+    expect(await screen.findByRole("heading", { name: "UMM needs an update." })).toBeTruthy();
+    expect(screen.getByText(/New version 0\.33\.5/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Update UMM" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update", { elevated: false }));
+    await screen.findByRole("button", { name: "Reinstall" });
+    expect(screen.queryByRole("heading", { name: "UMM needs an update." })).toBeNull();
+    expect(useOperations.getState().notice).toBe("umm.update.done");
+    act(() => usePreferences.setState({ page: "mods" }));
+    expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull();
+  });
+  it("waits for ADOFAI to close and then finishes the update", async () => {
+    const api = createMockApi({ outdatedUmm: true, ummFailure: "game_running" });
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    await user.click(within(toast).getByRole("button", { name: "Update" }));
+    expect(await screen.findByText("ADOFAI is running")).toBeTruthy();
+    expect(screen.getByText("The update continues once you close the game")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByText("UMM is up to date", {}, { timeout: 8000 })).toBeTruthy();
+    expect(execute).toHaveBeenCalledTimes(2);
+  }, 15000);
+  it("explains a failed update with steps, its state and the error details", async () => {
+    const api = createMockApi({ outdatedUmm: true, ummFailure: "access_denied" });
+    const reveal = vi.spyOn(api.desktop, "reveal");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    await user.click(within(toast).getByRole("button", { name: "Update" }));
+    const failed = await screen.findByRole("alert", { name: "UMM update" });
+    expect(within(failed).getByText("UMM couldn't be updated")).toBeTruthy();
+    expect(within(failed).getByText("AMM needs permission for the game folder")).toBeTruthy();
+    await user.click(within(failed).getByRole("button", { name: "How to fix it" }));
+    const dialog = await screen.findByRole("dialog", { name: "The game folder can't be changed" });
+    expect(
+      within(dialog).getByText(
+        "The account you are signed in with can't change files in the game folder.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(dialog).getByText(
+        "Your mods and settings are unchanged, and UMM is as it was before the update.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/0Harmony\.dll/)).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Error details" }));
+    expect(
+      within(dialog).getByText(
+        "/Preview/ADanceOfFireAndIce.app/Contents/Resources/Data/Managed/UnityModManager/0Harmony.dll",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("UMM update 0.32.5 → 0.33.5")).toBeTruthy();
+    expect(within(dialog).getByText(/^AMM 0\.2\.1 · macOS aarch64 · /)).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Open game folder" }));
+    expect(reveal).toHaveBeenCalledWith("/Preview");
+    await user.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("UMM is up to date")).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "The game folder can't be changed" })).toBeNull();
+  });
+  it("opens the guide right away when the install page update fails", async () => {
+    const api = createMockApi({ outdatedUmm: true, ummFailure: "app_management" });
+    const link = vi.spyOn(api.desktop, "openSystemLink");
     act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" }));
     mount(api);
     const user = userEvent.setup();
-    const dialog = await screen.findByRole("dialog", { name: "A UMM update is available" });
-    await user.click(within(dialog).getByRole("button", { name: "Later" }));
+    await user.click(await screen.findByRole("button", { name: "Update UMM" }));
+    const dialog = await screen.findByRole("dialog", { name: "macOS blocked changes to ADOFAI" });
+    expect(within(dialog).getByText("UMM couldn't be updated")).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Try again" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Open System Settings" }));
+    expect(link).toHaveBeenCalledWith("app_management");
+    // The footer button; the dialog corner has an icon button with the same name but no text.
+    await user.click(within(dialog).getByText("Close", { selector: "button" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "macOS blocked changes to ADOFAI" })).toBeNull(),
     );
-    expect(
-      screen.getByText(
-        "A newer UMM is available (0.32.5.0 → 0.33.5.0). Update it to use recent mods.",
-      ),
-    ).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Update UMM" }));
-    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update"));
-    await screen.findByRole("button", { name: "Reinstall" });
-    expect(screen.queryByText(/A newer UMM is available/)).toBeNull();
-    expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Update UMM" })).toBeTruthy();
+    expect(screen.queryByRole("alert", { name: "UMM update" })).toBeNull();
   });
-  it("offers the UMM update on the welcome installation step instead of the launch prompt", async () => {
+  it("offers the UMM update on the welcome installation step instead of the toast", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi({ outdatedUmm: true });
     const execute = vi.spyOn(api.installation, "execute");
@@ -254,9 +326,9 @@ describe("desktop user journeys", () => {
     const user = userEvent.setup();
     const update = await screen.findByRole("button", { name: "Update UMM" });
     expect(screen.getByRole("button", { name: "Continue" })).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "A UMM update is available" })).toBeNull();
+    expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull();
     await user.click(update);
-    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update"));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update", { elevated: false }));
     await screen.findByText("Installed");
     expect(screen.queryByRole("button", { name: "Update UMM" })).toBeNull();
   });

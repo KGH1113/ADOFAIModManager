@@ -1,7 +1,7 @@
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { useEffect } from "react";
 import { GlobalFeedback } from "@/components/feedback/global-feedback";
-import { UmmUpdatePrompt } from "@/components/installation/umm-update";
+import { UmmUpdateHost } from "@/components/installation/umm-update";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { AppImageMigration } from "@/components/updates/appimage-migration";
 import { UpdateStatus } from "@/components/updates/update-provider";
@@ -45,7 +45,7 @@ export function AppRoot({ preview = false }: { preview?: boolean }) {
         </AnimatePresence>
         <SettingsDialog />
         <AppImageMigration />
-        <UmmUpdatePrompt />
+        <UmmUpdateHost />
         <UpdateStatus />
         <GlobalFeedback />
       </div>

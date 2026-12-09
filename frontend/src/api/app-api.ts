@@ -6,17 +6,22 @@ import type { ModsApi } from "./mods/mods-api";
 import type { UpdateApi } from "./updates/update-api";
 export interface Runtime {
   platform: string;
+  /** CPU architecture, e.g. "x86_64" or "aarch64". */
+  arch?: string | null;
   version: string;
   /** How this copy was installed, e.g. "appimage", "deb", "rpm", "nsis" or "app". */
   bundle: string | null;
   /** The Linux package that suits this distribution, when there is a clear choice. */
   linuxPackage: "deb" | "rpm" | null;
 }
+export type SystemLink = "steam_verify" | "windows_security" | "app_management";
 export interface DesktopApi {
   runtime(): Promise<Runtime>;
   chooseGame(platform: string): Promise<string | null>;
   chooseArchive(): Promise<string | null>;
   openUrl(url: string): Promise<void>;
+  /** Opens one of the fixed settings pages or Steam actions that error guidance points to. */
+  openSystemLink(target: SystemLink): Promise<void>;
   reveal(path: string): Promise<void>;
   onFiles(handler: (paths: string[]) => void): Promise<() => void>;
 }

@@ -51,6 +51,7 @@ export function createProductionApi(client: DesktopClient): AppApi {
         z
           .object({
             platform: z.string(),
+            arch: z.string().nullish(),
             version: z.string(),
             bundle: z.string().nullable(),
             linuxPackage: z.enum(["deb", "rpm"]).nullable(),
@@ -61,6 +62,9 @@ export function createProductionApi(client: DesktopClient): AppApi {
       onFiles: client.onFiles,
       openUrl: async (url) => {
         await client.invoke("open_external", { url });
+      },
+      openSystemLink: async (target) => {
+        await client.invoke("open_system_link", { target });
       },
       reveal: async (path) => {
         await client.invoke("reveal_path", { path });

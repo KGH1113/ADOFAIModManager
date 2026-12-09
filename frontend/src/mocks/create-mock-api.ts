@@ -7,6 +7,7 @@ import {
   type JrpKeyBindings,
 } from "@/models/onboarding/key-bindings";
 import { type RecommendedMod, recommendations } from "@/models/onboarding/onboarding-model";
+import { ApiError } from "@/shared/errors/api-error";
 
 type PreviewMod = RecommendedMod & { version: string };
 const previewVersions: Record<string, string> = {
@@ -23,8 +24,40 @@ const previewVersions: Record<string, string> = {
   adofaiipc: "0.4.1",
 };
 // Explicit development-only preview. No native command or filesystem operation is performed.
+/** A failed update as the engine reports it, for previewing each error guide. */
+function previewFailure(code: string) {
+  const managed = "/Preview/ADanceOfFireAndIce.app/Contents/Resources/Data/Managed";
+  if (code === "game_running") return new ApiError("game_running", "game_running");
+  const desktop: Record<string, string> = {
+    engine_timeout: "engine_timeout: The installation engine timed out.",
+    elevation_cancelled: "elevation_cancelled: The operation was canceled by the user.",
+  };
+  if (desktop[code]) return new Error(desktop[code]);
+  return new ApiError("Preview failure", "operation_failed", {
+    code,
+    message: "Preview failure",
+    path:
+      code === "game_files_invalid"
+        ? `${managed}/UnityEngine.CoreModule.dll`
+        : `${managed}/UnityModManager/0Harmony.dll`,
+    detail: `UnauthorizedAccessException: Access to the path '${managed}/UnityModManager/0Harmony.dll' is denied.`,
+    rolledBack: true,
+    drive: code === "disk_full" ? "/" : null,
+    freeBytes: code === "disk_full" ? 2_200_000 : null,
+    requiredBytes: code === "disk_full" ? 10_300_000 : null,
+  });
+}
 // `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
-export function createMockApi({ outdatedUmm = false }: { outdatedUmm?: boolean } = {}): AppApi {
+// `ummFailure` makes the first update fail with that engine code.
+export function createMockApi({
+  outdatedUmm = false,
+  ummFailure = null,
+}: {
+  outdatedUmm?: boolean;
+  ummFailure?: string | null;
+} = {}): AppApi {
+  let failNext = ummFailure;
+  let runningChecks = 0;
   let game: Installation = {
     detected: true,
     gamePath: "/Preview/ADanceOfFireAndIce.app",
@@ -95,9 +128,19 @@ export function createMockApi({ outdatedUmm = false }: { outdatedUmm?: boolean }
       install: async () => {},
     },
     installation: {
-      load: async () => ({ ...game }),
+      load: async () => {
+        // A previewed "game running" failure clears at the next status check.
+        if (runningChecks > 0) runningChecks -= 1;
+        return { ...game, gameRunning: runningChecks > 0 };
+      },
       execute: async (_, action) => {
         const installing = action === "install" || action === "repair" || action === "update";
+        if (action === "update" && failNext) {
+          const failure = previewFailure(failNext);
+          if (failNext === "game_running") runningChecks = 1;
+          failNext = null;
+          throw failure;
+        }
         game = {
           ...game,
           installed: installing,
@@ -215,6 +258,7 @@ export function createMockApi({ outdatedUmm = false }: { outdatedUmm?: boolean }
     desktop: {
       runtime: async () => ({
         platform: "macos",
+        arch: "aarch64",
         version: "0.2.1",
         bundle: null,
         linuxPackage: null,
@@ -222,6 +266,7 @@ export function createMockApi({ outdatedUmm = false }: { outdatedUmm?: boolean }
       chooseGame: async () => game.gamePath,
       chooseArchive: async () => "/Preview/mod.zip",
       openUrl: async () => {},
+      openSystemLink: async () => {},
       reveal: async () => {},
       onFiles: async () => () => {},
     },
