@@ -90,14 +90,40 @@ internal static class DoorstopProbe
     /// The target of a Doorstop config in the game folder that belongs to another loader, such as
     /// BepInEx, or null when there is none. Doorstop's own placeholder target counts as unused.
     /// </summary>
-    internal static string? ForeignTarget(GameInstallation layout)
+    internal static string? ForeignTarget(GameInstallation layout) => ForeignTarget(layout, []);
+
+    /// <param name="ownLibraries">Proxy DLLs AMM bundles; a winhttp.dll with one of these bytes is UMM's own.</param>
+    internal static string? ForeignTarget(GameInstallation layout, IReadOnlyList<byte[]> ownLibraries)
+    {
+        if (ForeignConfig(layout) is { } target)
+            return target;
+        // A winhttp.dll with no Doorstop config belongs to another tool.
+        var proxy = Path.Combine(layout.GameRoot, "winhttp.dll");
+        if (RuntimeOf(layout) != GameRuntime.Windows || !File.Exists(proxy) ||
+            File.Exists(Path.Combine(layout.GameRoot, "doorstop_config.ini")))
+            return null;
+        try
+        {
+            var bytes = File.ReadAllBytes(proxy);
+            return ownLibraries.Any(own => own.AsSpan().SequenceEqual(bytes)) ? null : "winhttp.dll";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return "winhttp.dll";
+        }
+    }
+
+    private static string? ForeignConfig(GameInstallation layout)
     {
         try
         {
             var runtime = RuntimeOf(layout);
             var configPath = Path.Combine(layout.GameRoot, runtime == GameRuntime.Windows ? "doorstop_config.ini" : "run.sh");
-            if (!File.Exists(configPath) || !TryReadConfig(runtime, configPath, out _, out var target))
+            if (!File.Exists(configPath))
                 return null;
+            // A run.sh without a Doorstop target is some other launcher; replacing it would break it.
+            if (!TryReadConfig(runtime, configPath, out _, out var target))
+                return Path.GetFileName(configPath);
             if (target.Trim() is "" or "Doorstop.dll")
                 return null;
             var expected = Path.GetFullPath(Path.Combine(layout.ManagerPath, "UnityModManager.dll"));

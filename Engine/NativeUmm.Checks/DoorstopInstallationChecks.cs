@@ -222,6 +222,39 @@ internal static class DoorstopInstallationChecks
               !Directory.Exists(foreign.ManagerPath),
             "Install refuses a game whose Doorstop starts another loader, and changes nothing");
 
+        var proxy = WindowsGame(Path.Combine(root, "foreign-proxy"));
+        WriteAssembly(proxy.EntryAssemblyPath, hooked: false);
+        File.WriteAllBytes(Path.Combine(proxy.GameRoot, "winhttp.dll"), [0x4d, 0x5a, 9, 9]);
+        InstallFailure? proxyConflict = null;
+        try
+        {
+            windows.InstallAsync(proxy, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        }
+        catch (InstallFailure error)
+        {
+            proxyConflict = error;
+        }
+        check(proxyConflict?.Code == InstallFailureCode.LoaderConflict &&
+              File.ReadAllBytes(Path.Combine(proxy.GameRoot, "winhttp.dll")).AsSpan().SequenceEqual(new byte[] { 0x4d, 0x5a, 9, 9 }),
+            "Another tool's winhttp.dll without a Doorstop config is left alone");
+        File.Copy(Path.Combine(bundle, "winhttp-x64.dll"), Path.Combine(proxy.GameRoot, "winhttp.dll"), overwrite: true);
+        windows.InstallAsync(proxy, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        check(Read(proxy).Injection == InjectionMethod.Doorstop, "UMM's own winhttp.dll left without its config is repaired");
+
+        var updated = WindowsGame(Path.Combine(root, "stale-original"));
+        WriteAssembly(updated.EntryAssemblyPath, hooked: false);
+        File.Copy(updated.EntryAssemblyPath, updated.OriginalBackupPath);
+        WriteAssembly(updated.EntryAssemblyPath, hooked: true);
+        var patchedNewer = File.ReadAllBytes(updated.EntryAssemblyPath);
+        windows.RestoreOriginal(updated);
+        check(File.ReadAllBytes(updated.EntryAssemblyPath).AsSpan().SequenceEqual(patchedNewer),
+            "Restore never copies a backup from another game version over the current one");
+        WriteAssembly(updated.EntryAssemblyPath, hooked: false);
+        var cleanNewer = File.ReadAllBytes(updated.EntryAssemblyPath);
+        windows.RestoreOriginal(updated);
+        check(File.ReadAllBytes(updated.EntryAssemblyPath).AsSpan().SequenceEqual(cleanNewer),
+            "Restore leaves an unpatched game assembly as it is");
+
         var disabled = WindowsGame(Path.Combine(root, "doorstop-disabled-install"));
         WriteAssembly(disabled.EntryAssemblyPath, hooked: false);
         WriteWindowsDoorstop(disabled.GameRoot, "false", target, version: true);
@@ -267,6 +300,26 @@ internal static class DoorstopInstallationChecks
               before.Option == expected,
             "Linux needs the game's run.sh before %command% for the signed-in Steam account");
 
+        var patchedGame = LinuxGame(Path.Combine(client, "steamapps", "common", "ADanceOfFireAndIce patched"));
+        WriteAssembly(patchedGame.EntryAssemblyPath, hooked: false);
+        File.Copy(patchedGame.EntryAssemblyPath, patchedGame.OriginalBackupPath);
+        Hook(patchedGame.EntryAssemblyPath);
+        var hookedBytes = File.ReadAllBytes(patchedGame.EntryAssemblyPath);
+        WriteSteamManifest(client, patchedGame);
+        steamRunning = true;
+        var waiting = installer.InstallAsync(patchedGame, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        check(waiting is { AssemblyPatchKept: true, LaunchOption.Outcome: LaunchOptionOutcome.Skipped } &&
+              File.ReadAllBytes(patchedGame.EntryAssemblyPath).AsSpan().SequenceEqual(hookedBytes) &&
+              PayloadChecks.Bundled().Upgrades(installer.ReadStatus(patchedGame)),
+            "Without the launch option the old assembly patch keeps starting UMM, and the update is still offered");
+        steamRunning = false;
+        var finished = installer.SetLaunchOption(patchedGame, null);
+        check(finished.Outcome == LaunchOptionOutcome.Set && !StarterRemains(patchedGame.EntryAssemblyPath) &&
+              installer.ReadStatus(patchedGame) is { HookInstalled: false, Injection: InjectionMethod.Doorstop },
+            "Once the launch option is in, the old patch comes out so UMM starts only once");
+        WriteSteamManifest(client, game);
+        SetLaunchOptions(client, "");
+
         steamRunning = true;
         InstallFailure? refused = null;
         try
@@ -306,6 +359,9 @@ internal static class DoorstopInstallationChecks
                   .SequenceEqual(File.ReadAllBytes(Path.Combine(bundle, "libdoorstop.so"))),
             "Linux gets Doorstop's own run.sh pointed at UMM and executable, beside libdoorstop.so");
 
+        check(text.Contains("if grep -q UnityModManagerStarter \"${BASEDIR}/\"\"ADanceOfFireAndIce_Data/Managed/UnityEngine.CoreModule.dll\" 2>/dev/null; then enabled=\"0\"; fi\ntarget_assembly=\"$(abs_path", StringComparison.Ordinal),
+            "run.sh keeps Doorstop off while an older assembly patch still starts UMM");
+
         var bundled = PayloadChecks.Bundled();
         check(installer.ReadStatus(game) is { ManagerVersion: "0.33.5.0", HarmonyVersion: "2.4.3.0" } fresh && !bundled.Upgrades(fresh),
             "A fresh install reads UMM 0.33.5 with Harmony 2.4.3 and Doorstop, and needs no UMM update");
@@ -324,6 +380,14 @@ internal static class DoorstopInstallationChecks
               SteamLaunchOptions.Compose("./run.sh --doorstop-enabled false %command%", game, proton: false) is null &&
               SteamLaunchOptions.Compose("echo hi; %command%", game, proton: false) is null,
             "Another loader script, overrides on this one, or shell syntax are left for the person to sort out");
+        check(SteamLaunchOptions.State("./run.sh %command% --doorstop-enabled false", game, proton: false) == LaunchOptionState.Missing &&
+              SteamLaunchOptions.Compose("%command% --doorstop-enabled false", game, proton: false) is null &&
+              SteamLaunchOptions.Compose("gamemoderun \"%command%\"", game, proton: false) is null &&
+              SteamLaunchOptions.Compose("sh -c 'exec %command%'", game, proton: false) is null &&
+              SteamLaunchOptions.Compose("%command% %command%", game, proton: false) is null &&
+              SteamLaunchOptions.State("WINEDLLOVERRIDES=\"winhttp=n,b\" WINEDLLOVERRIDES=\"d3d11=n\" %command%", game, proton: true) ==
+              LaunchOptionState.Missing,
+            "Doorstop overrides after the game, quoted or nested %command%, and a later Proton override are not taken as set");
         check(SteamLaunchOptions.State("./run.sh %command%", game, proton: false) == LaunchOptionState.Set &&
               SteamLaunchOptions.State("bash " + quoted + " %command%", game, proton: false) == LaunchOptionState.Set &&
               SteamLaunchOptions.State("./run.sh --doorstop-enabled false %command%", game, proton: false) == LaunchOptionState.Missing &&
@@ -385,6 +449,26 @@ internal static class DoorstopInstallationChecks
             "Picking an account writes only that account's launch option");
         SelectSteamUser(client, 1, 2);
         check(installer.ReadLaunch(game, null).SelectedAccount == "1", "The account Steam signed in last is chosen on its own");
+        check(installer.ReadLaunch(game, "3") is { SelectedAccount: null, Reason: LaunchOptionReason.AccountMissing } &&
+              installer.SetLaunchOption(game, "3").Outcome == LaunchOptionOutcome.Manual,
+            "An account the person picked that has no config is never swapped for another account");
+
+        var configFile = Path.Combine(client, "userdata", "1", "config", "localconfig.vdf");
+        if (!OperatingSystem.IsWindows())
+        {
+            SetLaunchOptions(client, "");
+            File.SetUnixFileMode(configFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            installer.SetLaunchOption(game, null);
+            check(File.GetUnixFileMode(configFile) == (UnixFileMode.UserRead | UnixFileMode.UserWrite),
+                "Writing Steam's config keeps its file permissions");
+        }
+        SetLaunchOptions(client, "");
+        var invalid = File.ReadAllBytes(configFile).Concat(new byte[] { 0x2f, 0x2f, 0xff, 0x0a }).ToArray();
+        File.WriteAllBytes(configFile, invalid);
+        check(installer.SetLaunchOption(game, null) is { Outcome: LaunchOptionOutcome.Manual } &&
+              File.ReadAllBytes(configFile).AsSpan().SequenceEqual(invalid),
+            "A config with invalid UTF-8 is not rewritten with replacement characters");
+        SetLaunchOptions(client, "");
 
         var secondaryLibrary = Path.Combine(root, "registered secondary library");
         var secondary = LinuxGame(Path.Combine(secondaryLibrary, "steamapps", "common", "ADanceOfFireAndIce"));
@@ -407,6 +491,22 @@ internal static class DoorstopInstallationChecks
         check(manual.LaunchOption is { Outcome: LaunchOptionOutcome.Manual, Reason: LaunchOptionReason.SteamNotFound } &&
               installer.ReadStatus(separate).DoorstopInstalled,
             "A game outside Steam's libraries still gets Doorstop and a launch option to paste");
+
+        var custom = LinuxGame(Path.Combine(root, "custom launcher"));
+        WriteAssembly(custom.EntryAssemblyPath, hooked: false);
+        File.WriteAllText(Path.Combine(custom.GameRoot, "run.sh"), "#!/bin/sh\nexec ./ADanceOfFireAndIce.x86_64 -windowed \"$@\"\n");
+        InstallFailure? launcher = null;
+        try
+        {
+            installer.InstallAsync(custom, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        }
+        catch (InstallFailure error)
+        {
+            launcher = error;
+        }
+        check(launcher?.Code == InstallFailureCode.LoaderConflict &&
+              File.ReadAllText(Path.Combine(custom.GameRoot, "run.sh")).Contains("-windowed", StringComparison.Ordinal),
+            "A person's own run.sh that is not Doorstop's is not replaced");
 
         installer.RemoveHook(game);
         var removed = installer.ReadStatus(game);
@@ -474,13 +574,18 @@ internal static class DoorstopInstallationChecks
         var shallow = "\"UserLocalConfigStore\"\n{\n\t\"friends\"\t\t\"1\"\n}\n";
         check(VdfEditor.GetValue(VdfEditor.SetValue(shallow, path, "LaunchOptions", "x"), path, "LaunchOptions") == "x",
             "Missing Software, Valve, Steam and apps blocks are created");
+        var duplicated = text.Replace("\t\t\t\t\t\"123\"", "\t\t\t\t\t\"977950\"\n\t\t\t\t\t{\n\t\t\t\t\t}\n\t\t\t\t\t\"977950\"",
+            StringComparison.Ordinal);
+        var conditional = VdfEditor.SetValue(text, path, "LaunchOptions", "x")
+            .Replace("\"LaunchOptions\"\t\t\"x\"", "\"LaunchOptions\"\t\t\"x\" [$WIN32]", StringComparison.Ordinal);
         var rejected = 0;
-        foreach (var broken in new[] { "\"UserLocalConfigStore\"\n{\n\t\"a\"\t\t\"b\n}", "\"Other\" { }", "\"UserLocalConfigStore\" {" })
+        foreach (var broken in new[] { "\"UserLocalConfigStore\"\n{\n\t\"a\"\t\t\"b\n}", "\"Other\" { }", "\"UserLocalConfigStore\" {",
+                     duplicated, conditional })
         {
             try { VdfEditor.SetValue(broken, path, "LaunchOptions", "x"); }
             catch (FormatException) { rejected++; }
         }
-        check(rejected == 3, "Broken files and files without UserLocalConfigStore are refused, not rewritten");
+        check(rejected == 5, "Broken files, files without UserLocalConfigStore, and duplicate or conditional keys are refused");
     }
 
     private static void Hook(string path)
@@ -608,7 +713,11 @@ internal static class DoorstopInstallationChecks
             "\"UserLocalConfigStore\"\n{\n\"Software\"\n{\n\"Valve\"\n{\n\"Steam\"\n{\n\"apps\"\n{\n" + apps + "\n}\n}\n}\n}\n}\n");
     }
 
-    private static InstallStatus Read(GameInstallation layout) => InstallerFor(layout.GameRoot).ReadStatus(layout);
+    /// A Windows game folder is read as on Windows; on a Unix host it would be a Proton install,
+    /// whose Doorstop only runs with Steam's WINEDLLOVERRIDES launch option.
+    private static InstallStatus Read(GameInstallation layout) =>
+        InstallerFor(layout.GameRoot, unixHost: DoorstopProbe.RuntimeOf(layout) == GameRuntime.Windows ? false : null)
+            .ReadStatus(layout);
 
     /// Steam counts as closed unless a check says otherwise, so the host's own Steam never matters.
     internal static DnlibUmmInstaller InstallerFor(string root, TestLog? log = null,

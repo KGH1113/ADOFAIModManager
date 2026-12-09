@@ -108,7 +108,7 @@ internal static class InstallFailureChecks
               !Directory.Exists(game.ManagerPath),
             "A missing game assembly stops the install before any file changes");
 
-        // An empty game assembly is only found unreadable after the payload was copied.
+        // An unreadable game assembly is found before anything changes.
         var empty = DoorstopInstallationChecks.LinuxGame(Path.Combine(root, "empty-core-game"));
         File.WriteAllBytes(empty.EntryAssemblyPath, []);
         failure = null;
@@ -121,10 +121,10 @@ internal static class InstallFailureChecks
         {
             failure = error;
         }
-        check(failure is { Code: InstallFailureCode.GameFilesInvalid, RolledBack: true } &&
+        check(failure is { Code: InstallFailureCode.GameFilesInvalid, RolledBack: null } &&
               failure.Path == empty.EntryAssemblyPath &&
               !File.Exists(Path.Combine(empty.ManagerPath, "UnityModManager.dll")),
-            "An unreadable game assembly is reported as damaged game files and the copied payload is removed");
+            "An unreadable game assembly is reported as damaged game files before anything is copied");
     }
 
     private static void CheckJson(Action<bool, string> check)

@@ -244,7 +244,10 @@ internal sealed class EngineRequestHandler(
                 w.WriteEndObject();
             }
             if (installResult is not null)
+            {
                 w.WriteBoolean("gameFilesRestored", installResult.GameFilesRestored);
+                w.WriteBoolean("assemblyPatchKept", installResult.AssemblyPatchKept);
+            }
 
             w.WriteStartObject("status");
             if (layout is not null)

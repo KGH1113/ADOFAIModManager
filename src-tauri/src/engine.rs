@@ -22,6 +22,9 @@ pub struct EngineRequest {
     pub key_viewer_style: Option<u8>,
     pub shortcut_key: Option<String>,
     pub shortcut_modifiers: Option<u8>,
+    /// true or { "accountId" } asks the engine to write Steam's launch option, false skips it.
+    pub launch_option: Option<Value>,
+    pub account_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize, serde::Serialize)]
@@ -46,6 +49,7 @@ pub enum Action {
     Ummshortcut,
     Saveummshortcut,
     Gamerunning,
+    Setlaunchoption,
 }
 
 impl EngineRequest {
@@ -65,6 +69,8 @@ impl EngineRequest {
             key_viewer_style: None,
             shortcut_key: None,
             shortcut_modifiers: None,
+            launch_option: None,
+            account_id: None,
         }
     }
 }
@@ -108,6 +114,7 @@ fn request_body(
         "presetValues": request.preset_values,
         "keyBindings": request.key_bindings, "keyViewerStyle": request.key_viewer_style,
         "shortcutKey": request.shortcut_key, "shortcutModifiers": request.shortcut_modifiers,
+        "launchOption": request.launch_option, "accountId": request.account_id,
     }))
 }
 
@@ -159,6 +166,15 @@ pub async fn game_running(app: &tauri::AppHandle) -> Result<bool, String> {
     let response = run(app, EngineRequest::only(Action::Gamerunning), None).await?;
     response["gameRunning"].as_bool().ok_or_else(|| {
         "engine_invalid_response: The installation engine did not say whether the game is running."
+            .into()
+    })
+}
+
+/// Asks the engine only whether Steam is running, which the app watches while Steam quits.
+pub async fn steam_running(app: &tauri::AppHandle) -> Result<bool, String> {
+    let response = run(app, EngineRequest::only(Action::Gamerunning), None).await?;
+    response["steamRunning"].as_bool().ok_or_else(|| {
+        "engine_invalid_response: The installation engine did not say whether Steam is running."
             .into()
     })
 }

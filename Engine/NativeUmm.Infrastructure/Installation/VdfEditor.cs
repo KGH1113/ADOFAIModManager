@@ -19,6 +19,9 @@ internal static class VdfEditor
         public Token Key { get; } = key;
         public Token? Value { get; set; }
         public Block? Child { get; set; }
+
+        /// Followed by a platform conditional such as [$WIN32], so Steam may ignore it on this OS.
+        public bool Conditional { get; set; }
     }
 
     private sealed class Block(int close)
@@ -36,7 +39,7 @@ internal static class VdfEditor
         var block = Find(root, path, out var depth);
         if (block is null || depth != path.Count)
             return null;
-        var entry = block.Entries.FirstOrDefault(e => e.Value is not null && Matches(e.Key.Value, key));
+        var entry = Single(block, key, wantBlock: false);
         return entry?.Value?.Value;
     }
 
@@ -56,14 +59,8 @@ internal static class VdfEditor
             throw new FormatException($"Missing \"{path[0]}\" block.");
 
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        if (depth == path.Count)
-        {
-            var existing = block.Entries.FirstOrDefault(e => Matches(e.Key.Value, key));
-            if (existing?.Child is not null)
-                throw new FormatException($"\"{key}\" is a block, not a value.");
-            if (existing?.Value is { } token)
-                return string.Concat(text.AsSpan(0, token.Start), Quote(value), text.AsSpan(token.End));
-        }
+        if (depth == path.Count && Single(block, key, wantBlock: false)?.Value is { } token)
+            return string.Concat(text.AsSpan(0, token.Start), Quote(value), text.AsSpan(token.End));
 
         var insert = LineStart(text, block.Close);
         var lines = new StringBuilder();
@@ -105,13 +102,28 @@ internal static class VdfEditor
         depth = 0;
         foreach (var segment in path)
         {
-            var entry = block.Entries.FirstOrDefault(e => e.Child is not null && Matches(e.Key.Value, segment));
+            var entry = Single(block, segment, wantBlock: true);
             if (entry is null)
                 return depth == 0 ? null : block;
             block = entry.Child!;
             depth++;
         }
         return block;
+    }
+
+    /// <summary>
+    /// The one entry named <paramref name="key"/>, or null when there is none. A key that appears
+    /// twice, carries a platform conditional or has the other shape could be one Steam ignores,
+    /// so editing it is refused.
+    /// </summary>
+    private static Entry? Single(Block block, string key, bool wantBlock)
+    {
+        var matches = block.Entries.Where(e => Matches(e.Key.Value, key)).ToArray();
+        if (matches.Length == 0)
+            return null;
+        if (matches.Length > 1 || matches[0].Conditional || (matches[0].Child is not null) != wantBlock)
+            throw new FormatException($"\"{key}\" is ambiguous in this file.");
+        return matches[0];
     }
 
     private static Block Parse(string text)
@@ -166,7 +178,10 @@ internal static class VdfEditor
             // Platform conditionals such as [$WIN32] follow a value; they belong to it.
             if (index < tokens.Count && tokens[index] is { Kind: Kind.Text } conditional &&
                 conditional.Value.StartsWith('[') && conditional.Value.EndsWith(']') && IsUnquoted(conditional))
+            {
+                entry.Conditional = true;
                 index++;
+            }
             block.Entries.Add(entry);
         }
         if (nested)

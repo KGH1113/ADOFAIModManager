@@ -54,4 +54,5 @@ public sealed record LaunchOptionResult(string Outcome, string? Reason = null);
 public sealed record InstallOptions(bool LaunchOptionRequested = false, string? AccountId = null, bool SkipLaunchOption = false);
 
 /// <param name="GameFilesRestored">False when the patched game assembly could only be unhooked, not restored from its original copy.</param>
-public sealed record InstallResult(LaunchOptionResult LaunchOption, bool GameFilesRestored);
+/// <param name="AssemblyPatchKept">An earlier assembly patch still starts UMM because Steam's launch option is not in place yet.</param>
+public sealed record InstallResult(LaunchOptionResult LaunchOption, bool GameFilesRestored, bool AssemblyPatchKept = false);

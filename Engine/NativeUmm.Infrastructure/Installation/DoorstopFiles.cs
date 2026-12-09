@@ -19,11 +19,39 @@ internal static class DoorstopFiles
 
     internal sealed record Planned(string Destination, byte[] Content, bool Executable);
 
+    /// <summary>
+    /// The bundled Doorstop folder: beside the requested payload, beside the payload the resolver
+    /// found, or in the engine's own payload folder, as the UMM payload itself is searched.
+    /// </summary>
+    public static string? Locate(string? payloadDir, Payload? payload)
+    {
+        var candidates = new List<string?>();
+        if (!string.IsNullOrWhiteSpace(payloadDir))
+            candidates.Add(Path.Combine(payloadDir, Folder));
+        if (payload is { IsBundled: true } && payload.Files.TryGetValue("UnityModManager.dll", out var manager))
+            candidates.Add(Path.Combine(Path.GetDirectoryName(manager) ?? "", Folder));
+        candidates.Add(Path.Combine(AppContext.BaseDirectory, "payload", Folder));
+        return candidates.FirstOrDefault(path => path is not null && File.Exists(Path.Combine(path, "VERSION")));
+    }
+
+    /// The proxy DLLs AMM bundles, so a winhttp.dll AMM wrote earlier is not taken for another tool's.
+    public static IReadOnlyList<byte[]> OwnProxies(string? bundle)
+    {
+        if (bundle is null)
+            return [];
+        return new[] { "winhttp-x64.dll", "winhttp-x86.dll" }
+            .Select(name => Path.Combine(bundle, name))
+            .Where(File.Exists)
+            .Select(File.ReadAllBytes)
+            .ToArray();
+    }
+
     public static string? BundledVersion(string? payloadDir)
     {
-        if (string.IsNullOrWhiteSpace(payloadDir))
+        var bundle = Locate(payloadDir, null);
+        if (bundle is null)
             return null;
-        var path = Path.Combine(payloadDir, Folder, "VERSION");
+        var path = Path.Combine(bundle, "VERSION");
         try
         {
             return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
@@ -48,9 +76,8 @@ internal static class DoorstopFiles
     }
 
     /// The files to write for this game's runtime. Throws <see cref="InstallFailure"/> when the bundle is incomplete.
-    public static IReadOnlyList<Planned> Plan(GameInstallation layout, string? payloadDir)
+    public static IReadOnlyList<Planned> Plan(GameInstallation layout, string? bundle)
     {
-        var bundle = string.IsNullOrWhiteSpace(payloadDir) ? null : Path.Combine(payloadDir, Folder);
         if (bundle is null || !Directory.Exists(bundle))
             throw new InstallFailure(InstallFailureCode.AppFilesMissing, "The bundled UnityDoorstop files are missing.", bundle);
 
@@ -68,7 +95,8 @@ internal static class DoorstopFiles
         {
             var library = runtime == GameRuntime.Mac ? "libdoorstop.dylib" : "libdoorstop.so";
             files.Add(new(Path.Combine(root, library), Read(bundle, library), false));
-            files.Add(new(Path.Combine(root, "run.sh"), Encoding.UTF8.GetBytes(Script(bundle, target.Replace('\\', '/'))), true));
+            var core = Path.GetRelativePath(root, layout.EntryAssemblyPath).Replace('\\', '/');
+            files.Add(new(Path.Combine(root, "run.sh"), Encoding.UTF8.GetBytes(Script(bundle, target.Replace('\\', '/'), core)), true));
         }
         files.Add(new(Path.Combine(root, ".doorstop_version"), Read(bundle, "VERSION"), false));
         return files;
@@ -90,7 +118,9 @@ internal static class DoorstopFiles
         return File.ReadAllBytes(path);
     }
 
-    private static string Script(string bundle, string target)
+    private const string ResolveTarget = "target_assembly=\"$(abs_path \"$target_assembly\")\"";
+
+    private static string Script(string bundle, string target, string core)
     {
         var template = Encoding.UTF8.GetString(Read(bundle, "run.sh")).Replace("\r\n", "\n", StringComparison.Ordinal);
         var lines = template.Split('\n');
@@ -104,6 +134,19 @@ internal static class DoorstopFiles
             // Only the top-level setting; indented ones parse command-line overrides.
             if (lines[i].StartsWith("enabled=", StringComparison.Ordinal))
                 lines[i] = "enabled=\"1\"";
+        }
+
+        // While an older AMM's assembly patch is still in the game it starts UMM itself, and
+        // Doorstop would start it a second time. AMM removes that patch once this launch works.
+        var resolve = Array.FindIndex(lines, line => line.Trim() == ResolveTarget);
+        if (resolve >= 0)
+        {
+            var guard = new[]
+            {
+                "# Added by ADOFAI Mod Manager: an older assembly patch still starts UMM, so Doorstop stays off.",
+                "if grep -q UnityModManagerStarter \"${BASEDIR}/\"" + SteamLaunchOptions.ShellQuote(core) + " 2>/dev/null; then enabled=\"0\"; fi",
+            };
+            lines = [.. lines[..resolve], .. guard, .. lines[resolve..]];
         }
         return string.Join('\n', lines);
     }

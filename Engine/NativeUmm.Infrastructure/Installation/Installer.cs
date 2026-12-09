@@ -37,13 +37,14 @@ internal sealed class Installer(
         var entryAssemblyPath = layout.EntryAssemblyPath;
         var managerDll = Path.Combine(layout.ManagerPath, "UnityModManager.dll");
         var doorstop = DoorstopProbe.Inspect(layout, steamClientRoots);
+        var doorstopActive = DoorstopActive(doorstop);
         var warnings = new List<string>();
         var status = new InstallStatus
         {
             ManagerInstalled = File.Exists(managerDll),
             HasOriginalBackup = File.Exists(layout.OriginalBackupPath),
             OriginalBackupPath = layout.OriginalBackupPath,
-            Injection = doorstop.Active ? InjectionMethod.Doorstop : InjectionMethod.None,
+            Injection = doorstopActive ? InjectionMethod.Doorstop : InjectionMethod.None,
             DoorstopInstalled = doorstop.Configured,
             DoorstopVersion = DoorstopFiles.InstalledVersion(layout)
         };
@@ -55,10 +56,10 @@ internal sealed class Installer(
         {
             using var module = ModuleDefMD.Load(File.ReadAllBytes(entryAssemblyPath));
             status.HookInstalled = HasStarterHook(module);
-            status.Injection = DescribeInjection(status.HookInstalled, doorstop.Active);
+            status.Injection = DescribeInjection(status.HookInstalled, doorstopActive);
 
             if (status.HasOriginalBackup && !OriginalBackupMatches(module, layout.OriginalBackupPath))
-                warnings.Add("Original backup does not match current game assembly; install/repair will refresh it.");
+                warnings.Add("Original backup belongs to another game version; restore will not use it.");
 
             var configWarning = ReadConfigWarning();
             if (configWarning is not null)
@@ -67,7 +68,7 @@ internal sealed class Installer(
         catch (Exception ex)
         {
             status.HookInstalled = false;
-            status.Injection = doorstop.Active ? InjectionMethod.Doorstop : InjectionMethod.None;
+            status.Injection = doorstopActive ? InjectionMethod.Doorstop : InjectionMethod.None;
             warnings.Add($"Could not inspect hook: {ex.Message}");
         }
 
@@ -84,6 +85,21 @@ internal sealed class Installer(
     public LaunchStatus ReadLaunch(string? accountId) =>
         SteamLaunchOptions.Read(layout, steamClientRoots, accountId, steamIsRunning, unixHost);
 
+    /// <summary>
+    /// Whether Doorstop starts UMM when the game launches. On macOS and Linux, including Proton,
+    /// that needs Steam's launch option as AMM writes it; a launcher the probe recognises also counts.
+    /// </summary>
+    private bool DoorstopActive(DoorstopProbe.Inspection doorstop)
+    {
+        if (!doorstop.Configured)
+            return false;
+        var launch = ReadLaunch(null);
+        if (!launch.Required)
+            return doorstop.Active;
+        var proton = DoorstopProbe.RuntimeOf(layout) == GameRuntime.Windows;
+        return launch.State == LaunchOptionState.Set || (!proton && doorstop.Active);
+    }
+
     public async Task<InstallResult> InstallAsync(string? payloadDir, bool forcePayload, InstallOptions options)
     {
         // Check what can be checked before the first file changes.
@@ -91,9 +107,19 @@ internal sealed class Installer(
             throw new InstallFailure(InstallFailureCode.GameNotFound, $"Game files not found: {layout.ManagedPath}", layout.ManagedPath);
         if (!File.Exists(layout.EntryAssemblyPath))
             throw new InstallFailure(InstallFailureCode.GameFilesInvalid, $"Game file missing: {layout.EntryAssemblyPath}", layout.EntryAssemblyPath);
-        if (DoorstopProbe.ForeignTarget(layout) is { } foreign)
+        if (DoorstopProbe.ForeignTarget(layout, DoorstopFiles.OwnProxies(DoorstopFiles.Locate(payloadDir, null))) is { } foreign)
             throw new InstallFailure(InstallFailureCode.LoaderConflict,
                 $"UnityDoorstop in this game folder already starts {foreign}.", layout.GameRoot);
+
+        // Doorstop does not need this file, but a broken one means Steam has to repair the game first.
+        try
+        {
+            using var module = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath));
+        }
+        catch (Exception error) when (error is IOException or BadImageFormatException or UnauthorizedAccessException)
+        {
+            throw InstallErrorClassifier.Classify(error, layout, layout.EntryAssemblyPath);
+        }
 
         var launch = ReadLaunch(options.AccountId);
         if (options.LaunchOptionRequested && launch is { Required: true, Reason: null } &&
@@ -110,12 +136,13 @@ internal sealed class Installer(
         {
             throw new InstallFailure(InstallFailureCode.AppFilesMissing, error.Message, payloadDir, error);
         }
-        var doorstop = DoorstopFiles.Plan(layout, payloadDir);
+        var doorstop = DoorstopFiles.Plan(layout, DoorstopFiles.Locate(payloadDir, payload));
         EnsureFreeSpace(payload);
 
         journal = new InstallJournal(log, BackupTimestamped);
         LaunchOptionResult launchResult;
         bool restored;
+        bool patchKept;
         try
         {
             currentPath = layout.ManagerPath;
@@ -129,15 +156,21 @@ internal sealed class Installer(
             launchResult = options.SkipLaunchOption
                 ? new(!launch.Required ? LaunchOptionOutcome.NotRequired
                     : launch.State == LaunchOptionState.Set ? LaunchOptionOutcome.Set : LaunchOptionOutcome.Skipped)
-                : SteamLaunchOptions.Write(layout, steamClientRoots, launch, options.LaunchOptionRequested,
-                    steamIsRunning, Track);
-            restored = RestoreEntryAssembly();
+                : SteamLaunchOptions.Write(layout, steamClientRoots, options.AccountId, options.LaunchOptionRequested,
+                    steamIsRunning, Track, unixHost);
+            // Until Steam starts the game through Doorstop, an earlier assembly patch is what still
+            // loads UMM, so it stays. run.sh skips Doorstop while that patch is there, and the next
+            // update with the launch option in place removes it.
+            patchKept = launchResult.Outcome is not (LaunchOptionOutcome.Set or LaunchOptionOutcome.NotRequired);
+            restored = patchKept || RestoreEntryAssembly();
         }
         catch (Exception error)
         {
             var failure = InstallErrorClassifier.Classify(error, layout, currentPath);
             log.Fail($"Install stopped ({failure.Code}) at {failure.Path}: {failure.Message}");
-            throw failure.WithRollback(journal.Rollback());
+            var rolledBack = journal.Rollback();
+            KeepLaunchTarget(options.AccountId);
+            throw failure.WithRollback(rolledBack);
         }
         finally
         {
@@ -146,7 +179,47 @@ internal sealed class Installer(
         }
         log.Info($"Install / repair complete. Steam launch option: {launchResult.Outcome}" +
                  (launchResult.Reason is null ? "." : $" ({launchResult.Reason})."));
-        return new InstallResult(launchResult, restored);
+        return new InstallResult(launchResult, restored, patchKept && IsPatchedNow());
+    }
+
+    private bool IsPatchedNow()
+    {
+        try
+        {
+            using var module = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath));
+            return IsPatched(module);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A rollback deletes the run.sh this install added. If Steam's launch option still points at it,
+    /// because putting back localconfig.vdf failed, Steam could not start the game at all, so a
+    /// script that only starts the game takes its place.
+    /// </summary>
+    private void KeepLaunchTarget(string? accountId)
+    {
+        try
+        {
+            var script = SteamLaunchOptions.RunScript(layout);
+            if (File.Exists(script) || DoorstopProbe.RuntimeOf(layout) == GameRuntime.Windows ||
+                ReadLaunch(accountId).State != LaunchOptionState.Set)
+                return;
+            File.WriteAllText(script,
+                "#!/bin/sh\n# Written by ADOFAI Mod Manager after a failed install: starts the game without mods.\nexec \"$@\"\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                                             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                                             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+            log.Warn("Steam still starts the game through run.sh, so a pass-through run.sh was left in place.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log.Warn($"Could not leave a pass-through run.sh: {ex.Message}");
+        }
     }
 
     /// Writes only the Steam launch option, for one that went missing after the install.
@@ -155,12 +228,14 @@ internal sealed class Installer(
         if (!DoorstopProbe.Inspect(layout, steamClientRoots).Configured)
             throw new InvalidOperationException("UnityDoorstop is not installed for UnityModManager. Install UMM first.");
 
-        var launch = ReadLaunch(accountId);
         journal = new InstallJournal(log, BackupTimestamped);
         try
         {
-            var result = SteamLaunchOptions.Write(layout, steamClientRoots, launch, requested: true, steamIsRunning, Track);
+            var result = SteamLaunchOptions.Write(layout, steamClientRoots, accountId, requested: true, steamIsRunning, Track, unixHost);
             log.Info($"Steam launch option: {result.Outcome}" + (result.Reason is null ? "." : $" ({result.Reason})."));
+            // Doorstop starts UMM from now on, so an earlier assembly patch would start it a second time.
+            if (result.Outcome == LaunchOptionOutcome.Set && File.Exists(layout.EntryAssemblyPath))
+                RestoreEntryAssembly();
             return result;
         }
         catch (Exception error)
@@ -353,6 +428,22 @@ internal sealed class Installer(
         {
             log.Warn("No .original_ backup exists.");
             return;
+        }
+
+        // After a Steam update the backup is an older game version; copying it would downgrade the game.
+        using (var current = ModuleDefMD.Load(File.ReadAllBytes(layout.EntryAssemblyPath)))
+        {
+            if (!IsPatched(current))
+            {
+                log.Info("UnityEngine.CoreModule.dll is already unpatched; nothing to restore.");
+                return;
+            }
+            if (!HasCleanOriginal(current))
+            {
+                log.Warn("The .original_ backup belongs to another game version or is patched; it was not restored. " +
+                         "Steam's file check restores the original.");
+                return;
+            }
         }
 
         BackupTimestamped(layout.EntryAssemblyPath);

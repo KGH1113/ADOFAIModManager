@@ -40,9 +40,28 @@ internal static class SteamLaunchOptions
         Func<bool> steamRunning, bool? unixHost = null)
     {
         var running = steamRunning();
+        var unix = unixHost ?? !OperatingSystem.IsWindows();
+        try
+        {
+            return ReadCore(layout, steamClientRoots, accountId, running, unix);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // Unreadable Steam metadata must not fail the request that only wanted the status.
+            var proton = DoorstopProbe.RuntimeOf(layout) == GameRuntime.Windows;
+            return unix
+                ? new(true, proton, LaunchOptionState.Unknown, false, running, [], null, false, null,
+                    Compose("", layout, proton), LaunchOptionReason.ConfigUnreadable)
+                : new(false, false, LaunchOptionState.NotRequired, false, running, [], null, false, null, null, null);
+        }
+    }
+
+    private static LaunchStatus ReadCore(GameInstallation layout, IReadOnlyList<string>? steamClientRoots, string? accountId,
+        bool running, bool unix)
+    {
         var client = FindClient(layout, steamClientRoots);
         var steamFound = client is not null;
-        if (!(unixHost ?? !OperatingSystem.IsWindows()))
+        if (!unix)
             return new(false, false, LaunchOptionState.NotRequired, steamFound, running, [], null, false, null, null, null);
 
         var proton = DoorstopProbe.RuntimeOf(layout) == GameRuntime.Windows;
@@ -52,9 +71,19 @@ internal static class SteamLaunchOptions
                 LaunchOptionReason.SteamNotFound);
 
         var accounts = Accounts(client);
-        var selected = accountId is not null && accounts.Any(a => a.Id == accountId && HasConfig(client, a.Id))
-            ? accountId
-            : AutoAccount(accounts, client);
+        string? selected;
+        if (accountId is not null)
+        {
+            // An account the person picked is never swapped for another one.
+            selected = accounts.Any(a => a.Id == accountId) && HasConfig(client, accountId) ? accountId : null;
+            if (selected is null)
+                return new(true, proton, LaunchOptionState.Unknown, true, running, accounts, null, false, null, fallback,
+                    LaunchOptionReason.AccountMissing);
+        }
+        else
+        {
+            selected = AutoAccount(accounts, client);
+        }
         if (selected is null)
         {
             var ambiguous = accounts.Count(a => HasConfig(client, a.Id)) > 1;
@@ -74,30 +103,39 @@ internal static class SteamLaunchOptions
     }
 
     /// <summary>
-    /// Writes <see cref="LaunchStatus.Option"/> for the selected account. Returns what happened instead of
-    /// throwing when the person has to paste it themselves; throws only when Steam is running and
-    /// <paramref name="requested"/> says the app expected it to be closed.
+    /// Writes the launch option for <paramref name="accountId"/> (or the account Steam signed in last).
+    /// Everything is read again after the final check that Steam is closed, so an option the person
+    /// changed meanwhile is kept. Returns what happened instead of throwing when the person has to
+    /// paste it themselves; throws only when Steam is running and <paramref name="requested"/> says
+    /// the app expected it to be closed.
     /// </summary>
-    public static LaunchOptionResult Write(GameInstallation layout, IReadOnlyList<string>? steamClientRoots, LaunchStatus status,
-        bool requested, Func<bool> steamRunning, Action<string> track)
+    public static LaunchOptionResult Write(GameInstallation layout, IReadOnlyList<string>? steamClientRoots, string? accountId,
+        bool requested, Func<bool> steamRunning, Action<string> track, bool? unixHost = null)
     {
-        if (!status.Required)
+        var before = Read(layout, steamClientRoots, accountId, () => false, unixHost);
+        if (!before.Required)
             return new(LaunchOptionOutcome.NotRequired);
-        if (status.State == LaunchOptionState.Set)
+        if (before.State == LaunchOptionState.Set)
             return new(LaunchOptionOutcome.Set);
-        if (status.Reason is not null || status.Option is null || status.SelectedAccount is null)
-            return new(LaunchOptionOutcome.Manual, status.Reason ?? LaunchOptionReason.SteamNotFound);
+        if (before.Reason is not null)
+            return new(LaunchOptionOutcome.Manual, before.Reason);
 
-        var client = FindClient(layout, steamClientRoots);
-        if (client is null)
-            return new(LaunchOptionOutcome.Manual, LaunchOptionReason.SteamNotFound);
         if (steamRunning())
         {
             if (requested)
                 throw new InstallFailure(InstallFailureCode.SteamRunning,
-                    "Steam is running, so it would overwrite the launch option when it quits.", client);
+                    "Steam is running, so it would overwrite the launch option when it quits.", layout.GameRoot);
             return new(LaunchOptionOutcome.Skipped);
         }
+
+        var client = FindClient(layout, steamClientRoots);
+        var status = Read(layout, steamClientRoots, before.SelectedAccount, () => false, unixHost);
+        if (client is null || status.SelectedAccount is null)
+            return new(LaunchOptionOutcome.Manual, status.Reason ?? LaunchOptionReason.SteamNotFound);
+        if (status.State == LaunchOptionState.Set)
+            return new(LaunchOptionOutcome.Set);
+        if (status.Reason is not null || status.Option is null)
+            return new(LaunchOptionOutcome.Manual, status.Reason ?? LaunchOptionReason.OptionConflict);
 
         var path = ConfigPath(client, status.SelectedAccount);
         string text;
@@ -107,7 +145,7 @@ internal static class SteamLaunchOptions
             raw = File.ReadAllBytes(path);
             text = Decode(raw);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
             return new(LaunchOptionOutcome.Manual, LaunchOptionReason.ConfigUnreadable);
         }
@@ -131,7 +169,7 @@ internal static class SteamLaunchOptions
                 ? new(LaunchOptionOutcome.Set)
                 : new(LaunchOptionOutcome.Manual, LaunchOptionReason.ConfigUnwritable);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or DecoderFallbackException)
         {
             return new(LaunchOptionOutcome.Manual, LaunchOptionReason.ConfigUnwritable);
         }
@@ -179,7 +217,7 @@ internal static class SteamLaunchOptions
         var userdata = Path.Combine(client, "userdata");
         if (Directory.Exists(userdata))
         {
-            foreach (var directory in Directory.EnumerateDirectories(userdata))
+            foreach (var directory in Directory.GetDirectories(userdata))
             {
                 var name = Path.GetFileName(directory);
                 if (!uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0 ||
@@ -235,7 +273,7 @@ internal static class SteamLaunchOptions
         {
             return File.Exists(path) ? VdfEditor.GetValue(Decode(File.ReadAllBytes(path)), AppPath, "LaunchOptions") ?? "" : null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or DecoderFallbackException)
         {
             return null;
         }
@@ -251,8 +289,9 @@ internal static class SteamLaunchOptions
 
         if (proton)
         {
-            return words.Take(command).Any(w => w.Text.StartsWith("WINEDLLOVERRIDES=", StringComparison.Ordinal) &&
-                                                OverridesWinhttp(w.Text["WINEDLLOVERRIDES=".Length..]))
+            // The shell uses the last assignment, so only that one counts.
+            var overrides = words.Take(command).Where(w => w.Text.StartsWith("WINEDLLOVERRIDES=", StringComparison.Ordinal)).ToArray();
+            return overrides.Length > 0 && !overrides[^1].Dynamic && OverridesWinhttp(overrides[^1].Text["WINEDLLOVERRIDES=".Length..])
                 ? LaunchOptionState.Set
                 : LaunchOptionState.Missing;
         }
@@ -262,8 +301,8 @@ internal static class SteamLaunchOptions
         {
             if (words[i].Dynamic || !IsPath(words[i].Text) || !SamePath(Path.GetFullPath(words[i].Text, layout.GameRoot), script))
                 continue;
-            // Doorstop options between the script and the game override run.sh's own settings.
-            return words.Skip(i + 1).Take(command - i - 1).Any(w => w.Text.StartsWith("--doorstop", StringComparison.Ordinal))
+            // run.sh reads Doorstop options anywhere in its arguments, before or after the game.
+            return words.Skip(i + 1).Any(w => w.Text.StartsWith("--doorstop", StringComparison.Ordinal))
                 ? LaunchOptionState.Missing
                 : LaunchOptionState.Set;
         }
@@ -279,7 +318,16 @@ internal static class SteamLaunchOptions
         var trimmed = current.Trim();
         if (!SteamLaunchProbe.TryShellWords(trimmed, out var words))
             return null;
-        var hasCommand = words.Any(w => w.Text == Command);
+        // %command% inside quotes or another word (sh -c 'exec %command%') is beyond a safe edit.
+        var commands = words.Count(w => w.Text.Contains(Command, StringComparison.Ordinal));
+        var at = trimmed.IndexOf(Command, StringComparison.Ordinal);
+        var standalone = commands == 1 && words.Any(w => w.Text == Command) &&
+                         trimmed.IndexOf(Command, at + 1, StringComparison.Ordinal) < 0 &&
+                         (at == 0 || char.IsWhiteSpace(trimmed[at - 1])) &&
+                         (at + Command.Length == trimmed.Length || char.IsWhiteSpace(trimmed[at + Command.Length]));
+        if (commands > 0 && !standalone)
+            return null;
+        var hasCommand = commands == 1;
 
         if (proton)
         {
@@ -290,14 +338,14 @@ internal static class SteamLaunchOptions
             return hasCommand ? ProtonOverride + " " + trimmed : ProtonOverride + " " + Command + " " + trimmed;
         }
 
-        if (words.Any(w => !w.Text.StartsWith('-') && Path.GetFileName(w.Text) is "run.sh" or "run_bepinex.sh"))
+        if (words.Any(w => w.Text.StartsWith("--doorstop", StringComparison.Ordinal) ||
+                           (!w.Text.StartsWith('-') && Path.GetFileName(w.Text) is "run.sh" or "run_bepinex.sh")))
             return null;
         var script = ShellQuote(RunScript(layout));
         if (trimmed.Length == 0)
             return script + " " + Command;
         if (!hasCommand)
             return script + " " + Command + " " + trimmed;
-        var at = trimmed.IndexOf(Command, StringComparison.Ordinal);
         return trimmed.Insert(at, script + " ");
     }
 
@@ -343,8 +391,11 @@ internal static class SteamLaunchOptions
 
     private static bool HasBom(byte[] raw) => raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
 
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// Refuses invalid UTF-8 rather than saving replacement characters into Steam's file.
     private static string Decode(byte[] raw) =>
-        HasBom(raw) ? Encoding.UTF8.GetString(raw, 3, raw.Length - 3) : Encoding.UTF8.GetString(raw);
+        HasBom(raw) ? StrictUtf8.GetString(raw, 3, raw.Length - 3) : StrictUtf8.GetString(raw);
 
     private static void WriteAtomically(string path, string text, bool bom)
     {
@@ -352,6 +403,9 @@ internal static class SteamLaunchOptions
         try
         {
             File.WriteAllText(temp, text, new UTF8Encoding(bom));
+            // Keep Steam's own permissions on the file it owns.
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
             InstallJournal.ClearReadOnly(path);
             File.Move(temp, path, overwrite: true);
         }

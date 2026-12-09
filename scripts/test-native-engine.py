@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     assert moving["ummUpdateAvailable"] is True and moving["status"]["doorstopInstalled"] is False, moving
     assert moving["launch"]["required"] is (sys.platform != "win32") and moving["bundledDoorstopVersion"], moving
     # A failed install names its cause and leaves nothing half done. The empty fixture
-    # CoreModule cannot be read, so the install stops after copying the payload and Doorstop.
+    # CoreModule cannot be read, so the install stops before changing any file.
     for name in ["UnityModManager.xml", "dnlib.dll", "System.Xml.dll"]:
         shutil.copyfile(repository / "Resources/UMMPayload" / name, payload / name)
     before = {path.name for path in manager.iterdir()}
@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     failure = json.loads(failed.stdout)
     assert failed.returncode == 1 and not failure["ok"] and failure["errorCode"] in ("game_files_invalid", "game_running"), failure
     if failure["errorCode"] == "game_files_invalid":
-        assert failure["rolledBack"] is True and failure["errorPath"].endswith("UnityEngine.CoreModule.dll"), failure
+        assert failure.get("rolledBack") is None and failure["errorPath"].endswith("UnityEngine.CoreModule.dll"), failure
         left = {path.name for path in manager.iterdir() if ".nativeumm_backup_" not in path.name}
         assert left == before, (left, before)
         doorstop = [name for name in ["winhttp.dll", "doorstop_config.ini", "run.sh", "libdoorstop.so", "libdoorstop.dylib", ".doorstop_version"] if (game_root / name).exists()]
