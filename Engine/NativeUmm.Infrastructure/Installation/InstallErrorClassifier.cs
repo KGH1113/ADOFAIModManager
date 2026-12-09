@@ -33,6 +33,9 @@ internal static class InstallErrorClassifier
                 return new InstallFailure(InstallFailureCode.FileInUse, error.Message, target, error);
             if (IsDiskFull(io.HResult))
                 return DiskFull(target, requiredBytes: null, error);
+            // dnlib reports a truncated or corrupt assembly as DataReaderException, an IOException.
+            if (error is dnlib.IO.DataReaderException)
+                return new InstallFailure(InstallFailureCode.GameFilesInvalid, error.Message, target, error);
             return new InstallFailure(InstallFailureCode.Unknown, error.Message, target, error);
         }
 
