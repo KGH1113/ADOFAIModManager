@@ -218,6 +218,7 @@ internal static class DoorstopInstallationChecks
             conflict = error;
         }
         check(conflict is { Code: InstallFailureCode.LoaderConflict, RolledBack: null } &&
+              conflict.Path == Path.Combine(foreign.GameRoot, "doorstop_config.ini") &&
               File.ReadAllBytes(Path.Combine(foreign.GameRoot, "winhttp.dll")).AsSpan().SequenceEqual(bepinex) &&
               !Directory.Exists(foreign.ManagerPath),
             "Install refuses a game whose Doorstop starts another loader, and changes nothing");
@@ -310,8 +311,9 @@ internal static class DoorstopInstallationChecks
         var waiting = installer.InstallAsync(patchedGame, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
         check(waiting is { AssemblyPatchKept: true, LaunchOption.Outcome: LaunchOptionOutcome.Skipped } &&
               File.ReadAllBytes(patchedGame.EntryAssemblyPath).AsSpan().SequenceEqual(hookedBytes) &&
-              PayloadChecks.Bundled().Upgrades(installer.ReadStatus(patchedGame)),
-            "Without the launch option the old assembly patch keeps starting UMM, and the update is still offered");
+              PayloadChecks.Bundled().Upgrades(installer.ReadStatus(patchedGame)) &&
+              installer.ReadStatus(patchedGame) is { AssemblyPatchKept: true, Injection: InjectionMethod.Assembly },
+            "Without the launch option the old assembly patch keeps starting UMM, the status says so, and the update is still offered");
         steamRunning = false;
         var finished = installer.SetLaunchOption(patchedGame, null);
         check(finished.Outcome == LaunchOptionOutcome.Set && !StarterRemains(patchedGame.EntryAssemblyPath) &&
@@ -528,6 +530,24 @@ internal static class DoorstopInstallationChecks
               installer.ReadLaunch(proton, null) is { Proton: true, State: LaunchOptionState.Set } &&
               installer.ReadStatus(proton).Injection == InjectionMethod.Doorstop,
             "Proton gets the Windows Doorstop files and a WINEDLLOVERRIDES launch option");
+
+        var heldProton = WindowsGame(Path.Combine(client, "steamapps", "common", "A Dance of Fire and Ice Proton patched"));
+        WriteAssembly(heldProton.EntryAssemblyPath, hooked: false);
+        File.Copy(heldProton.EntryAssemblyPath, heldProton.OriginalBackupPath);
+        Hook(heldProton.EntryAssemblyPath);
+        WriteSteamManifest(client, heldProton);
+        SetLaunchOptions(client, "");
+        var held = installer.InstallAsync(heldProton, PayloadDirectory(), forcePayload: false, new InstallOptions(SkipLaunchOption: true))
+            .GetAwaiter().GetResult();
+        var heldIni = Path.Combine(heldProton.GameRoot, "doorstop_config.ini");
+        check(held.AssemblyPatchKept && File.ReadAllText(heldIni).Contains("\nenabled=false", StringComparison.Ordinal) &&
+              installer.ReadStatus(heldProton) is { AssemblyPatchKept: true, Injection: InjectionMethod.Assembly },
+            "Under Proton the Doorstop config stays off while the old patch still starts UMM");
+        installer.SetLaunchOption(heldProton, null);
+        check(File.ReadAllText(heldIni).Contains("\nenabled=true", StringComparison.Ordinal) &&
+              !StarterRemains(heldProton.EntryAssemblyPath) &&
+              installer.ReadStatus(heldProton) is { AssemblyPatchKept: false, Injection: InjectionMethod.Doorstop },
+            "Writing the Proton launch option turns Doorstop on and removes the old patch");
 
         var mac = MacGame(Path.Combine(client, "steamapps", "common", "ADOFAI mac with spaces"));
         WriteAssembly(mac.EntryAssemblyPath, hooked: false);

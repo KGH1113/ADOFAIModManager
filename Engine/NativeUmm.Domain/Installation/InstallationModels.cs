@@ -39,6 +39,12 @@ public sealed class InstallStatus
 
     /// The UnityDoorstop version in the game folder, from its .doorstop_version file.
     public string? DoorstopVersion { get; set; }
+
+    /// <summary>
+    /// The old assembly patch still starts UMM on purpose, beside UMM's own Doorstop files that
+    /// wait for Steam's launch option. Writing the option (or updating with it) removes the patch.
+    /// </summary>
+    public bool AssemblyPatchKept { get; set; }
     public string OriginalBackupPath { get; set; } = "";
     public string? Warning { get; set; }
 }

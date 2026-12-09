@@ -56,6 +56,12 @@ internal sealed class Installer(
         {
             using var module = ModuleDefMD.Load(File.ReadAllBytes(entryAssemblyPath));
             status.HookInstalled = HasStarterHook(module);
+            // UMM's own Doorstop stays off beside the old patch: run.sh checks for it, and under
+            // Proton its config is off. The patch alone starts UMM until the launch option is in.
+            status.AssemblyPatchKept = status.HookInstalled && doorstop.OwnedByUmm &&
+                                       (DoorstopProbe.RuntimeOf(layout) != GameRuntime.Windows || !doorstop.Configured);
+            if (status.AssemblyPatchKept)
+                doorstopActive = false;
             status.Injection = DescribeInjection(status.HookInstalled, doorstopActive);
 
             if (status.HasOriginalBackup && !OriginalBackupMatches(module, layout.OriginalBackupPath))
@@ -108,8 +114,13 @@ internal sealed class Installer(
         if (!File.Exists(layout.EntryAssemblyPath))
             throw new InstallFailure(InstallFailureCode.GameFilesInvalid, $"Game file missing: {layout.EntryAssemblyPath}", layout.EntryAssemblyPath);
         if (DoorstopProbe.ForeignTarget(layout, DoorstopFiles.OwnProxies(DoorstopFiles.Locate(payloadDir, null))) is { } foreign)
+        {
+            var file = foreign is "winhttp.dll" or "run.sh"
+                ? foreign
+                : DoorstopProbe.RuntimeOf(layout) == GameRuntime.Windows ? "doorstop_config.ini" : "run.sh";
             throw new InstallFailure(InstallFailureCode.LoaderConflict,
-                $"UnityDoorstop in this game folder already starts {foreign}.", layout.GameRoot);
+                $"Another loader already uses this game folder ({foreign}).", Path.Combine(layout.GameRoot, file));
+        }
 
         // Doorstop does not need this file, but a broken one means Steam has to repair the game first.
         try
@@ -162,6 +173,8 @@ internal sealed class Installer(
             // loads UMM, so it stays. run.sh skips Doorstop while that patch is there, and the next
             // update with the launch option in place removes it.
             patchKept = launchResult.Outcome is not (LaunchOptionOutcome.Set or LaunchOptionOutcome.NotRequired);
+            if (patchKept && IsPatchedNow())
+                HoldDoorstop();
             restored = patchKept || RestoreEntryAssembly();
         }
         catch (Exception error)
@@ -180,6 +193,32 @@ internal sealed class Installer(
         log.Info($"Install / repair complete. Steam launch option: {launchResult.Outcome}" +
                  (launchResult.Reason is null ? "." : $" ({launchResult.Reason})."));
         return new InstallResult(launchResult, restored, patchKept && IsPatchedNow());
+    }
+
+    /// <summary>
+    /// Under Proton nothing like run.sh's check stops Doorstop, so while the old patch still
+    /// starts UMM the Doorstop config stays off. Writing the launch option turns it on.
+    /// </summary>
+    private void HoldDoorstop()
+    {
+        if (DoorstopProbe.RuntimeOf(layout) != GameRuntime.Windows)
+            return;
+        var ini = Path.Combine(layout.GameRoot, "doorstop_config.ini");
+        Track(ini);
+        File.WriteAllText(ini, File.ReadAllText(ini).Replace("enabled=true", "enabled=false", StringComparison.Ordinal));
+        log.Info("Left UnityDoorstop off until Steam's launch option is in, because the old assembly patch still starts UMM.");
+    }
+
+    private void ReleaseDoorstop()
+    {
+        var ini = Path.Combine(layout.GameRoot, "doorstop_config.ini");
+        if (DoorstopProbe.RuntimeOf(layout) != GameRuntime.Windows || !File.Exists(ini))
+            return;
+        var text = File.ReadAllText(ini);
+        if (!text.Contains("\nenabled=false", StringComparison.Ordinal))
+            return;
+        Track(ini);
+        File.WriteAllText(ini, text.Replace("\nenabled=false", "\nenabled=true", StringComparison.Ordinal));
     }
 
     private bool IsPatchedNow()
@@ -225,7 +264,7 @@ internal sealed class Installer(
     /// Writes only the Steam launch option, for one that went missing after the install.
     public LaunchOptionResult SetLaunchOption(string? accountId)
     {
-        if (!DoorstopProbe.Inspect(layout, steamClientRoots).Configured)
+        if (!DoorstopProbe.Inspect(layout, steamClientRoots).OwnedByUmm)
             throw new InvalidOperationException("UnityDoorstop is not installed for UnityModManager. Install UMM first.");
 
         journal = new InstallJournal(log, BackupTimestamped);
@@ -235,7 +274,10 @@ internal sealed class Installer(
             log.Info($"Steam launch option: {result.Outcome}" + (result.Reason is null ? "." : $" ({result.Reason})."));
             // Doorstop starts UMM from now on, so an earlier assembly patch would start it a second time.
             if (result.Outcome == LaunchOptionOutcome.Set && File.Exists(layout.EntryAssemblyPath))
+            {
+                ReleaseDoorstop();
                 RestoreEntryAssembly();
+            }
             return result;
         }
         catch (Exception error)

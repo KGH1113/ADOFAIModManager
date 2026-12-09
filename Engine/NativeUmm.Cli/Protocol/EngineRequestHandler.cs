@@ -273,6 +273,7 @@ internal sealed class EngineRequestHandler(
                     w.WriteString("harmonyVersion", status.HarmonyVersion);
                 w.WriteBoolean("hasBackup", status.HasOriginalBackup);
                 w.WriteBoolean("doorstopInstalled", status.DoorstopInstalled);
+                w.WriteBoolean("assemblyPatchKept", status.AssemblyPatchKept);
                 if (status.DoorstopVersion is not null)
                     w.WriteString("doorstopVersion", status.DoorstopVersion);
                 w.WriteString("backupPath", status.OriginalBackupPath);
