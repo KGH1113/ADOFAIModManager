@@ -10,7 +10,7 @@ mod updates;
 mod window_sizing;
 
 use downloads::Downloads;
-use engine::EngineRequest;
+use engine::{Action, EngineRequest};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -106,6 +106,48 @@ fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Runs one UMM install with administrator rights. Only installs may be elevated,
+/// and only on Windows, where folder permissions are the usual reason to need it.
+#[tauri::command]
+async fn engine_request_elevated(
+    app: tauri::AppHandle,
+    state: State<'_, Runtime>,
+    request: EngineRequest,
+) -> Result<serde_json::Value, String> {
+    if !matches!(request.action, Action::Install) || request.download_token.is_some() {
+        return Err("Only UMM installs can run with administrator rights.".into());
+    }
+    let _guard = state.engine.lock().await;
+    #[cfg(windows)]
+    return engine::run_elevated(&app, request).await;
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        Err("elevation_unsupported: Administrator installs are only available on Windows.".into())
+    }
+}
+
+/// The settings pages and Steam action that error guidance links to. The app can only
+/// name one of these targets; it never passes a URL of its own.
+fn system_link(target: &str) -> Option<&'static str> {
+    match target {
+        "steam_verify" => Some("steam://validate/977950"),
+        "windows_security" => Some("windowsdefender://allowappthroughfolder"),
+        "app_management" => {
+            Some("x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")
+        }
+        _ => None,
+    }
+}
+
+#[tauri::command]
+fn open_system_link(app: tauri::AppHandle, target: String) -> Result<(), String> {
+    let url = system_link(&target).ok_or("Unknown system link.")?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn reveal_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
     if !std::path::PathBuf::from(&path).exists() {
@@ -124,6 +166,7 @@ fn runtime_info(app: tauri::AppHandle) -> serde_json::Value {
     let linux_package: Option<&str> = None;
     serde_json::json!({
         "platform": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
         "version": app.package_info().version.to_string(),
         // "appimage", "deb", "rpm", "nsis", "app", ... as stamped by the bundler.
         "bundle": tauri::utils::platform::bundle_type().map(|bundle| bundle.to_string()),
@@ -181,6 +224,8 @@ pub fn run() {
             cancel_download,
             discard_download,
             open_external,
+            open_system_link,
+            engine_request_elevated,
             reveal_path,
             runtime_info,
             element_note::element_note_keys,
@@ -210,4 +255,23 @@ pub fn run() {
             );
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::system_link;
+
+    #[test]
+    fn opens_only_the_named_system_links() {
+        assert_eq!(system_link("steam_verify"), Some("steam://validate/977950"));
+        assert_eq!(
+            system_link("windows_security"),
+            Some("windowsdefender://allowappthroughfolder")
+        );
+        assert!(system_link("app_management")
+            .unwrap()
+            .ends_with("?Privacy_AppBundles"));
+        assert!(system_link("https://example.com").is_none());
+        assert!(system_link("file:///etc/hosts").is_none());
+    }
 }
