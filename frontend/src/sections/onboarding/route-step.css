@@ -77,7 +77,12 @@
 .route-next:hover:not(:disabled) > svg {
   transform: translateX(3px);
 }
-/* The whole JRP row leads on. */
+/* The whole JRP row leads on; its chevron stands alone, with no box of its own. */
+.route-alternative > .route-row-link,
+.route-alternative > .route-row-link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--foreground);
+}
 .route-row-link::after {
   content: "";
   position: absolute;

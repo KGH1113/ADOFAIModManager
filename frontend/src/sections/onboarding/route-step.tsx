@@ -53,6 +53,7 @@ export function RouteStep({ choose }: { choose(route: OnboardingRoute): void }) 
           <p>{routeMods.jrp.map((key) => recommendations[key].name).join(" · ")}</p>
         </div>
         <Button
+          variant="ghost"
           size="icon"
           className="route-next route-row-link"
           disabled={locked}
