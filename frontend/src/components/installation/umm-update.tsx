@@ -3,9 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
+import { LaunchDialogs } from "@/components/installation/launch-dialogs";
 import { DOWNLOAD_PAGE } from "@/components/updates/appimage-migration";
+import { useGameLaunch } from "@/hooks/installation/use-game-launch";
 import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
 import { describeUmmUpdate, type Installation } from "@/models/installation/installation-model";
+import { needsLaunchOption } from "@/models/installation/launch-option";
 import {
   guideFor,
   shortVersion,
@@ -47,6 +50,7 @@ export function UmmUpdateHost() {
     <>
       <UmmUpdateToast update={update} />
       <UmmFailureDialog update={update} />
+      <LaunchDialogs update={update} />
     </>
   );
 }
@@ -56,8 +60,19 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
   const { game, locked } = useManager();
   const welcomeOpen = usePreferences((state) => state.welcomeOpen);
   const page = usePreferences((state) => state.page);
+  const api = useApi();
+  const launch = useGameLaunch();
   const installation = game.data;
   const offer = update.phase === "idle" && !!installation?.updateAvailable && !update.dismissed;
+  // Doorstop is in place but Steam's launch option is not, so Steam starts the game without mods.
+  const optionMissing =
+    update.phase === "idle" &&
+    !update.dismissed &&
+    !!installation?.installed &&
+    !installation.updateAvailable &&
+    needsLaunchOption(installation.launch) &&
+    installation.launch?.state === "missing" &&
+    update.dialog === null;
   const fromToast = update.source === "toast";
   // The install page explains the update itself, so the toast slides away there.
   const visible =
@@ -65,12 +80,43 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
     page !== "install" &&
     !!installation?.installed &&
     (offer ||
+      optionMissing ||
       update.phase === "updating" ||
       (fromToast && (update.phase === "done" || update.phase === "failed")));
   const failed = update.phase === "failed" && update.failure;
+  const launchFailed = !welcomeOpen && !visible && launch.failed;
   return (
     <div className="umm-toast-layer">
       <AnimatePresence>
+        {launchFailed && (
+          <motion.section
+            key="launch-toast"
+            className="umm-toast umm-toast-failed"
+            role="alert"
+            aria-label={t("launch.toast.label")}
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] } }}
+            exit={{ opacity: 0, y: "150%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
+          >
+            <Icon name="alert" size={17} className="text-warning" />
+            <strong>{t("launch.toast.failedTitle")}</strong>
+            <span className="umm-toast-hint">{t("launch.toast.failedHint")}</span>
+            <span className="umm-toast-actions">
+              <Button variant="ghost" size="small" onClick={launch.dismissFailure}>
+                {t("common.close")}
+              </Button>
+              <Button
+                variant="primary"
+                size="small"
+                onClick={() => {
+                  void launch.startLaunch(api);
+                }}
+              >
+                {t("umm.action.retry")}
+              </Button>
+            </span>
+          </motion.section>
+        )}
         {visible && installation && (
           <motion.section
             key="umm-toast"
@@ -107,14 +153,57 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             ) : update.phase === "updating" ? (
               <>
                 <Icon name="loading" size={17} className="animate-spin text-brand-text" />
-                <strong>{t("umm.update.updatingTitle")}</strong>
-                <span className="umm-toast-hint">{t("umm.update.updatingHint")}</span>
+                <strong>
+                  {t(
+                    update.step === "quit"
+                      ? "launch.toast.quitting"
+                      : update.step === "relaunch"
+                        ? "launch.toast.relaunching"
+                        : update.kind === "option"
+                          ? "launch.running"
+                          : "umm.update.updatingTitle",
+                  )}
+                </strong>
+                <span className="umm-toast-hint">
+                  {t(
+                    update.step === "quit"
+                      ? "launch.toast.quittingHint"
+                      : "umm.update.updatingHint",
+                  )}
+                </span>
               </>
             ) : update.phase === "done" ? (
               <>
                 <Icon name="check" size={17} className="text-success" />
-                <strong>{t("umm.update.doneTitle")}</strong>
-                <span className="umm-toast-hint">{shortVersion(installation.version)}</span>
+                <strong>
+                  {t(update.kind === "option" ? "launch.toast.optionDone" : "umm.update.doneTitle")}
+                </strong>
+                <span className="umm-toast-hint">
+                  {installation.launch?.required
+                    ? t("launch.toast.steamHint")
+                    : shortVersion(installation.version)}
+                </span>
+              </>
+            ) : optionMissing ? (
+              <>
+                <Icon name="sliders" size={17} className="text-warning" />
+                <strong>{t("launch.toast.missingTitle")}</strong>
+                <span className="umm-toast-hint">{t("launch.toast.missingHint")}</span>
+                <span className="umm-toast-actions">
+                  <Button variant="ghost" size="small" onClick={update.dismiss}>
+                    {t("umm.update.later")}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="small"
+                    disabled={locked}
+                    onClick={() => {
+                      void update.start("toast", "option");
+                    }}
+                  >
+                    {t("launch.toast.add")}
+                  </Button>
+                </span>
               </>
             ) : (
               <>

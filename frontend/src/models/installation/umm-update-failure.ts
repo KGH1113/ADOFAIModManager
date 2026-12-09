@@ -12,6 +12,8 @@ export type UmmFailureCode =
   | "game_files_invalid"
   | "app_files_missing"
   | "launch_unverified"
+  | "steam_running"
+  | "loader_conflict"
   | "engine_timeout"
   | "elevation_cancelled"
   | "unknown";
@@ -27,6 +29,8 @@ const engineCodes = new Set<string>([
   "game_files_invalid",
   "app_files_missing",
   "launch_unverified",
+  "steam_running",
+  "loader_conflict",
   "unknown",
 ]);
 
@@ -164,6 +168,12 @@ export function guideFor(failure: UmmFailure, platform: string): UmmFailureGuide
       return guide("app_files_missing", 2, ["downloadPage"]);
     case "launch_unverified":
       return guide("launch_unverified", 3, ["retry"]);
+    case "steam_running":
+      return guide(platform === "linux" ? "steam_running_linux" : "steam_running", 2, ["retry"]);
+    case "loader_conflict":
+      return guide("loader_conflict", 3, ["retry", "openGameFolder"], {
+        file: failure.path?.split(/[\\/]/).pop() || "run.sh",
+      });
     case "engine_timeout":
       return guide("engine_timeout", 2, ["retry", "refresh"]);
     case "elevation_cancelled":

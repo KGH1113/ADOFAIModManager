@@ -22,6 +22,27 @@ export const inspectionSchema = z.object({
   version: z.string(),
   alreadyInstalled: z.boolean(),
 });
+export const steamAccountSchema = z.object({
+  id: z.string(),
+  accountName: z.string().nullish(),
+  personaName: z.string().nullish(),
+  mostRecent: z.boolean().default(false),
+  hasGame: z.boolean().default(false),
+});
+/** Steam's launch option, which UnityDoorstop needs on macOS and Linux (including Proton). */
+export const launchSchema = z.object({
+  required: z.boolean(),
+  proton: z.boolean().default(false),
+  state: z.enum(["notRequired", "set", "missing", "unknown"]).catch("unknown"),
+  steamFound: z.boolean().default(false),
+  steamRunning: z.boolean().default(false),
+  accounts: z.array(steamAccountSchema).default([]),
+  selectedAccount: z.string().nullish(),
+  accountAmbiguous: z.boolean().default(false),
+  current: z.string().nullish(),
+  option: z.string().nullish(),
+  reason: z.string().nullish(),
+});
 export const engineResponseSchema = z.object({
   ok: z.boolean(),
   ummShortcut: z
@@ -39,6 +60,12 @@ export const engineResponseSchema = z.object({
   gameRunning: z.boolean().default(false),
   bundledVersion: z.string().nullish(),
   ummUpdateAvailable: z.boolean().default(false),
+  steamRunning: z.boolean().nullish(),
+  bundledDoorstopVersion: z.string().nullish(),
+  launch: launchSchema.optional(),
+  launchOptionResult: z.object({ outcome: z.string(), reason: z.string().nullish() }).optional(),
+  gameFilesRestored: z.boolean().nullish(),
+  assemblyPatchKept: z.boolean().nullish(),
   status: z
     .object({
       gameRoot: z.string().optional(),
@@ -52,6 +79,9 @@ export const engineResponseSchema = z.object({
       managerInstalled: z.boolean().optional(),
       managerVersion: z.string().nullish(),
       hasBackup: z.boolean().optional(),
+      doorstopInstalled: z.boolean().optional(),
+      assemblyPatchKept: z.boolean().optional(),
+      doorstopVersion: z.string().nullish(),
       backupPath: z.string().optional(),
       warning: z.string().nullish(),
       steamBranch: z.string().nullish(),
@@ -80,3 +110,4 @@ export const engineResponseSchema = z.object({
 });
 export type EngineResponseDto = z.infer<typeof engineResponseSchema>;
 export type InstalledModDto = z.infer<typeof installedModSchema>;
+export type LaunchDto = z.infer<typeof launchSchema>;

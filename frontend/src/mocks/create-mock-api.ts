@@ -1,6 +1,7 @@
 import type { AppApi } from "@/api/app-api";
 import { mapCatalogDetail, mapCatalogMod, tufDownloadUrl } from "@/models/catalog/catalog-model";
 import type { Installation } from "@/models/installation/installation-model";
+import type { LaunchInfo } from "@/models/installation/launch-option";
 import {
   copyKeyLayouts,
   defaultKeyLayouts,
@@ -47,17 +48,61 @@ function previewFailure(code: string) {
     requiredBytes: code === "disk_full" ? 10_300_000 : null,
   });
 }
+/**
+ * How the preview treats Steam's launch option. "windows" needs none. "steam" is macOS:
+ * Steam runs and has to quit while AMM writes the option. `accounts` above 1 asks which
+ * account, `stuck` keeps Steam from quitting, and `reason` makes AMM unable to write it.
+ */
+export interface MockLaunch {
+  mode: "windows" | "steam";
+  accounts?: number;
+  stuck?: boolean;
+  reason?: string | null;
+  /** How long Steam takes to quit or start; tests use 0. */
+  delayMs?: number;
+}
 // `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
 // `ummFailure` makes the first update fail with that engine code.
 export function createMockApi({
   outdatedUmm = false,
   ummFailure = null,
+  launch: launchMode = { mode: "windows" },
 }: {
   outdatedUmm?: boolean;
   ummFailure?: string | null;
+  launch?: MockLaunch;
 } = {}): AppApi {
   let failNext = ummFailure;
   let runningChecks = 0;
+  const unix = launchMode.mode === "steam";
+  let steamRunning = unix;
+  let optionSet = false;
+  let gameUntil = 0;
+  const STEAM_DELAY_MS = launchMode.delayMs ?? 1_200;
+  const later = (ms: number, act: () => void) => setTimeout(act, ms);
+  const launchInfo = (accountId?: string | null): LaunchInfo => {
+    const accounts = Array.from({ length: launchMode.accounts ?? 1 }, (_, index) => ({
+      id: String(index + 1),
+      name: index === 0 ? "Planet" : `Planet ${index + 1}`,
+      accountName: index === 0 ? "planet" : `planet${index + 1}`,
+      mostRecent: (launchMode.accounts ?? 1) === 1,
+      hasGame: index === 0,
+    }));
+    const ambiguous = !accountId && accounts.length > 1;
+    return {
+      required: unix,
+      proton: false,
+      state: !unix ? "notRequired" : optionSet ? "set" : launchMode.reason ? "unknown" : "missing",
+      steamFound: true,
+      steamRunning,
+      accounts: unix ? accounts : [],
+      selectedAccount: unix && !ambiguous ? (accountId ?? "1") : null,
+      accountAmbiguous: unix && ambiguous,
+      current: unix ? "" : null,
+      option: unix ? '"/Preview/run.sh" %command%' : null,
+      reason: unix ? (ambiguous ? "steam_account_ambiguous" : (launchMode.reason ?? null)) : null,
+    };
+  };
   let game: Installation = {
     detected: true,
     gamePath: "/Preview/ADanceOfFireAndIce.app",
@@ -73,9 +118,25 @@ export function createMockApi({
     steamBranch: "public",
     alphaInstalled: false,
     gameRunning: false,
+    doorstopInstalled: false,
+    launch: launchInfo(),
+    launchResult: null,
+    gameFilesRestored: true,
+    assemblyPatchKept: false,
     mods: [],
     log: [],
   };
+  const steamRunningError = () =>
+    new ApiError("Steam is running.", "operation_failed", {
+      code: "steam_running",
+      message: "Steam is running, so it would overwrite the launch option when it quits.",
+      path: "/Preview",
+      detail: "InstallFailure: Steam is running.",
+      rolledBack: null,
+      drive: null,
+      freeBytes: null,
+      requiredBytes: null,
+    });
   const items: PreviewMod[] = Object.values(recommendations).map((item) => ({
     ...item,
     version: previewVersions[item.slug],
@@ -128,13 +189,19 @@ export function createMockApi({
       install: async () => {},
     },
     installation: {
-      load: async () => ({ ...game, gameRunning: runningChecks > 0 }),
+      load: async (_, accountId) => ({
+        ...game,
+        launch: launchInfo(accountId),
+        launchResult: null,
+        gameRunning: runningChecks > 0 || Date.now() < gameUntil,
+      }),
       isGameRunning: async () => {
         // A previewed "game running" failure clears at the next running check.
         if (runningChecks > 0) runningChecks -= 1;
-        return runningChecks > 0;
+        return runningChecks > 0 || Date.now() < gameUntil;
       },
-      execute: async (_, action) => {
+      isSteamRunning: async () => steamRunning,
+      execute: async (_, action, options) => {
         const installing = action === "install" || action === "repair" || action === "update";
         if (action === "update" && failNext) {
           const failure = previewFailure(failNext);
@@ -142,15 +209,50 @@ export function createMockApi({
           failNext = null;
           throw failure;
         }
+        const asked = !!options?.launchOption;
+        if (unix && installing && asked && steamRunning && !optionSet) throw steamRunningError();
+        const writes =
+          unix &&
+          installing &&
+          !launchMode.reason &&
+          options?.launchOption !== false &&
+          !steamRunning &&
+          (asked || !launchInfo().accountAmbiguous);
+        if (writes) optionSet = true;
         game = {
           ...game,
           installed: installing,
-          injection: installing ? "assembly" : "none",
+          injection: installing ? (!unix || optionSet ? "doorstop" : "none") : "none",
+          doorstopInstalled: installing,
           version: "0.33.5.0",
           updateAvailable: false,
           hasBackup: true,
         };
-        return { ...game };
+        return {
+          ...game,
+          launch: launchInfo(
+            asked && options?.launchOption ? options.launchOption.accountId : null,
+          ),
+          launchResult: !unix
+            ? { outcome: "notRequired", reason: null }
+            : optionSet
+              ? { outcome: "set", reason: null }
+              : launchMode.reason
+                ? { outcome: "manual", reason: launchMode.reason }
+                : { outcome: "skipped", reason: null },
+        };
+      },
+      setLaunchOption: async (_, accountId) => {
+        if (steamRunning) throw steamRunningError();
+        if (!launchMode.reason) optionSet = true;
+        game = { ...game, injection: optionSet ? "doorstop" : game.injection };
+        return {
+          ...game,
+          launch: launchInfo(accountId),
+          launchResult: optionSet
+            ? { outcome: "set", reason: null }
+            : { outcome: "manual", reason: launchMode.reason ?? null },
+        };
       },
     },
     mods: {
@@ -267,7 +369,15 @@ export function createMockApi({
       chooseGame: async () => game.gamePath,
       chooseArchive: async () => "/Preview/mod.zip",
       openUrl: async () => {},
-      openSystemLink: async () => {},
+      openSystemLink: async (target) => {
+        if (target === "steam_exit" && !launchMode.stuck)
+          later(STEAM_DELAY_MS, () => (steamRunning = false));
+        if (target === "steam_open") later(STEAM_DELAY_MS, () => (steamRunning = true));
+        if (target === "steam_run") {
+          later(STEAM_DELAY_MS, () => (steamRunning = true));
+          later(STEAM_DELAY_MS * 2, () => (gameUntil = Date.now() + 20_000));
+        }
+      },
       reveal: async () => {},
       onFiles: async () => () => {},
     },

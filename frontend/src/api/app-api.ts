@@ -14,7 +14,14 @@ export interface Runtime {
   /** The Linux package that suits this distribution, when there is a clear choice. */
   linuxPackage: "deb" | "rpm" | null;
 }
-export type SystemLink = "steam_verify" | "windows_security" | "app_management";
+export type SystemLink =
+  | "steam_verify"
+  | "steam_exit"
+  | "steam_open"
+  | "steam_run"
+  | "windows_security"
+  | "windows_threat"
+  | "app_management";
 export interface DesktopApi {
   runtime(): Promise<Runtime>;
   chooseGame(platform: string): Promise<string | null>;

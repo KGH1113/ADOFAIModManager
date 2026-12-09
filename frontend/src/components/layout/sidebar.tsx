@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
+import { GameLaunchButton } from "@/components/layout/game-launch-button";
 import { Button } from "@/shared/ui/button";
 import { Icon, type IconName } from "@/shared/ui/icon";
 import type { Page } from "@/state/preferences/preferences-store";
@@ -43,6 +44,9 @@ export function Sidebar({
           </button>
         ))}
       </nav>
+      <div className="sidebar-launch">
+        <GameLaunchButton />
+      </div>
       <div className="sidebar-bottom">
         <Button
           size="icon"

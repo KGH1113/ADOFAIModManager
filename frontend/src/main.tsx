@@ -52,6 +52,16 @@ async function main() {
         outdatedUmm: new URLSearchParams(location.search).get("umm") === "old",
         // &ummError=access_denied (any engine failure code) fails the first update.
         ummFailure: new URLSearchParams(location.search).get("ummError"),
+        // macOS with Steam open by default; &launch=windows needs no launch option.
+        // &steamAccounts=2 asks for the account, &steamStuck=1 keeps Steam open, and
+        // &launchReason=steam_option_conflict (any reason code) makes AMM unable to write it.
+        launch: {
+          mode:
+            new URLSearchParams(location.search).get("launch") === "windows" ? "windows" : "steam",
+          accounts: Number(new URLSearchParams(location.search).get("steamAccounts") ?? 1),
+          stuck: new URLSearchParams(location.search).get("steamStuck") === "1",
+          reason: new URLSearchParams(location.search).get("launchReason"),
+        },
       })
     : createProductionApi(createTauriClient());
   if (preview) {

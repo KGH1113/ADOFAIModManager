@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
 import { UmmUpdateButton } from "@/components/installation/umm-update";
 import { PageTitle } from "@/components/layout/page-title";
+import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
+import { canWriteLaunchOption, needsLaunchOption } from "@/models/installation/launch-option";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Menu, MenuItem } from "@/shared/ui/dropdown-menu";
@@ -21,11 +24,25 @@ export function InstallationWorkspace() {
   const navigate = usePreferences((state) => state.navigate);
   const label = useOperations((state) => state.label);
   const [confirmation, setConfirmation] = useState<"remove" | "restore" | null>(null);
+  const update = useUmmUpdate();
+  const api = useApi();
+  const launch = game.data?.launch;
+  // A kept old patch or a missing launch option only needs Steam's launch option.
   const primary = !game.data?.installed
     ? "install"
-    : game.data.updateAvailable
-      ? "update"
-      : "repair";
+    : game.data.assemblyPatchKept && needsLaunchOption(launch)
+      ? "option"
+      : game.data.updateAvailable
+        ? "update"
+        : needsLaunchOption(launch)
+          ? "option"
+          : "repair";
+  // macOS and Linux go through the Steam steps; Windows installs directly.
+  const install = (action: "install" | "repair") => {
+    if (launch?.required) void update.start("page", action);
+    else void game.execute(action);
+  };
+  const running = update.phase === "updating";
   return (
     <div className="scroll-page">
       <PageTitle
@@ -43,6 +60,14 @@ export function InstallationWorkspace() {
           }}
           refresh={() => {
             void game.refresh();
+          }}
+          platform={game.runtime?.platform}
+          addLaunchOption={() => {
+            void update.start("page", "option");
+          }}
+          showLaunchGuide={update.openManual}
+          verifyGameFiles={() => {
+            void api.desktop.openSystemLink("steam_verify").catch(() => {});
           }}
         />
         {game.isError && (
@@ -62,14 +87,31 @@ export function InstallationWorkspace() {
         <div className="setup-actions">
           {primary === "update" ? (
             <UmmUpdateButton />
+          ) : primary === "option" ? (
+            <Button
+              variant="primary"
+              disabled={locked || game.data?.gameRunning}
+              pending={running}
+              onClick={() => {
+                if (canWriteLaunchOption(launch)) void update.start("page", "option");
+                else update.openManual(launch?.reason ?? null);
+              }}
+            >
+              <Icon name="sliders" />
+              {t(
+                running
+                  ? "launch.running"
+                  : canWriteLaunchOption(launch)
+                    ? "launch.action.add"
+                    : "launch.action.howTo",
+              )}
+            </Button>
           ) : (
             <Button
               variant="primary"
               disabled={locked || !game.data?.detected || game.data.gameRunning}
               pending={busy}
-              onClick={() => {
-                void game.execute(primary);
-              }}
+              onClick={() => install(primary)}
             >
               <Icon name={primary === "repair" ? "refresh" : "download"} />
               {label ? t(label) : t(primaryLabel[primary])}
@@ -85,9 +127,7 @@ export function InstallationWorkspace() {
           >
             <MenuItem
               icon="settings"
-              onSelect={() => {
-                void game.execute("repair");
-              }}
+              onSelect={() => install("repair")}
               disabled={!!game.data?.gameRunning}
             >
               {t("설치 문제 해결")}

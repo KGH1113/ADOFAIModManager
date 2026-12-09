@@ -1,7 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useApi } from "@/api/app-api-provider";
-import type { InstallationAction, InstalledMod } from "@/models/installation/installation-model";
+import {
+  type InstallationAction,
+  type InstalledMod,
+  keepLaunch,
+} from "@/models/installation/installation-model";
 import {
   GAME_RUNNING_POLL_MS,
   gameRunningKey,
@@ -62,7 +66,9 @@ export function useInstallation() {
   const path = query.data?.gamePath ?? selectedPath;
   const update = async (operation: () => ReturnType<typeof api.installation.load>) => {
     const result = await operation();
-    cache.setQueryData(installationKey(selectedPath), result);
+    cache.setQueryData(installationKey(selectedPath), (previous: typeof result | undefined) =>
+      keepLaunch(previous, result),
+    );
     await cache.invalidateQueries({ queryKey: ["logs"] });
     return result;
   };

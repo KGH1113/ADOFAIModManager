@@ -1,0 +1,96 @@
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/app-api-provider";
+import { useManager } from "@/app/manager-provider";
+import { LAUNCH_TIMEOUT_MS, useGameLaunch } from "@/hooks/installation/use-game-launch";
+import { Icon } from "@/shared/ui/icon";
+import { useGameLaunchStore } from "@/state/installation/game-launch-store";
+
+const STEAM_POLL_MS = 2_000;
+
+/** Three bars of a rhythm meter: ADOFAI is running. */
+function RhythmBars() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="4.5" y="10" width="3.5" height="10" rx="1.75" />
+      <rect x="10.25" y="4" width="3.5" height="16" rx="1.75" />
+      <rect x="16" y="12" width="3.5" height="8" rx="1.75" />
+    </svg>
+  );
+}
+
+/**
+ * "Launch game" at the bottom of the sidebar, on every OS. It starts the game through Steam,
+ * so Steam applies the launch option UnityDoorstop needs; the line under it says what happens.
+ */
+export function GameLaunchButton() {
+  const { t } = useTranslation();
+  const api = useApi();
+  const { game } = useManager();
+  const launch = useGameLaunch();
+  const running = !!game.data?.gameRunning;
+  const launching = launch.launching;
+
+  useEffect(() => {
+    if (running && useGameLaunchStore.getState().launching)
+      useGameLaunchStore.setState({ launching: null });
+  }, [running]);
+
+  useEffect(() => {
+    if (!launching) return;
+    const timeout = window.setTimeout(
+      () => useGameLaunchStore.setState({ launching: null, failed: true }),
+      Math.max(0, launching.at + LAUNCH_TIMEOUT_MS - Date.now()),
+    );
+    // "Starting Steam…" turns into "Starting the game…" once Steam is up.
+    const poll = launching.steam
+      ? undefined
+      : window.setInterval(() => {
+          void api.installation
+            .isSteamRunning()
+            .then((steam) => {
+              const current = useGameLaunchStore.getState().launching;
+              if (steam && current && !current.steam)
+                useGameLaunchStore.setState({ launching: { ...current, steam: true } });
+            })
+            .catch(() => {});
+        }, STEAM_POLL_MS);
+    return () => {
+      window.clearTimeout(timeout);
+      if (poll) window.clearInterval(poll);
+    };
+  }, [launching, api]);
+
+  if (!launch.visible) return null;
+  const { status } = launch;
+  const title = t(status === "running" ? "launch.button.running" : "launch.button.title");
+  const sub = t(`launch.button.sub.${status}`);
+  const enabled = status === "ready" || status === "noOption";
+  return (
+    <button
+      type="button"
+      className="game-launch"
+      data-status={status}
+      disabled={!enabled}
+      aria-label={`${title}, ${sub}`}
+      onClick={() => void launch.press(api)}
+      data-testid="game-launch"
+    >
+      <span className="game-launch-icon">
+        {status === "running" ? (
+          <RhythmBars />
+        ) : status === "steam" || status === "starting" ? (
+          <Icon name="loading" size={18} className="animate-spin" />
+        ) : status === "busy" ? (
+          <Icon name="clock" size={18} />
+        ) : (
+          <Icon name="play" size={18} />
+        )}
+      </span>
+      <span className="game-launch-text">
+        <strong>{title}</strong>
+        <small>{sub}</small>
+      </span>
+    </button>
+  );
+}

@@ -1,4 +1,5 @@
 import type { EngineResponseDto, InstalledModDto } from "@/schemas/engine/engine-schema";
+import { mapLaunch, mapLaunchResult } from "./launch-option";
 import { shortVersion } from "./umm-update-failure";
 export type InstalledMod = InstalledModDto;
 export type Installation = ReturnType<typeof mapInstallation>;
@@ -14,7 +15,9 @@ function readInjection(value: string | null | undefined, hookInstalled: boolean 
 }
 export function mapInstallation(dto: EngineResponseDto) {
   const injection = readInjection(dto.status?.injectionMethod, dto.status?.hookInstalled);
-  const installed = injection !== "none" && !!dto.status?.managerInstalled;
+  const doorstopInstalled = !!dto.status?.doorstopInstalled;
+  // On macOS and Linux Doorstop's files are installed before Steam's launch option starts them.
+  const installed = !!dto.status?.managerInstalled && (injection !== "none" || doorstopInstalled);
   return {
     detected: dto.detected,
     gamePath: dto.status?.appPath ?? null,
@@ -31,9 +34,22 @@ export function mapInstallation(dto: EngineResponseDto) {
     steamBranch: dto.status?.steamBranch ?? null,
     alphaInstalled: dto.status?.alphaInstalled ?? false,
     gameRunning: dto.gameRunning,
+    doorstopInstalled,
+    /** Only status, install and launch option responses carry it; see keepLaunch. */
+    launch: mapLaunch(dto.launch),
+    launchResult: mapLaunchResult(dto.launchOptionResult),
+    /** False when the old assembly patch could only be removed in place, not restored. */
+    gameFilesRestored: dto.gameFilesRestored ?? true,
+    /** The old assembly patch still starts UMM until Steam's launch option is in. */
+    assemblyPatchKept: dto.status?.assemblyPatchKept ?? dto.assemblyPatchKept ?? false,
     mods: dto.mods.filter((mod) => mod.installed),
     log: dto.log,
   };
+}
+
+/** Mod responses leave out Steam's launch status; keep the last one instead of losing it. */
+export function keepLaunch(previous: Installation | undefined, next: Installation): Installation {
+  return next.launch || !previous?.launch ? next : { ...next, launch: previous.launch };
 }
 
 /** "0.32.5 → 0.33.5", or only the new version when the installed one is unknown or the same. */

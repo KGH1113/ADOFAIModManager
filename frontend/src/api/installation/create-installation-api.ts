@@ -8,17 +8,29 @@ export function createInstallationApi(
   client: DesktopClient,
 ): InstallationApi {
   return {
-    load: async (gamePath) => mapInstallation(await engine("status", gamePath)),
+    load: async (gamePath, accountId) =>
+      mapInstallation(await engine("status", gamePath, accountId ? { accountId } : {})),
     isGameRunning: async () => z.boolean().parse(await client.invoke("game_running")),
-    execute: async (gamePath, action, options) =>
-      mapInstallation(
+    isSteamRunning: async () => z.boolean().parse(await client.invoke("steam_running")),
+    execute: async (gamePath, action, options) => {
+      const launch = options?.launchOption;
+      return mapInstallation(
         // Every install writes the bundled payload, so an update is a plain install.
         await engine(
           action === "repair" || action === "update" ? "install" : action,
           gamePath,
-          { forcePayload: action === "repair" },
-          options,
+          {
+            forcePayload: action === "repair",
+            ...(launch === undefined ? {} : { launchOption: launch }),
+            ...(typeof launch === "object" && launch.accountId
+              ? { accountId: launch.accountId }
+              : {}),
+          },
+          { elevated: options?.elevated },
         ),
-      ),
+      );
+    },
+    setLaunchOption: async (gamePath, accountId) =>
+      mapInstallation(await engine("setlaunchoption", gamePath, accountId ? { accountId } : {})),
   };
 }

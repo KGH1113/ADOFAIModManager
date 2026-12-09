@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiProvider } from "@/api/app-api-provider";
 import i18n from "@/i18n/i18n";
 import { createMockApi } from "@/mocks/create-mock-api";
+import { initialGameLaunchState, useGameLaunchStore } from "@/state/installation/game-launch-store";
 import { initialUmmUpdateState, useUmmUpdateStore } from "@/state/installation/umm-update-store";
 import { useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
@@ -15,6 +16,7 @@ beforeEach(async () => {
   localStorage.clear();
   useOperations.setState({ label: null, error: null, notice: null });
   useUmmUpdateStore.setState(initialUmmUpdateState);
+  useGameLaunchStore.setState(initialGameLaunchState);
   usePreferences.setState({
     hydrated: true,
     language: "en",
@@ -241,6 +243,99 @@ describe("desktop user journeys", () => {
     expect(useOperations.getState().notice).toBe("umm.update.done");
     act(() => usePreferences.setState({ page: "mods" }));
     expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull();
+  });
+  it("quits Steam before writing the launch option on macOS and starts it again", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ outdatedUmm: true, launch: { mode: "steam", delayMs: 0 } });
+    const execute = vi.spyOn(api.installation, "execute");
+    const links = vi.spyOn(api.desktop, "openSystemLink");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    await user.click(within(toast).getByRole("button", { name: "Update" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "AMM needs to quit Steam for a moment",
+    });
+    expect(within(dialog).getByText('"/Preview/run.sh" %command%')).toBeTruthy();
+    expect(execute).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Quit Steam and update" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(path, "update", {
+        elevated: false,
+        launchOption: { accountId: null },
+      }),
+    );
+    expect(links).toHaveBeenCalledWith("steam_exit");
+    await waitFor(() => expect(links).toHaveBeenCalledWith("steam_open"));
+    expect(await screen.findByText("Launch the game through Steam")).toBeTruthy();
+  });
+  it("asks which Steam account gets the option when there are several", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({
+      outdatedUmm: true,
+      launch: { mode: "steam", accounts: 2, delayMs: 0 },
+    });
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    await user.click(within(toast).getByRole("button", { name: "Update" }));
+    const picker = await screen.findByRole("dialog", {
+      name: "Which Steam account should get it?",
+    });
+    await user.click(within(picker).getByRole("radio", { name: /Planet 2/ }));
+    await user.click(within(picker).getByRole("button", { name: "Use this account" }));
+    const quit = await screen.findByRole("dialog", {
+      name: "AMM needs to quit Steam for a moment",
+    });
+    await user.click(within(quit).getByRole("button", { name: "Quit Steam and update" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(path, "update", {
+        elevated: false,
+        launchOption: { accountId: "2" },
+      }),
+    );
+    // Let the run finish so nothing carries over into the next test.
+    expect(await screen.findByText("Launch the game through Steam")).toBeTruthy();
+  });
+  it("launches the game through Steam from the sidebar", async () => {
+    const api = createMockApi({ outdatedUmm: true, launch: { mode: "windows", delayMs: 0 } });
+    const links = vi.spyOn(api.desktop, "openSystemLink");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", {
+      name: "Launch game, Launches through Steam",
+    });
+    await user.click(button);
+    expect(links).toHaveBeenCalledWith("steam_run");
+    expect(
+      await screen.findByRole("button", {
+        name: /^(Launch game, Starting Steam…|Launch game, Starting the game…|Game running, Open now)$/,
+      }),
+    ).toBeTruthy();
+  });
+  it("warns before launching without Steam's launch option and can add it first", async () => {
+    const api = createMockApi({ launch: { mode: "steam", delayMs: 0 } });
+    // Doorstop is installed, but the person still has to paste the launch option.
+    await api.installation.execute("/Preview/ADanceOfFireAndIce.app", "install", {
+      launchOption: false,
+    });
+    const links = vi.spyOn(api.desktop, "openSystemLink");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    expect(await screen.findByText("The Steam launch option is missing")).toBeTruthy();
+    await user.click(
+      await screen.findByRole("button", { name: "Launch game, Starts without mods" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Without the launch option the game starts without mods",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Launch without mods" }));
+    await waitFor(() => expect(links).toHaveBeenCalledWith("steam_run"));
   });
   it("keeps the update off while ADOFAI runs and turns it on once the game quits", async () => {
     const api = createMockApi({ outdatedUmm: true });
