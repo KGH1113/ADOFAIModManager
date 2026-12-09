@@ -783,5 +783,10 @@
   "umm.failure.loader_conflict.reason": "게임 폴더의 {{file}}을 다른 모드 로더나 도구가 쓰고 있어서 아무것도 바꾸지 않았어요.",
   "umm.failure.loader_conflict.step1": "BepInEx 같은 다른 모드 로더를 쓰고 있다면 먼저 그 로더를 지워요.",
   "umm.failure.loader_conflict.step2": "직접 만든 파일이라면 이름을 바꾸거나 다른 곳으로 옮겨요.",
-  "umm.failure.loader_conflict.step3": "다시 시도를 눌러요."
+  "umm.failure.loader_conflict.step3": "다시 시도를 눌러요.",
+  "launch.row.manualLater": "설치한 뒤 직접 넣어야 해요",
+  "launch.manual.notSteam": "고른 폴더가 Steam 라이브러리 밖에 있다면, Steam으로 설치한 얼불춤 폴더를 고르면 AMM이 시작 옵션을 넣어요. Snap처럼 흔하지 않은 방식으로 설치한 Steam이라면 아래 내용을 붙여 넣어요.",
+  "launch.manual.chooseGame": "게임 폴더 바꾸기",
+  "launch.toast.keptTitle": "Steam 시작 옵션을 넣어야 해요",
+  "launch.toast.keptHint": "넣으면 업데이트가 끝나요"
 }

@@ -14,6 +14,7 @@ export function createInstallationApi(
     isSteamRunning: async () => z.boolean().parse(await client.invoke("steam_running")),
     execute: async (gamePath, action, options) => {
       const launch = options?.launchOption;
+      const accountId = (typeof launch === "object" && launch.accountId) || options?.accountId;
       return mapInstallation(
         // Every install writes the bundled payload, so an update is a plain install.
         await engine(
@@ -22,9 +23,7 @@ export function createInstallationApi(
           {
             forcePayload: action === "repair",
             ...(launch === undefined ? {} : { launchOption: launch }),
-            ...(typeof launch === "object" && launch.accountId
-              ? { accountId: launch.accountId }
-              : {}),
+            ...(accountId ? { accountId } : {}),
           },
           { elevated: options?.elevated },
         ),

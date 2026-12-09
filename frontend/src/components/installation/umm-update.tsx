@@ -8,7 +8,7 @@ import { DOWNLOAD_PAGE } from "@/components/updates/appimage-migration";
 import { useGameLaunch } from "@/hooks/installation/use-game-launch";
 import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
 import { describeUmmUpdate, type Installation } from "@/models/installation/installation-model";
-import { needsLaunchOption } from "@/models/installation/launch-option";
+import { canWriteLaunchOption, needsLaunchOption } from "@/models/installation/launch-option";
 import {
   guideFor,
   shortVersion,
@@ -63,15 +63,20 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
   const api = useApi();
   const launch = useGameLaunch();
   const installation = game.data;
-  const offer = update.phase === "idle" && !!installation?.updateAvailable && !update.dismissed;
+  // The old patch was kept on purpose: only the launch option is left, not the whole update.
+  const kept =
+    !!installation?.installed &&
+    installation.assemblyPatchKept &&
+    needsLaunchOption(installation.launch);
+  const offer =
+    update.phase === "idle" && !!installation?.updateAvailable && !kept && !update.dismissed;
   // Doorstop is in place but Steam's launch option is not, so Steam starts the game without mods.
   const optionMissing =
     update.phase === "idle" &&
     !update.dismissed &&
     !!installation?.installed &&
-    !installation.updateAvailable &&
     needsLaunchOption(installation.launch) &&
-    installation.launch?.state === "missing" &&
+    (kept || (!installation.updateAvailable && installation.launch?.state === "missing")) &&
     update.dialog === null;
   const fromToast = update.source === "toast";
   // The install page explains the update itself, so the toast slides away there.
@@ -187,8 +192,10 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             ) : optionMissing ? (
               <>
                 <Icon name="sliders" size={17} className="text-warning" />
-                <strong>{t("launch.toast.missingTitle")}</strong>
-                <span className="umm-toast-hint">{t("launch.toast.missingHint")}</span>
+                <strong>{t(kept ? "launch.toast.keptTitle" : "launch.toast.missingTitle")}</strong>
+                <span className="umm-toast-hint">
+                  {t(kept ? "launch.toast.keptHint" : "launch.toast.missingHint")}
+                </span>
                 <span className="umm-toast-actions">
                   <Button variant="ghost" size="small" onClick={update.dismiss}>
                     {t("umm.update.later")}
@@ -196,9 +203,11 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
                   <Button
                     variant="primary"
                     size="small"
-                    disabled={locked}
+                    disabled={locked || installation.gameRunning}
                     onClick={() => {
-                      void update.start("toast", "option");
+                      if (canWriteLaunchOption(installation.launch))
+                        void update.start("toast", "option");
+                      else update.openManual(installation.launch?.reason ?? null);
                     }}
                   >
                     {t("launch.toast.add")}

@@ -1,11 +1,16 @@
 import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { InstallationApi } from "@/api/installation/installation-api";
 import type { Installation } from "@/models/installation/installation-model";
+import { useUmmUpdateStore } from "./umm-update-store";
 export const installationKey = (path: string | null) => ["installation", path] as const;
 export const installationQuery = (api: InstallationApi, path: string | null) =>
   queryOptions({
     queryKey: installationKey(path),
-    queryFn: () => api.load(path),
+    // Once the person picked a Steam account for this game, every status reads that account.
+    queryFn: () => {
+      const { accountId, accountPath } = useUmmUpdateStore.getState();
+      return api.load(path, accountPath !== null && accountPath === path ? accountId : null);
+    },
     staleTime: 15_000,
     retry: 1,
   });

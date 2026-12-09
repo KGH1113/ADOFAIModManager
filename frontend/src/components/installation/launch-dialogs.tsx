@@ -228,6 +228,9 @@ function ManualOptionDialog({ update }: { update: UmmUpdate }) {
       )}`}
       className="launch-dialog launch-manual"
     >
+      {reason === "steam_not_found" && (
+        <p className="launch-dialog-note">{t("launch.manual.notSteam")}</p>
+      )}
       <p className="umm-failure-label">{t("umm.failure.stepsTitle")}</p>
       <ol className="umm-failure-steps">
         <li>{t("launch.manual.step1")}</li>
@@ -253,6 +256,17 @@ function ManualOptionDialog({ update }: { update: UmmUpdate }) {
         {t("launch.manual.after")}
       </p>
       <div className="dialog-actions">
+        {reason === "steam_not_found" && (
+          <Button
+            onClick={() => {
+              setCopied(false);
+              update.closeDialog();
+              void game.chooseGame();
+            }}
+          >
+            {t("launch.manual.chooseGame")}
+          </Button>
+        )}
         <Button
           variant="primary"
           onClick={() => {

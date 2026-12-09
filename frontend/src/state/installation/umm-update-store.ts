@@ -23,8 +23,13 @@ interface UmmUpdateState {
   detailsOpen: boolean;
   step: LaunchStep | null;
   dialog: LaunchDialog | null;
-  /** The Steam account the person picked when there was more than one. */
+  /** The Steam account the person picked when there was more than one, for `accountPath`'s game. */
   accountId: string | null;
+  accountPath: string | null;
+  /** This run holds the operations lock, from closing Steam until the engine is done. */
+  reserved: boolean;
+  /** The first Steam check of a start is under way; a second start waits for it. */
+  starting: boolean;
   /** AMM closed Steam for this run, so it starts Steam again at the end. */
   quitSteam: boolean;
   /** Why the person has to paste the launch option: an engine reason, or "skipped". */
@@ -48,6 +53,9 @@ export const initialUmmUpdateState: UmmUpdateState = {
   step: null,
   dialog: null,
   accountId: null,
+  accountPath: null,
+  reserved: false,
+  starting: false,
   quitSteam: false,
   manualReason: null,
   restoreInexact: false,

@@ -9,6 +9,8 @@ export interface ExecuteOptions {
    * when Steam happens to be closed.
    */
   launchOption?: { accountId?: string | null } | false;
+  /** The Steam account the person picked, so the response reads that account's option. */
+  accountId?: string | null;
 }
 
 export interface InstallationApi {

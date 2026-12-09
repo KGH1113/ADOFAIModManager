@@ -101,7 +101,7 @@ internal sealed class EngineRequestHandler(
         var bundled = ReadBundledPayload(payloadDir);
         InstallResult? installResult = null;
         LaunchOptionResult? launchResult = null;
-        if (action is "install" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
+        if (action is "install" or "setlaunchoption" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
         {
             if (processProbe.IsRunning()) throw new InvalidOperationException(InstallFailureCode.GameRunning);
         }

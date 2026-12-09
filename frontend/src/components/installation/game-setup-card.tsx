@@ -40,8 +40,11 @@ function overviewKeys(
 function launchRow(installation: Installation | undefined, launch: LaunchInfo) {
   if (launch.state === "set")
     return { text: "launch.row.set", tone: "success", action: null } as const;
+  // Pasting before UMM's run.sh exists would point Steam at a file that is not there yet.
   if (!canWriteLaunchOption(launch))
-    return { text: "launch.row.manual", tone: "warning", action: "howTo" } as const;
+    return installation?.installed
+      ? ({ text: "launch.row.manual", tone: "warning", action: "howTo" } as const)
+      : ({ text: "launch.row.manualLater", tone: "warning", action: null } as const);
   if (installation?.installed && !installation.updateAvailable)
     return { text: "launch.row.missing", tone: "warning", action: "add" } as const;
   if (installation?.installed && installation.assemblyPatchKept)
@@ -250,7 +253,11 @@ export function GameSetupCard({
                 <p>{t(row.text)}</p>
               </div>
               {row.action === "add" && addLaunchOption && (
-                <Button size="small" onClick={addLaunchOption} disabled={busy}>
+                <Button
+                  size="small"
+                  onClick={addLaunchOption}
+                  disabled={busy || installation?.gameRunning}
+                >
                   {t("launch.row.add")}
                 </Button>
               )}

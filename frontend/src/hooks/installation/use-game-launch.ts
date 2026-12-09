@@ -1,7 +1,7 @@
 import type { AppApi } from "@/api/app-api";
 import { useManager } from "@/app/manager-provider";
 import { needsLaunchOption } from "@/models/installation/launch-option";
-import { useGameLaunchStore } from "@/state/installation/game-launch-store";
+import { startGameLaunch, useGameLaunchStore } from "@/state/installation/game-launch-store";
 import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
 
 /** How long the game gets to show up after Steam was asked to start it. */
@@ -39,15 +39,7 @@ export function useGameLaunch() {
           : "ready";
 
   /** Asks Steam to start the game; the running check takes it from there. */
-  const startLaunch = async (api: AppApi) => {
-    const steam = await api.installation.isSteamRunning().catch(() => true);
-    set({ launching: { steam, at: Date.now() }, failed: false });
-    try {
-      await api.desktop.openSystemLink("steam_run");
-    } catch {
-      set({ launching: null, failed: true });
-    }
-  };
+  const startLaunch = (api: AppApi) => startGameLaunch(api);
 
   return {
     ...state,

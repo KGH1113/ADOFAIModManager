@@ -219,13 +219,26 @@ export function createMockApi({
           !steamRunning &&
           (asked || !launchInfo().accountAmbiguous);
         if (writes) optionSet = true;
+        // Like the engine, keep the old assembly patch until Steam's launch option is in.
+        const kept =
+          unix &&
+          installing &&
+          !optionSet &&
+          (game.injection === "assembly" || game.assemblyPatchKept);
         game = {
           ...game,
           installed: installing,
-          injection: installing ? (!unix || optionSet ? "doorstop" : "none") : "none",
+          injection: kept
+            ? "assembly"
+            : installing
+              ? !unix || optionSet
+                ? "doorstop"
+                : "none"
+              : "none",
           doorstopInstalled: installing,
+          assemblyPatchKept: kept,
           version: "0.33.5.0",
-          updateAvailable: false,
+          updateAvailable: kept,
           hasBackup: true,
         };
         return {
@@ -245,7 +258,12 @@ export function createMockApi({
       setLaunchOption: async (_, accountId) => {
         if (steamRunning) throw steamRunningError();
         if (!launchMode.reason) optionSet = true;
-        game = { ...game, injection: optionSet ? "doorstop" : game.injection };
+        game = {
+          ...game,
+          injection: optionSet ? "doorstop" : game.injection,
+          assemblyPatchKept: optionSet ? false : game.assemblyPatchKept,
+          updateAvailable: optionSet ? false : game.updateAvailable,
+        };
         return {
           ...game,
           launch: launchInfo(accountId),

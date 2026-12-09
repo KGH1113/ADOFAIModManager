@@ -32,14 +32,20 @@ export function GameLaunchButton() {
   const launching = launch.launching;
 
   useEffect(() => {
-    if (running && useGameLaunchStore.getState().launching)
-      useGameLaunchStore.setState({ launching: null });
+    // A game that is running is no failed launch, even if the wait ran out while minimized.
+    if (running) useGameLaunchStore.setState({ launching: null, failed: false });
   }, [running]);
 
   useEffect(() => {
     if (!launching) return;
     const timeout = window.setTimeout(
-      () => useGameLaunchStore.setState({ launching: null, failed: true }),
+      () => {
+        // The running check pauses while the window is hidden, so ask once more before failing.
+        void api.installation
+          .isGameRunning()
+          .catch(() => false)
+          .then((started) => useGameLaunchStore.setState({ launching: null, failed: !started }));
+      },
       Math.max(0, launching.at + LAUNCH_TIMEOUT_MS - Date.now()),
     );
     // "Starting Steam…" turns into "Starting the game…" once Steam is up.

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { AppApi } from "@/api/app-api";
 
 interface GameLaunchState {
   /**
@@ -18,3 +19,17 @@ export const initialGameLaunchState: GameLaunchState = {
 };
 
 export const useGameLaunchStore = create<GameLaunchState>(() => initialGameLaunchState);
+
+/**
+ * Asks Steam to start the game and tracks it until the running check sees it, for the sidebar
+ * button and for "add the launch option and launch".
+ */
+export async function startGameLaunch(api: AppApi) {
+  const steam = await api.installation.isSteamRunning().catch(() => true);
+  useGameLaunchStore.setState({ launching: { steam, at: Date.now() }, failed: false });
+  try {
+    await api.desktop.openSystemLink("steam_run");
+  } catch {
+    useGameLaunchStore.setState({ launching: null, failed: true });
+  }
+}

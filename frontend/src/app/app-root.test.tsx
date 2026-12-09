@@ -295,10 +295,37 @@ describe("desktop user journeys", () => {
       expect(execute).toHaveBeenCalledWith(path, "update", {
         elevated: false,
         launchOption: { accountId: "2" },
+        accountId: "2",
       }),
     );
     // Let the run finish so nothing carries over into the next test.
     expect(await screen.findByText("Launch the game through Steam")).toBeTruthy();
+  });
+  it("offers only the launch option when the old patch was kept on purpose", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ outdatedUmm: true, launch: { mode: "steam", delayMs: 0 } });
+    // The update ran with Steam open, so UMM is new but the old patch still loads the mods.
+    await api.installation.execute(path, "update", { launchOption: false });
+    const setOption = vi.spyOn(api.installation, "setLaunchOption");
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "UMM update" });
+    expect(within(toast).getByText("Steam needs the launch option")).toBeTruthy();
+    expect(within(toast).queryByText("A UMM update is available")).toBeNull();
+    // The sidebar still launches with mods, through the old patch.
+    expect(
+      screen.getByRole("button", { name: "Launch game, Launches through Steam" }),
+    ).toBeTruthy();
+    await user.click(within(toast).getByRole("button", { name: "Add" }));
+    const quit = await screen.findByRole("dialog", {
+      name: "AMM needs to quit Steam for a moment",
+    });
+    await user.click(within(quit).getByRole("button", { name: "Quit Steam and add it" }));
+    await waitFor(() => expect(setOption).toHaveBeenCalledWith(path, null));
+    expect(execute).not.toHaveBeenCalled();
+    expect(await screen.findByText("Launch option added")).toBeTruthy();
   });
   it("launches the game through Steam from the sidebar", async () => {
     const api = createMockApi({ outdatedUmm: true, launch: { mode: "windows", delayMs: 0 } });

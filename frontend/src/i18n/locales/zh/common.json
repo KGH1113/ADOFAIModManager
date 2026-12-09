@@ -783,5 +783,10 @@
   "umm.failure.loader_conflict.reason": "游戏文件夹中的 {{file}} 正被其他模组加载器或工具使用，因此没有做任何更改。",
   "umm.failure.loader_conflict.step1": "如果正在使用 BepInEx 等其他模组加载器，请先将其删除。",
   "umm.failure.loader_conflict.step2": "如果是你自己创建的文件，请重命名或移到其他位置。",
-  "umm.failure.loader_conflict.step3": "点击“重试”。"
+  "umm.failure.loader_conflict.step3": "点击“重试”。",
+  "launch.row.manualLater": "安装后需要手动添加",
+  "launch.manual.notSteam": "如果所选文件夹不在 Steam 库中，请选择通过 Steam 安装的冰与火之舞文件夹，AMM 会自动添加启动选项。如果 Steam 是用 Snap 等不常见的方式安装的，请粘贴下面的内容。",
+  "launch.manual.chooseGame": "更改游戏文件夹",
+  "launch.toast.keptTitle": "需要添加 Steam 启动选项",
+  "launch.toast.keptHint": "添加后更新即完成"
 }

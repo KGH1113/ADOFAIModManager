@@ -783,5 +783,10 @@
   "umm.failure.loader_conflict.reason": "{{file}} in the game folder belongs to another mod loader or tool, so nothing was changed.",
   "umm.failure.loader_conflict.step1": "If you use another mod loader such as BepInEx, remove it first.",
   "umm.failure.loader_conflict.step2": "If you made the file yourself, rename it or move it elsewhere.",
-  "umm.failure.loader_conflict.step3": "Choose Try again."
+  "umm.failure.loader_conflict.step3": "Choose Try again.",
+  "launch.row.manualLater": "Needs to be added by hand after the install",
+  "launch.manual.notSteam": "If the chosen folder is outside your Steam library, choose the ADOFAI folder Steam installed and AMM adds the option itself. If Steam was installed in an unusual way, such as Snap, paste the option below.",
+  "launch.manual.chooseGame": "Choose game folder",
+  "launch.toast.keptTitle": "Steam needs the launch option",
+  "launch.toast.keptHint": "Adding it finishes the update"
 }

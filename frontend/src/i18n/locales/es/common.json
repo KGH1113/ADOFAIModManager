@@ -783,5 +783,10 @@
   "umm.failure.loader_conflict.reason": "{{file}} en la carpeta del juego pertenece a otro cargador de mods o herramienta, así que no se cambió nada.",
   "umm.failure.loader_conflict.step1": "Si usas otro cargador de mods como BepInEx, quítalo primero.",
   "umm.failure.loader_conflict.step2": "Si creaste tú el archivo, cámbiale el nombre o muévelo.",
-  "umm.failure.loader_conflict.step3": "Elige Reintentar."
+  "umm.failure.loader_conflict.step3": "Elige Reintentar.",
+  "launch.row.manualLater": "Habrá que añadirla a mano tras instalar",
+  "launch.manual.notSteam": "Si la carpeta elegida está fuera de tu biblioteca de Steam, elige la carpeta de ADOFAI que instaló Steam y AMM añadirá la opción. Si instalaste Steam de una forma poco común, como Snap, pega la opción de abajo.",
+  "launch.manual.chooseGame": "Elegir carpeta del juego",
+  "launch.toast.keptTitle": "Steam necesita la opción de inicio",
+  "launch.toast.keptHint": "Añadirla termina la actualización"
 }

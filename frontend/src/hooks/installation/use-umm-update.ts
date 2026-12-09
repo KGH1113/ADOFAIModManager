@@ -5,6 +5,7 @@ import { useManager } from "@/app/manager-provider";
 import type { Installation } from "@/models/installation/installation-model";
 import { canWriteLaunchOption } from "@/models/installation/launch-option";
 import { toUmmFailure } from "@/models/installation/umm-update-failure";
+import { startGameLaunch } from "@/state/installation/game-launch-store";
 import { installationKey, setGameRunning } from "@/state/installation/installation-queries";
 import {
   type UmmUpdateKind,
@@ -17,6 +18,8 @@ import { usePreferences } from "@/state/preferences/preferences-store";
 /** How long Steam gets to quit before the person is asked to close it themselves. */
 export const STEAM_QUIT_TIMEOUT_MS = 30_000;
 const STEAM_QUIT_POLL_MS = 1_000;
+/** One Steam check may not hold the quit wait up; an unanswered one counts as still running. */
+const STEAM_CHECK_MS = 4_000;
 
 const labels: Record<UmmUpdateKind, string> = {
   update: "umm.update.running",
@@ -32,6 +35,9 @@ const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve,
  * one place, so the toast, the install page and the sidebar show the same state. On macOS and
  * Linux it first picks the Steam account when there are several, closes Steam, and starts Steam
  * again afterwards, because Steam overwrites its launch options when it quits.
+ *
+ * The whole Steam step holds the operations lock, so no other action can slip in between
+ * closing Steam and writing the option.
  */
 export function useUmmUpdate() {
   const api = useApi();
@@ -43,19 +49,38 @@ export function useUmmUpdate() {
   const set = useUmmUpdateStore.setState;
   const store = useUmmUpdateStore.getState;
   const ignore = (promise: Promise<void>) => promise.catch(() => {});
+  const steamRunning = () =>
+    Promise.race([api.installation.isSteamRunning(), wait(STEAM_CHECK_MS).then(() => true)]).catch(
+      () => true,
+    );
+  const reserve = () => {
+    if (useOperations.getState().label) return false;
+    useOperations.setState({ label: labels[store().kind], error: null, notice: null });
+    set({ reserved: true });
+    return true;
+  };
+  const release = () => {
+    if (!store().reserved) return;
+    set({ reserved: false });
+    useOperations.setState({ label: null });
+  };
+  const account = () => (store().accountPath === path ? store().accountId : null);
 
   const run = async (options: ExecuteOptions) => {
-    const { kind, source, elevated, accountId } = store();
+    const { kind, source, elevated } = store();
     if (!path) return;
-    if (useOperations.getState().label) return;
-    useOperations.setState({ label: labels[kind], error: null, notice: null });
+    if (!store().reserved && !reserve()) return;
     set({ phase: "updating", failure: null, detailsOpen: false, dialog: null });
     if (store().quitSteam) set({ step: "install" });
     try {
       const result: Installation =
         kind === "option"
-          ? await api.installation.setLaunchOption(path, accountId)
-          : await api.installation.execute(path, kind, { elevated, ...options });
+          ? await api.installation.setLaunchOption(path, account())
+          : await api.installation.execute(path, kind, {
+              elevated,
+              ...options,
+              ...(account() ? { accountId: account() } : {}),
+            });
       cache.setQueryData(installationKey(selectedPath), result);
       await cache.invalidateQueries({ queryKey: ["logs"] });
       if (store().quitSteam) {
@@ -68,7 +93,8 @@ export function useUmmUpdate() {
         (launch.outcome === "manual" ||
           (launch.outcome === "skipped" && !!result.launch?.required));
       set({
-        phase: "done",
+        // Writing only the option did nothing when it has to be pasted, so there is nothing to finish.
+        phase: manual && kind === "option" ? "idle" : "done",
         completed: kind,
         step: null,
         quitSteam: false,
@@ -76,7 +102,7 @@ export function useUmmUpdate() {
         manualReason: manual ? (launch?.reason ?? "skipped") : null,
         dialog: manual ? "manual" : null,
       });
-      if (store().launchAfter && !manual) await ignore(api.desktop.openSystemLink("steam_run"));
+      if (store().launchAfter && !manual) await startGameLaunch(api);
       set({ launchAfter: false });
       // The toast says it is done; a page shows the usual completion notice.
       if (source === "page" && !manual)
@@ -85,9 +111,9 @@ export function useUmmUpdate() {
           .setNotice(kind === "update" ? "umm.update.done" : "operation.complete");
     } catch (error) {
       const failure = toUmmFailure(error);
-      const quit = store().quitSteam;
-      set({ step: null, quitSteam: false, launchAfter: false });
-      if (quit) await ignore(api.desktop.openSystemLink("steam_open"));
+      // Steam was closed for this run: start it again even though it failed. A retry closes it again.
+      if (store().quitSteam) await ignore(api.desktop.openSystemLink("steam_open"));
+      set({ step: null, quitSteam: false });
       if (failure.code === "game_running") {
         // The running check had not seen the game yet. The update buttons now ask to close
         // it and come back once the check sees it quit.
@@ -95,55 +121,65 @@ export function useUmmUpdate() {
         set({ phase: "idle" });
       } else set({ phase: "failed", failure, detailsOpen: source === "page" });
     } finally {
-      useOperations.setState({ label: null });
+      release();
     }
   };
 
   /** After the account is known: close Steam if it runs, then write the option with the install. */
   const proceed = async () => {
-    const steamRunning = await api.installation.isSteamRunning().catch(() => true);
-    if (steamRunning) return set({ dialog: "quit" });
-    return run({ launchOption: { accountId: store().accountId } });
+    if (await steamRunning()) return set({ dialog: "quit" });
+    return run({ launchOption: { accountId: account() } });
   };
 
   const start = async (
     source: UmmUpdateSource,
     kind: UmmUpdateKind = "update",
     launchAfter = false,
+    retry = false,
   ) => {
-    if (!path || useOperations.getState().label) return;
+    if (!path || useOperations.getState().label || store().starting) return;
+    if (store().phase === "updating" || store().dialog) return;
     const launch = game.data?.launch;
     set({
       source,
       kind,
       launchAfter,
-      elevated: false,
       failure: null,
       manualReason: null,
       restoreInexact: false,
       completed: null,
+      // A retry keeps administrator rights, the picked account and the promise to restart Steam.
+      ...(retry ? {} : { elevated: false, quitSteam: false }),
     });
     if (!canWriteLaunchOption(launch)) {
       // Windows, a launch option already in place, or one AMM cannot write: the engine reports
       // which, and a manual one opens the paste dialog afterwards.
       return run({});
     }
-    if (launch?.accountAmbiguous && !store().accountId) return set({ dialog: "account" });
-    return proceed();
+    if (launch?.accountAmbiguous && !account()) return set({ dialog: "account" });
+    set({ starting: true });
+    try {
+      return await proceed();
+    } finally {
+      set({ starting: false });
+    }
   };
 
   /** Closes Steam and waits for it; the dialog for closing it by hand opens if it stays. */
   const quitSteam = async () => {
-    set({ dialog: null, phase: "updating", step: "quit", quitSteam: true });
+    set({ dialog: null });
+    if (!reserve()) return;
+    set({ phase: "updating", step: "quit", quitSteam: true });
     await ignore(api.desktop.openSystemLink("steam_exit"));
     const deadline = Date.now() + STEAM_QUIT_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await wait(STEAM_QUIT_POLL_MS);
-      if (store().phase !== "updating" || store().step !== "quit") return;
-      const running = await api.installation.isSteamRunning().catch(() => true);
-      if (!running) return run({ launchOption: { accountId: store().accountId } });
+      if (store().phase !== "updating" || store().step !== "quit") return release();
+      if (!(await steamRunning())) return run({ launchOption: { accountId: account() } });
     }
-    set({ phase: "idle", step: null, quitSteam: false, dialog: "stillOpen" });
+    // quitSteam stays set: once the person closes Steam and retries, AMM still starts it again.
+    set({ phase: "idle", step: null, dialog: "stillOpen" });
+    release();
   };
 
   return {
@@ -151,36 +187,58 @@ export function useUmmUpdate() {
     path,
     start,
     quitSteam,
-    pickAccount: (accountId: string) => {
-      set({ accountId, dialog: null });
-      return proceed();
+    /** Remembers the account for this game and reads its own launch option before going on. */
+    pickAccount: async (accountId: string) => {
+      set({ accountId, accountPath: path, dialog: null });
+      if (path) {
+        try {
+          cache.setQueryData(
+            installationKey(selectedPath),
+            await api.installation.load(path, accountId),
+          );
+        } catch {
+          // The confirmation shows what was read before; the engine reads it again when writing.
+        }
+      }
+      set({ starting: true });
+      try {
+        return await proceed();
+      } finally {
+        set({ starting: false });
+      }
     },
     /** Installs without the launch option and shows how to paste it in Steam. */
     pasteInstead: () => {
-      set({ dialog: null, quitSteam: false });
+      set({ dialog: null });
       if (store().kind === "option") return set({ dialog: "manual", manualReason: "skipped" });
       return run({ launchOption: false });
     },
     openManual: (reason: string | null) =>
       set({ dialog: "manual", manualReason: reason ?? "skipped" }),
     closeDialog: () => {
-      // Leaving the Steam steps before the engine ran puts the button back.
       const { phase, dialog } = store();
-      set({ dialog: null, launchAfter: dialog === "manual" ? store().launchAfter : false });
+      set({ dialog: null, ...(dialog === "manual" ? {} : { launchAfter: false }) });
       if (dialog !== "manual" && phase === "idle") set({ step: null });
     },
-    cancelQuit: () => set({ phase: "idle", step: null, quitSteam: false }),
+    cancelQuit: () => set({ phase: "idle", step: null }),
     retry: () => {
       const { source, kind, launchAfter } = store();
-      set({ detailsOpen: false });
-      return start(source, kind, launchAfter);
+      set({ detailsOpen: false, phase: "idle", dialog: null });
+      return start(source, kind, launchAfter, true);
     },
     retryElevated: () => {
       set({ elevated: true });
       return run({});
     },
-    cancel: () => set({ phase: "idle", failure: null }),
-    dismiss: () => set({ phase: "idle", failure: null, dismissed: true, detailsOpen: false }),
+    cancel: () => set({ phase: "idle", failure: null, launchAfter: false }),
+    dismiss: () =>
+      set({
+        phase: "idle",
+        failure: null,
+        dismissed: true,
+        detailsOpen: false,
+        launchAfter: false,
+      }),
     openDetails: () => set({ detailsOpen: true }),
     closeDetails: () =>
       // A page shows its own update button again; the toast keeps the failure until it is closed.
