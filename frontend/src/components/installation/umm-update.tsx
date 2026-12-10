@@ -49,8 +49,17 @@ export function UmmUpdateHost() {
 
   useEffect(() => {
     if (update.phase !== "done") return;
-    const timer = window.setTimeout(() => finish.current(), DONE_MS);
-    return () => window.clearTimeout(timer);
+    // Steam starting again can cover AMM; the toast waits until AMM is in front to count down.
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined) timer = window.setTimeout(() => finish.current(), DONE_MS);
+    };
+    if (document.hasFocus()) start();
+    else window.addEventListener("focus", start, { once: true });
+    return () => {
+      window.removeEventListener("focus", start);
+      window.clearTimeout(timer);
+    };
   }, [update.phase]);
 
   return (
