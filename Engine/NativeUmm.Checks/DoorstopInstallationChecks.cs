@@ -401,6 +401,15 @@ internal static class DoorstopInstallationChecks
               SteamLaunchOptions.State("WINEDLLOVERRIDES=\"winhttp=n,b\" %command%", game, proton: true) == LaunchOptionState.Set &&
               SteamLaunchOptions.State("WINEDLLOVERRIDES=\"d3d11,winhttp=n;dxgi=b\" %command%", game, proton: true) == LaunchOptionState.Set,
             "Proton gets a WINEDLLOVERRIDES entry for winhttp, and an existing one is left alone");
+        var winhttp = SteamLaunchOptions.ProtonOverride;
+        check(SteamLaunchOptions.State(winhttp + " " + quoted + " %command%", game, proton: true) == LaunchOptionState.Missing &&
+              SteamLaunchOptions.Compose(quoted + " %command% -dx11", game, proton: true) == winhttp + " %command% -dx11" &&
+              SteamLaunchOptions.Compose(winhttp + " " + quoted + " %command%", game, proton: true) == winhttp + " %command%" &&
+              SteamLaunchOptions.State(winhttp + " " + quoted + " %command%", game, proton: false) == LaunchOptionState.Missing &&
+              SteamLaunchOptions.Compose(winhttp + " %command% -x", game, proton: false) == quoted + " %command% -x" &&
+              SteamLaunchOptions.Compose(winhttp + " " + quoted + " %command%", game, proton: false) == quoted + " %command%" &&
+              SteamLaunchOptions.Compose("gamemoderun " + quoted + " %command%", game, proton: true) == winhttp + " gamemoderun %command%",
+            "Switching between the native game and Proton swaps AMM's own value and keeps the person's options");
 
         SetLaunchOptions(client, "");
         var pasting = installer.InstallAsync(game, PayloadDirectory(), forcePayload: false, new InstallOptions(SkipLaunchOption: true))

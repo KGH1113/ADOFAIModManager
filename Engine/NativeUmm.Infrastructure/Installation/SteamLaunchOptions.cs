@@ -281,6 +281,9 @@ internal static class SteamLaunchOptions
 
     internal static string State(string current, GameInstallation layout, bool proton)
     {
+        // AMM's value for the other runtime is still there after a switch: rewrite it.
+        if (WithoutOtherRuntime(current, layout, proton) != current.Trim())
+            return LaunchOptionState.Missing;
         if (!SteamLaunchProbe.TryShellWords(current.Trim(), out var words))
             return LaunchOptionState.Unknown;
         var command = words.FindIndex(w => w.Text == Command);
@@ -315,7 +318,10 @@ internal static class SteamLaunchOptions
     /// </summary>
     internal static string? Compose(string current, GameInstallation layout, bool proton)
     {
-        var trimmed = current.Trim();
+        var trimmed = WithoutOtherRuntime(current, layout, proton);
+        // Both runtimes' values were there; without the other one, this one is already in place.
+        if (trimmed != current.Trim() && State(trimmed, layout, proton) == LaunchOptionState.Set)
+            return trimmed;
         if (!SteamLaunchProbe.TryShellWords(trimmed, out var words))
             return null;
         // %command% inside quotes or another word (sh -c 'exec %command%') is beyond a safe edit.
@@ -347,6 +353,24 @@ internal static class SteamLaunchOptions
         if (!hasCommand)
             return script + " " + Command + " " + trimmed;
         return trimmed.Insert(at, script + " ");
+    }
+
+    /// <summary>
+    /// <paramref name="current"/> without the value AMM writes for the other runtime: this game's
+    /// run.sh under Proton, or the winhttp override for the native game. Switching between them
+    /// would otherwise keep the old one as if it were the person's own option.
+    /// </summary>
+    internal static string WithoutOtherRuntime(string current, GameInstallation layout, bool proton)
+    {
+        var trimmed = current.Trim();
+        var stale = (proton ? ShellQuote(RunScript(layout)) : ProtonOverride) + " ";
+        for (var at = trimmed.IndexOf(stale, StringComparison.Ordinal); at >= 0;
+             at = trimmed.IndexOf(stale, at + 1, StringComparison.Ordinal))
+        {
+            if (at == 0 || char.IsWhiteSpace(trimmed[at - 1]))
+                return (trimmed[..at] + trimmed[(at + stale.Length)..]).Trim();
+        }
+        return trimmed;
     }
 
     internal static string RunScript(GameInstallation layout) => Path.GetFullPath(Path.Combine(layout.GameRoot, "run.sh"));
