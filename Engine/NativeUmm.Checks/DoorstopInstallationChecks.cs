@@ -546,6 +546,15 @@ internal static class DoorstopInstallationChecks
               installer.ReadLaunch(proton, null) is { Proton: true, State: LaunchOptionState.Set } &&
               installer.ReadStatus(proton).Injection == InjectionMethod.Doorstop,
             "Proton gets the Windows Doorstop files and a WINEDLLOVERRIDES launch option");
+        string[] log = ["7th Beat Games", "A Dance of Fire and Ice", "Player.log"];
+        var flatpakGame = WindowsGame(Path.Combine(root, "home", ".var", "app", "com.valvesoftware.Steam", "data", "Steam",
+            "steamapps", "common", "loose"));
+        check(GameLogLocator.LinuxPlayerLog(proton, "/home/player", [client]) ==
+              Path.Combine([client, "steamapps", "compatdata", "977950", "pfx", "drive_c", "users", "steamuser", "AppData", "LocalLow", .. log]) &&
+              GameLogLocator.LinuxPlayerLog(game, "/home/player", [client]) == Path.Combine(["/home/player", ".config", "unity3d", .. log]) &&
+              GameLogLocator.LinuxPlayerLog(MacGame(flatpakGame.GameRoot), "/home/player", [client]) ==
+              Path.Combine([root, "home", ".var", "app", "com.valvesoftware.Steam", ".config", "unity3d", .. log]),
+            "The game log comes from the Wine prefix under Proton and from the sandbox home for Flatpak Steam");
 
         var heldProton = WindowsGame(Path.Combine(client, "steamapps", "common", "A Dance of Fire and Ice Proton patched"));
         WriteAssembly(heldProton.EntryAssemblyPath, hooked: false);

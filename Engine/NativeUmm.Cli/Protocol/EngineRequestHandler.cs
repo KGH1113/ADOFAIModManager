@@ -181,12 +181,7 @@ internal sealed class EngineRequestHandler(
             case "logtail":
                 return BuildLogTail(Path.Combine(layout.ManagerPath, "Log.txt"), 400);
             case "gamelog":
-                var gameLogPath = OperatingSystem.IsMacOS()
-                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Logs", "7th Beat Games", "A Dance of Fire and Ice", "Player.log")
-                    : OperatingSystem.IsLinux()
-                        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "unity3d", "7th Beat Games", "A Dance of Fire and Ice", "Player.log")
-                        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow", "7th Beat Games", "A Dance of Fire and Ice", "Player.log");
-                return BuildLogTail(gameLogPath, 30);
+                return BuildLogTail(GameLogLocator.PlayerLog(layout), 30);
             case "onboardingsetup":
                 new OnboardingSetupService().Apply(modService.List(layout), presetKind ?? "");
                 return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
