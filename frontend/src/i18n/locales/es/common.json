@@ -790,6 +790,7 @@
   "launch.button.sub.starting": "Abriendo el juego…",
   "launch.button.sub.running": "Abierto ahora",
   "launch.button.sub.busy": "Actualizando",
+  "launch.button.sub.locked": "Un momento",
   "launch.button.note.noOptionTitle": "Sin opción de inicio",
   "launch.button.note.noOptionBody": "Sin la opción de inicio de Steam, el juego se abre sin mods. Pulsa el botón para añadirla y abrirlo.",
   "umm.failure.steam_running.title": "Steam se volvió a abrir",

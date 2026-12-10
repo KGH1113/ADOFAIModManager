@@ -790,6 +790,7 @@
   "launch.button.sub.starting": "Starting the game…",
   "launch.button.sub.running": "Open now",
   "launch.button.sub.busy": "Updating",
+  "launch.button.sub.locked": "One moment",
   "launch.button.note.noOptionTitle": "No launch option",
   "launch.button.note.noOptionBody": "Without Steam's launch option, the game starts without mods. Press the button to add it and launch.",
   "umm.failure.steam_running.title": "Steam started again",

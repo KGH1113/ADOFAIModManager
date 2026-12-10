@@ -3639,17 +3639,20 @@ input[type="checkbox"]:disabled {
   font-size: 13px;
   font-weight: 600;
 }
-.game-launch[data-status="busy"] {
+.game-launch[data-status="busy"],
+.game-launch[data-status="locked"] {
   background: oklch(0.22 0 0);
   border-color: oklch(1 0 0 / 6%);
   color: oklch(0.64 0 0);
 }
-.game-launch[data-status="busy"] .game-launch-icon {
+.game-launch[data-status="busy"] .game-launch-icon,
+.game-launch[data-status="locked"] .game-launch-icon {
   background: oklch(0.3 0 0);
   box-shadow: none;
   color: oklch(0.64 0 0);
 }
-.game-launch[data-status="busy"] .game-launch-text small {
+.game-launch[data-status="busy"] .game-launch-text small,
+.game-launch[data-status="locked"] .game-launch-text small {
   color: oklch(0.64 0 0);
 }
 

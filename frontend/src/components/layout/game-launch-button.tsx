@@ -123,7 +123,7 @@ export function GameLaunchButton() {
             <RhythmBars />
           ) : status === "steam" || status === "starting" ? (
             <Icon name="loading" size={18} className="animate-spin" />
-          ) : status === "busy" ? (
+          ) : status === "busy" || status === "locked" ? (
             <Icon name="clock" size={18} />
           ) : (
             <Icon name="play" size={18} />

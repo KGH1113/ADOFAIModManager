@@ -790,6 +790,7 @@
   "launch.button.sub.starting": "게임 켜는 중…",
   "launch.button.sub.running": "켜져 있어요",
   "launch.button.sub.busy": "업데이트 중이에요",
+  "launch.button.sub.locked": "잠시 기다려 주세요",
   "launch.button.note.noOptionTitle": "시작 옵션이 없어요",
   "launch.button.note.noOptionBody": "Steam 시작 옵션이 없어서 지금 켜면 모드 없이 켜져요. 버튼을 누르면 옵션을 넣고 켤 수 있어요.",
   "umm.failure.steam_running.title": "Steam이 다시 켜졌어요",

@@ -6,7 +6,15 @@ import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
 /** How long the game gets to show up after Steam was asked to start it. */
 export const LAUNCH_TIMEOUT_MS = 60_000;
 
-export type GameLaunchStatus = "ready" | "steam" | "starting" | "running" | "busy" | "noOption";
+/** "busy" is the UMM update; "locked" is any other work or a dialog that holds the app. */
+export type GameLaunchStatus =
+  | "ready"
+  | "steam"
+  | "starting"
+  | "running"
+  | "busy"
+  | "locked"
+  | "noOption";
 
 /**
  * The sidebar's "Launch game" button. It always goes through Steam, so Steam applies the launch
@@ -15,7 +23,9 @@ export type GameLaunchStatus = "ready" | "steam" | "starting" | "running" | "bus
 export function useGameLaunch() {
   const { game, locked } = useManager();
   const state = useGameLaunchStore();
-  const updating = useUmmUpdateStore((store) => store.phase === "updating");
+  const updating = useUmmUpdateStore(
+    (store) => store.phase === "updating" && store.kind === "update",
+  );
   const set = useGameLaunchStore.setState;
   const installation = game.data;
   const launch = installation?.launch;
@@ -32,11 +42,13 @@ export function useGameLaunch() {
       ? state.launching.steam
         ? "starting"
         : "steam"
-      : updating || locked
+      : updating
         ? "busy"
-        : withoutMods
-          ? "noOption"
-          : "ready";
+        : locked
+          ? "locked"
+          : withoutMods
+            ? "noOption"
+            : "ready";
 
   /** Asks Steam to start the game; the running check takes it from there. */
   const startLaunch = (api: AppApi) => startGameLaunch(api);
