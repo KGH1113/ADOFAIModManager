@@ -104,6 +104,12 @@ export function GameLaunchButton() {
   const sub = t(`launch.button.sub.${status === "noOption" ? "ready" : status}`);
   const enabled = status === "ready" || status === "noOption";
   const note = status === "noOption";
+  const noteTitle = t(
+    launch.unverified ? "launch.button.note.unknownTitle" : "launch.button.note.noOptionTitle",
+  );
+  const noteBody = t(
+    launch.unverified ? "launch.button.note.unknownBody" : "launch.button.note.noOptionBody",
+  );
   return (
     <>
       {/* Only the warning shows; pressing it opens the explanation beside the sidebar, so
@@ -114,7 +120,7 @@ export function GameLaunchButton() {
             <PopoverTrigger asChild>
               <button type="button" className="game-launch-note-toggle">
                 <Icon name="alert" size={14} />
-                <span>{t("launch.button.note.noOptionTitle")}</span>
+                <span>{noteTitle}</span>
                 <Icon name="right" size={14} className="game-launch-note-chevron" />
               </button>
             </PopoverTrigger>
@@ -123,15 +129,15 @@ export function GameLaunchButton() {
               align="end"
               sideOffset={18}
               className="game-launch-popover"
-              aria-label={t("launch.button.note.noOptionTitle")}
+              aria-label={noteTitle}
             >
-              <strong>{t("launch.button.note.noOptionTitle")}</strong>
-              <p>{t("launch.button.note.noOptionBody")}</p>
+              <strong>{noteTitle}</strong>
+              <p>{noteBody}</p>
             </PopoverContent>
           </Popover>
           {/* The launch button reads the explanation too, popover open or not. */}
           <span id={noteId} className="sr-only">
-            {t("launch.button.note.noOptionBody")}
+            {noteBody}
           </span>
         </div>
       )}

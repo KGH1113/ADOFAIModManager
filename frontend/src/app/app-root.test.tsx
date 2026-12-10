@@ -413,6 +413,20 @@ describe("desktop user journeys", () => {
     await user.click(choose[0]);
     await screen.findByRole("dialog", { name: "Which Steam account should get it?" });
   });
+  it("asks before launching while the launch option is unverified", async () => {
+    const api = createMockApi({ launch: { mode: "steam", accounts: 2 } });
+    await api.installation.execute("/Preview/ADanceOfFireAndIce.app", "install", {
+      launchOption: false,
+    });
+    const links = vi.spyOn(api.desktop, "openSystemLink");
+    usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" });
+    mount(api);
+    const user = userEvent.setup();
+    expect(await screen.findByRole("button", { name: "Launch option unverified" })).toBeTruthy();
+    await user.click(screen.getByTestId("game-launch"));
+    await screen.findByRole("dialog", { name: "AMM couldn't verify the launch option" });
+    expect(links).not.toHaveBeenCalledWith("steam_run", expect.anything());
+  });
   it("leaves the account to the update while UMM is outdated", async () => {
     const api = createMockApi({ outdatedUmm: true, launch: { mode: "steam", accounts: 2 } });
     usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" });

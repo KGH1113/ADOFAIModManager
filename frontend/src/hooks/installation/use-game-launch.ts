@@ -31,11 +31,11 @@ export function useGameLaunch() {
   const launch = installation?.launch;
   const visible = !!installation?.installed && !!launch?.steamFound;
   // An old assembly patch still starts UMM on its own, whatever Steam's launch option says.
-  const withoutMods =
-    launch?.required &&
-    launch.state === "missing" &&
-    installation?.injection !== "assembly" &&
-    installation?.injection !== "both";
+  const patched = installation?.injection === "assembly" || installation?.injection === "both";
+  const withoutMods = !!launch?.required && launch.state === "missing" && !patched;
+  // AMM could not read the option (several Steam accounts, for one): it may be missing, so the
+  // button asks first too, in its own words.
+  const unverified = !!launch?.required && launch.state === "unknown" && !patched;
   const status: GameLaunchStatus = installation?.gameRunning
     ? "running"
     : state.launching
@@ -46,7 +46,7 @@ export function useGameLaunch() {
         ? "busy"
         : locked
           ? "locked"
-          : withoutMods
+          : withoutMods || unverified
             ? "noOption"
             : "ready";
 
@@ -57,6 +57,7 @@ export function useGameLaunch() {
     ...state,
     visible,
     status,
+    unverified,
     startLaunch,
     press: (api: AppApi) => {
       if (status === "noOption") return set({ noOptionOpen: true });

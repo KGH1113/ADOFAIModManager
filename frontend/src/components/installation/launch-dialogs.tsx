@@ -323,8 +323,8 @@ function NoOptionDialog() {
       onOpenChange={(open) => {
         if (!open) launch.closeNoOption();
       }}
-      title={t("launch.noOption.title")}
-      description={t("launch.noOption.body")}
+      title={t(launch.unverified ? "launch.noOption.unknownTitle" : "launch.noOption.title")}
+      description={t(launch.unverified ? "launch.noOption.unknownBody" : "launch.noOption.body")}
       className="launch-dialog"
     >
       <div className="dialog-actions">
