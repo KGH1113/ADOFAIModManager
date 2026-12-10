@@ -32,6 +32,13 @@ export interface KeyBoard<S extends string | number, K> {
   complete(style: S, keys: readonly K[]): boolean;
 }
 
+/**
+ * Unsaved choices by editor name. Going back a step unmounts the editor, so coming forward
+ * again starts from these instead of the saved layout. A draft only applies to the saved
+ * layout it started from, and saving drops it.
+ */
+const drafts = new Map<string, { base: string; style: unknown; layouts: unknown }>();
+
 export function KeyLayoutEditor<S extends string | number, K>({
   board,
   initial,
@@ -50,13 +57,24 @@ export function KeyLayoutEditor<S extends string | number, K>({
   const { game, locked } = useManager();
   const present = useIsPresent();
   const root = useRef<HTMLDivElement>(null);
+  const [base] = useState(() => JSON.stringify(initial));
+  const [draft] = useState(() => {
+    const saved = drafts.get(name);
+    return saved?.base === base ? (saved as { style: S; layouts: Record<S, K[]> }) : null;
+  });
   const [layouts, setLayouts] = useState(
     () =>
       Object.fromEntries(
-        board.styles.map((style) => [style, [...initial.layouts[style]]]),
+        board.styles.map((style) => [
+          style,
+          [...(draft?.layouts[style] ?? initial.layouts[style])],
+        ]),
       ) as Record<S, K[]>,
   );
-  const [style, setStyle] = useState(initial.style);
+  const [style, setStyle] = useState(draft?.style ?? initial.style);
+  useEffect(() => {
+    drafts.set(name, { base, style, layouts });
+  }, [name, base, style, layouts]);
   const keys = layouts[style];
   const layout = board.layout(style);
   const hand = board.hand(style);
@@ -142,6 +160,7 @@ export function KeyLayoutEditor<S extends string | number, K>({
     void runOperation("onboarding.keys.saving", async () => {
       try {
         await save(style, keys);
+        drafts.delete(name);
         next();
       } catch {
         setSaveFailed(true);
