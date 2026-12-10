@@ -147,8 +147,21 @@ export function useUmmUpdate() {
   };
 
   /** After the account is known: close Steam if it runs, then write the option with the install. */
-  const proceed = async () => {
-    if (await steamRunning()) return set({ dialog: "quit" });
+  const proceed = async (fresh = false) => {
+    if (await steamRunning()) {
+      // The person may have changed the option in Steam since the last status: the dialog shows
+      // what is there now. The engine reads it again before writing either way.
+      if (!fresh && path) {
+        try {
+          const current = await api.installation.load(path, account());
+          await cache.cancelQueries({ queryKey: installationKey(selectedPath), exact: true });
+          cache.setQueryData(installationKey(selectedPath), current);
+        } catch {
+          // The dialog keeps what was read before.
+        }
+      }
+      return set({ dialog: "quit" });
+    }
     return run({ launchOption: { accountId: account() } });
   };
 
@@ -228,7 +241,7 @@ export function useUmmUpdate() {
           await cache.cancelQueries({ queryKey: installationKey(selectedPath), exact: true });
           cache.setQueryData(installationKey(selectedPath), current);
         }
-        if (!current || canWriteLaunchOption(current.launch)) return await proceed();
+        if (!current || canWriteLaunchOption(current.launch)) return await proceed(!!current);
         const { kind, launchAfter } = store();
         if (kind !== "option") return await run({});
         set({ phase: "idle", launchAfter: false });
