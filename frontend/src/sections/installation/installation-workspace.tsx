@@ -99,9 +99,11 @@ export function InstallationWorkspace() {
               {t(
                 running
                   ? "launch.running"
-                  : canWriteLaunchOption(launch)
-                    ? "launch.action.add"
-                    : "launch.action.howTo",
+                  : launch?.accountAmbiguous
+                    ? "launch.account.choose"
+                    : canWriteLaunchOption(launch)
+                      ? "launch.action.add"
+                      : "launch.action.howTo",
               )}
             </Button>
           ) : (

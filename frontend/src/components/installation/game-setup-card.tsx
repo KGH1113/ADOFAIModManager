@@ -3,6 +3,7 @@ import type { Installation } from "@/models/installation/installation-model";
 import {
   canWriteLaunchOption,
   type LaunchInfo,
+  manualReasonKey,
   needsLaunchOption,
 } from "@/models/installation/launch-option";
 import { shortVersion } from "@/models/installation/umm-update-failure";
@@ -39,6 +40,11 @@ function overviewKeys(
           : "launch.outdated.windows"
         : "umm.update.outdatedSubtitle",
     ] as const;
+  if (installation?.installed && launch?.state === "unknown")
+    return [
+      "launch.unknown.title",
+      launch.accountAmbiguous ? "launch.unknown.subtitle" : manualReasonKey(launch.reason),
+    ] as const;
   if (installation?.installed && needsLaunchOption(launch))
     return ["launch.missing.title", "launch.missing.subtitle"] as const;
   return installation?.installed
@@ -53,6 +59,12 @@ function overviewKeys(
 function launchRow(installation: Installation | undefined, launch: LaunchInfo, steamOpen: boolean) {
   if (launch.state === "set")
     return { text: "launch.row.set", tone: "success", action: null } as const;
+  if (launch.accountAmbiguous)
+    return {
+      text: "launch.unknown.row",
+      tone: "warning",
+      action: installation?.installed ? "account" : null,
+    } as const;
   // Pasting before UMM's run.sh exists would point Steam at a file that is not there yet.
   if (!canWriteLaunchOption(launch))
     return installation?.installed
@@ -304,13 +316,13 @@ export function GameSetupCard({
                 <strong>{t("launch.row.title")}</strong>
                 <p>{t(row.text)}</p>
               </div>
-              {row.action === "add" && addLaunchOption && (
+              {(row.action === "add" || row.action === "account") && addLaunchOption && (
                 <Button
                   size="small"
                   onClick={addLaunchOption}
                   disabled={busy || installation?.gameRunning}
                 >
-                  {t("launch.row.add")}
+                  {t(row.action === "account" ? "launch.account.choose" : "launch.row.add")}
                 </Button>
               )}
               {row.action === "howTo" && showLaunchGuide && (

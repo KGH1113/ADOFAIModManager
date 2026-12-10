@@ -6,7 +6,11 @@ import { GameSetupCard } from "@/components/installation/game-setup-card";
 import { UmmUpdateButton } from "@/components/installation/umm-update";
 import { StagedScene } from "@/components/onboarding/staged-scene";
 import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
-import { canWriteLaunchOption, needsLaunchOption } from "@/models/installation/launch-option";
+import {
+  canWriteLaunchOption,
+  manualReasonKey,
+  needsLaunchOption,
+} from "@/models/installation/launch-option";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
@@ -67,6 +71,12 @@ export function InstallationStep({ next }: { next(): void }) {
   const [manualSeen, setManualSeen] = useState(false);
   if (update.dialog === "manual" && !manualSeen) setManualSeen(true);
   const canContinue = ready || kept || (missing && manualSeen);
+  const launchInstruction =
+    launch?.state !== "unknown"
+      ? "onboarding.launch.noMods"
+      : launch.accountAmbiguous
+        ? "launch.unknown.subtitle"
+        : manualReasonKey(launch.reason);
 
   // The paste dialog's main button continues welcome while this step is open.
   const nextRef = useRef(next);
@@ -91,7 +101,7 @@ export function InstallationStep({ next }: { next(): void }) {
       : kept
         ? t("onboarding.launch.kept")
         : missing && !patched
-          ? t("onboarding.launch.noMods")
+          ? t(launchInstruction)
           : steam && ready
             ? t(
                 launch?.proton
@@ -183,9 +193,11 @@ export function InstallationStep({ next }: { next(): void }) {
               {t(
                 running
                   ? "launch.running"
-                  : canWriteLaunchOption(launch)
-                    ? "launch.action.add"
-                    : "launch.action.howTo",
+                  : launch?.accountAmbiguous
+                    ? "launch.account.choose"
+                    : canWriteLaunchOption(launch)
+                      ? "launch.action.add"
+                      : "launch.action.howTo",
               )}
             </Button>
           ) : (

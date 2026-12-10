@@ -92,11 +92,13 @@ export function createMockApi({
       hasGame: index === 0,
     }));
     const ambiguous = !accountId && accounts.length > 1;
+    const unknown =
+      ambiguous || (launchMode.reason && launchMode.reason !== "steam_option_conflict");
     return {
       required: unix,
       proton: false,
-      state: !unix ? "notRequired" : optionSet ? "set" : launchMode.reason ? "unknown" : "missing",
-      steamFound: true,
+      state: !unix ? "notRequired" : unknown ? "unknown" : optionSet ? "set" : "missing",
+      steamFound: !unix || launchMode.reason !== "steam_not_found",
       steamRunning,
       accounts: unix ? accounts : [],
       selectedAccount: unix && !ambiguous ? (accountId ?? "1") : null,
@@ -246,9 +248,7 @@ export function createMockApi({
         };
         return {
           ...game,
-          launch: launchInfo(
-            asked && options?.launchOption ? options.launchOption.accountId : null,
-          ),
+          launch: launchInfo((options?.launchOption || undefined)?.accountId ?? options?.accountId),
           launchResult: !unix
             ? { outcome: "notRequired", reason: null }
             : optionSet
@@ -259,7 +259,7 @@ export function createMockApi({
         };
       },
       setLaunchOption: async (_, accountId) => {
-        if (steamRunning) throw steamRunningError();
+        if (steamRunning && !launchMode.reason) throw steamRunningError();
         if (!launchMode.reason) optionSet = true;
         game = {
           ...game,

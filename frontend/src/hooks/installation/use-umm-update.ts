@@ -85,11 +85,11 @@ export function useUmmUpdate() {
   };
 
   const run = async (options: ExecuteOptions) => {
-    const { kind, source, elevated } = store();
+    const { kind, source, elevated, quitSteam, launchAfter } = store();
     if (!path) return;
     if (!store().reserved && !reserve()) return;
     set({ phase: "updating", failure: null, detailsOpen: false, dialog: null });
-    if (store().quitSteam) set({ step: "install" });
+    if (quitSteam) set({ step: "install" });
     try {
       const result: Installation =
         kind === "option"
@@ -99,17 +99,21 @@ export function useUmmUpdate() {
               ...options,
               ...(account() ? { accountId: account() } : {}),
             });
+      await cache.cancelQueries({ queryKey: installationKey(selectedPath), exact: true });
       cache.setQueryData(installationKey(selectedPath), result);
       await cache.invalidateQueries({ queryKey: ["logs"] });
-      if (store().quitSteam) {
-        set({ step: "relaunch" });
-        await reopenSteam();
-      }
       const launch = result.launchResult;
       const manual =
-        !!launch &&
-        (launch.outcome === "manual" ||
-          (launch.outcome === "skipped" && !!result.launch?.required));
+        launch?.outcome === "manual" ||
+        (launch?.outcome === "skipped" && !!result.launch?.required) ||
+        (launchAfter && result.launch?.state !== "set");
+      if (quitSteam) set({ step: "relaunch" });
+      if (launchAfter && !manual) {
+        // The game URI opens Steam itself. Opening the Steam home first can swallow the game URI
+        // while the client initializes, so send only the game URI on this path.
+        const dispatched = await startGameLaunch(api, false);
+        if (!dispatched && quitSteam) await reopenSteam();
+      } else if (quitSteam) await reopenSteam();
       set({
         // Writing only the option did nothing when it has to be pasted, so there is nothing to finish.
         phase: manual && kind === "option" ? "idle" : "done",
@@ -117,11 +121,10 @@ export function useUmmUpdate() {
         step: null,
         quitSteam: false,
         restoreInexact: !result.gameFilesRestored,
-        manualReason: manual ? (launch?.reason ?? "skipped") : null,
+        manualReason: manual ? (launch?.reason ?? result.launch?.reason ?? "skipped") : null,
         dialog: manual ? "manual" : null,
+        launchAfter: false,
       });
-      if (store().launchAfter && !manual) await startGameLaunch(api);
-      set({ launchAfter: false });
       // The toast says it is done; a page shows the usual completion notice.
       if (source === "page" && !manual)
         useOperations
@@ -130,7 +133,7 @@ export function useUmmUpdate() {
     } catch (error) {
       const failure = toUmmFailure(error);
       // Steam was closed for this run: start it again even though it failed. A retry closes it again.
-      if (store().quitSteam) await ignore(api.desktop.openSystemLink("steam_open"));
+      if (quitSteam) await reopenSteam();
       set({ step: null, quitSteam: false });
       if (failure.code === "game_running") {
         // The running check had not seen the game yet. The update buttons now ask to close
@@ -193,11 +196,15 @@ export function useUmmUpdate() {
     const deadline = Date.now() + STEAM_QUIT_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await wait(STEAM_QUIT_POLL_MS);
-      if (store().phase !== "updating" || store().step !== "quit") return release();
-      if (!(await steamRunning())) return run({ launchOption: { accountId: account() } });
+      if (await steamRunning()) continue;
+      if (store().step === "quit") return run({ launchOption: { accountId: account() } });
+      await reopenSteam();
+      set({ quitSteam: false });
+      return release();
     }
     // quitSteam stays set: once the person closes Steam and retries, AMM still starts it again.
-    set({ phase: "idle", step: null, dialog: "stillOpen" });
+    if (store().step === "quit") set({ phase: "idle", step: null, dialog: "stillOpen" });
+    else set({ quitSteam: false });
     release();
   };
 
@@ -208,20 +215,26 @@ export function useUmmUpdate() {
     quitSteam,
     /** Remembers the account for this game and reads its own launch option before going on. */
     pickAccount: async (accountId: string) => {
-      set({ accountId, accountPath: path, dialog: null });
-      if (path) {
+      if (!path || store().starting) return;
+      set({ accountId, accountPath: path, starting: true, dialog: null });
+      try {
+        let current: Installation | undefined;
         try {
-          cache.setQueryData(
-            installationKey(selectedPath),
-            await api.installation.load(path, accountId),
-          );
+          current = await api.installation.load(path, accountId);
         } catch {
           // The confirmation shows what was read before; the engine reads it again when writing.
         }
-      }
-      set({ starting: true });
-      try {
-        return await proceed();
+        if (current) {
+          await cache.cancelQueries({ queryKey: installationKey(selectedPath), exact: true });
+          cache.setQueryData(installationKey(selectedPath), current);
+        }
+        if (!current || canWriteLaunchOption(current.launch)) return await proceed();
+        const { kind, launchAfter } = store();
+        if (kind !== "option") return await run({});
+        set({ phase: "idle", launchAfter: false });
+        if (current.launch?.state !== "set")
+          return set({ dialog: "manual", manualReason: current.launch?.reason ?? "skipped" });
+        if (launchAfter) await startGameLaunch(api);
       } finally {
         set({ starting: false });
       }
@@ -239,7 +252,7 @@ export function useUmmUpdate() {
       set({ dialog: null, ...(dialog === "manual" ? {} : { launchAfter: false }) });
       if (dialog !== "manual" && phase === "idle") set({ step: null });
     },
-    cancelQuit: () => set({ phase: "idle", step: null }),
+    cancelQuit: () => set({ phase: "idle", step: null, launchAfter: false }),
     /** Starts Steam again by hand after AMM could not. */
     openSteam: reopenSteam,
     retry: () => {

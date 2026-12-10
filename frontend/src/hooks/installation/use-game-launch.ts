@@ -1,6 +1,5 @@
 import type { AppApi } from "@/api/app-api";
 import { useManager } from "@/app/manager-provider";
-import { needsLaunchOption } from "@/models/installation/launch-option";
 import { startGameLaunch, useGameLaunchStore } from "@/state/installation/game-launch-store";
 import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
 
@@ -23,7 +22,8 @@ export function useGameLaunch() {
   const visible = !!installation?.installed && !!launch?.steamFound;
   // An old assembly patch still starts UMM on its own, whatever Steam's launch option says.
   const withoutMods =
-    needsLaunchOption(launch) &&
+    launch?.required &&
+    launch.state === "missing" &&
     installation?.injection !== "assembly" &&
     installation?.injection !== "both";
   const status: GameLaunchStatus = installation?.gameRunning
