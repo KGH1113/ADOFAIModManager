@@ -670,6 +670,21 @@ describe("desktop user journeys", () => {
     );
     expect(await screen.findByRole("heading", { name: "UMM is installed." })).toBeTruthy();
   });
+  it("tells a returning player with an old UMM to update before getting started", async () => {
+    const api = createMockApi({ outdatedUmm: true });
+    mount(api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByTestId("experience-returning"));
+    expect(
+      await screen.findByText(
+        "A newer UMM is available. Update it to use recent mods. Your mods and settings stay as they are.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByTestId("get-started")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Update UMM" }));
+    expect(await screen.findByText("Select Get Started to open the mod manager.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Update UMM" })).toBeNull();
+  });
   it("offers the UMM update on the welcome installation step instead of the toast", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi({ outdatedUmm: true });

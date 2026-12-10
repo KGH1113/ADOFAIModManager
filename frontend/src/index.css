@@ -1429,8 +1429,16 @@ input[type="checkbox"]:disabled {
   max-width: 560px;
 }
 .welcome-continue,
-.ready-scene .button {
+.ready-actions {
   margin-top: 28px;
+}
+.ready-actions {
+  display: flex;
+  gap: 8px;
+}
+/* Two lines either way, so the title stays put when an update notice gives way. */
+.ready-scene .scene-description {
+  min-block-size: 2lh;
 }
 .ready-mark {
   display: flex;
