@@ -129,7 +129,13 @@ export function useUmmUpdate() {
       if (source === "page" && !manual)
         useOperations
           .getState()
-          .setNotice(kind === "update" ? "umm.update.done" : "operation.complete");
+          .setNotice(
+            kind === "update"
+              ? "umm.update.done"
+              : kind === "option"
+                ? "launch.toast.optionDone"
+                : "operation.complete",
+          );
     } catch (error) {
       const failure = toUmmFailure(error);
       // Steam was closed for this run: start it again even though it failed. A retry closes it again.
