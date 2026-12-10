@@ -813,5 +813,6 @@
   "launch.steps.option.pending": "얼불춤 시작 옵션에 UMM을 넣어요",
   "launch.steps.option.active": "얼불춤 시작 옵션에 UMM을 넣고 있어요",
   "launch.steps.option.done": "넣었어요",
-  "umm.failure.eyebrowInstall": "UMM을 설치하지 못했어요"
+  "umm.failure.eyebrowInstall": "UMM을 설치하지 못했어요",
+  "umm.failure.eyebrowOption": "Steam 시작 옵션을 넣지 못했어요"
 }

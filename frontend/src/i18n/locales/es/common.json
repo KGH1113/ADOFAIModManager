@@ -813,5 +813,6 @@
   "launch.steps.option.pending": "Añade UMM a la opción de inicio de ADOFAI",
   "launch.steps.option.active": "Añadiendo UMM a la opción de inicio de ADOFAI",
   "launch.steps.option.done": "Añadida",
-  "umm.failure.eyebrowInstall": "No se pudo instalar UMM"
+  "umm.failure.eyebrowInstall": "No se pudo instalar UMM",
+  "umm.failure.eyebrowOption": "No se pudo añadir la opción de inicio"
 }

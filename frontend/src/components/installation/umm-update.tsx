@@ -31,6 +31,13 @@ const externalActions = new Set<UmmFailureAction>([
 ]);
 type UmmUpdate = ReturnType<typeof useUmmUpdate>;
 
+/** Says what did not finish: the update, a first install or repair, or only the launch option. */
+function failedTitleKey(kind: UmmUpdate["kind"], place: "toast" | "dialog") {
+  if (kind === "install" || kind === "repair") return "umm.failure.eyebrowInstall";
+  if (kind === "option") return "umm.failure.eyebrowOption";
+  return place === "toast" ? "umm.update.failedTitle" : "umm.failure.eyebrow";
+}
+
 /**
  * Mounted once beside the manager: the update toast, the failure guide and the
  * timer that clears the finished toast.
@@ -137,7 +144,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             {failed ? (
               <>
                 <Icon name="alert" size={17} className="text-warning" />
-                <strong>{t("umm.update.failedTitle")}</strong>
+                <strong>{t(failedTitleKey(update.kind, "toast"))}</strong>
                 <span className="umm-toast-hint">
                   {t(`${guideFor(failed, game.runtime?.platform ?? "").key}.toast`)}
                 </span>
@@ -374,7 +381,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
       eyebrow={
         <>
           <Icon name="alert" size={16} />
-          {t("umm.failure.eyebrow")}
+          {t(failedTitleKey(update.kind, "dialog"))}
         </>
       }
       title={t(`${guide.key}.title`)}

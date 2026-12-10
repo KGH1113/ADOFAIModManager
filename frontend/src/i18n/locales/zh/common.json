@@ -813,5 +813,6 @@
   "launch.steps.option.pending": "将 UMM 添加到冰与火之舞的启动选项",
   "launch.steps.option.active": "正在将 UMM 添加到冰与火之舞的启动选项",
   "launch.steps.option.done": "已添加",
-  "umm.failure.eyebrowInstall": "UMM 安装未完成"
+  "umm.failure.eyebrowInstall": "UMM 安装未完成",
+  "umm.failure.eyebrowOption": "未能添加 Steam 启动选项"
 }

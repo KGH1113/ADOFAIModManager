@@ -813,5 +813,6 @@
   "launch.steps.option.pending": "Adds UMM to ADOFAI's launch option",
   "launch.steps.option.active": "Adding UMM to ADOFAI's launch option",
   "launch.steps.option.done": "Added",
-  "umm.failure.eyebrowInstall": "UMM couldn't be installed"
+  "umm.failure.eyebrowInstall": "UMM couldn't be installed",
+  "umm.failure.eyebrowOption": "The launch option couldn't be added"
 }
