@@ -413,6 +413,13 @@ describe("desktop user journeys", () => {
     await user.click(choose[0]);
     await screen.findByRole("dialog", { name: "Which Steam account should get it?" });
   });
+  it("leaves the account to the update while UMM is outdated", async () => {
+    const api = createMockApi({ outdatedUmm: true, launch: { mode: "steam", accounts: 2 } });
+    usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" });
+    mount(api);
+    await screen.findByRole("button", { name: "Update UMM" });
+    expect(screen.queryByRole("button", { name: "Choose Steam account" })).toBeNull();
+  });
   it("keeps Steam open when the selected account already has the launch option", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi({ launch: { mode: "steam", accounts: 2, delayMs: 0 } });

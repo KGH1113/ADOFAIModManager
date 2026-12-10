@@ -59,18 +59,18 @@ function overviewKeys(
 function launchRow(installation: Installation | undefined, launch: LaunchInfo, steamOpen: boolean) {
   if (launch.state === "set")
     return { text: "launch.row.set", tone: "success", action: null } as const;
-  if (launch.accountAmbiguous)
-    return {
-      text: "launch.unknown.row",
-      tone: "warning",
-      action: installation?.installed ? "account" : null,
-    } as const;
+  // Writing only the option needs AMM's Doorstop in place: with an update or install still to
+  // come, the account is picked during that run and the row says the option comes with it.
+  const optionOnly =
+    !!installation?.installed && (!installation.updateAvailable || installation.assemblyPatchKept);
+  if (launch.accountAmbiguous && optionOnly)
+    return { text: "launch.unknown.row", tone: "warning", action: "account" } as const;
   // Pasting before UMM's run.sh exists would point Steam at a file that is not there yet.
   if (!canWriteLaunchOption(launch))
     return installation?.installed
       ? ({ text: "launch.row.manual", tone: "warning", action: "howTo" } as const)
       : ({ text: "launch.row.manualLater", tone: "warning", action: null } as const);
-  if (installation?.installed && (!installation.updateAvailable || installation.assemblyPatchKept))
+  if (optionOnly)
     return {
       text: steamOpen ? "launch.row.missingSteam" : "launch.row.missing",
       tone: "warning",
