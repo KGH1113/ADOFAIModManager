@@ -12,7 +12,6 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Menu, MenuItem } from "@/shared/ui/dropdown-menu";
 import { Icon } from "@/shared/ui/icon";
 import { useOperations } from "@/state/operations/operations-store";
-import { usePreferences } from "@/state/preferences/preferences-store";
 
 const primaryLabel = {
   install: "onboarding.umm.install",
@@ -21,7 +20,6 @@ const primaryLabel = {
 export function InstallationWorkspace() {
   const { t } = useTranslation();
   const { game, busy, locked } = useManager();
-  const navigate = usePreferences((state) => state.navigate);
   const label = useOperations((state) => state.label);
   const [confirmation, setConfirmation] = useState<"remove" | "restore" | null>(null);
   const update = useUmmUpdate();
@@ -148,14 +146,6 @@ export function InstallationWorkspace() {
             </MenuItem>
           </Menu>
         </div>
-        <button type="button" className="discover-strip" onClick={() => navigate("catalog")}>
-          <Icon name="puzzle" size={24} />
-          <span>
-            <strong>{t("manager.discover.title")}</strong>
-            <small>{t("manager.discover.subtitle")}</small>
-          </span>
-          <Icon name="external" />
-        </button>
       </div>
       <Dialog
         open={!!confirmation}

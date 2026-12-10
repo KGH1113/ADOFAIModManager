@@ -502,37 +502,6 @@ input[type="checkbox"]:disabled {
   gap: 8px;
   margin-top: 20px;
 }
-.discover-strip {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: 100%;
-  margin-top: 24px;
-  text-align: left;
-  padding: 20px 0;
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--border);
-  color: var(--muted-foreground);
-}
-.discover-strip:hover {
-  color: var(--foreground);
-}
-.discover-strip span {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.discover-strip strong {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--foreground);
-}
-.discover-strip small {
-  color: var(--muted-foreground);
-  font-size: 12px;
-}
 .inline-warning {
   display: flex;
   align-items: center;
@@ -3395,10 +3364,11 @@ input[type="checkbox"]:disabled {
   width: 100%;
   min-height: 56px;
   padding: 10px 10px 10px 9px;
-  border: 1px solid oklch(1 0 0 / 9%);
+  /* A touch of the brand green, so the one button that starts the game stands out. */
+  border: 1px solid oklch(0.768 0.233 130.85 / 24%);
   border-radius: 12px;
-  background: oklch(0.245 0 0);
-  box-shadow: inset 0 1px 0 oklch(1 0 0 / 5%);
+  background: oklch(0.25 0.012 130.85);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 6%);
   color: var(--foreground);
   text-align: left;
   cursor: pointer;
@@ -3407,8 +3377,8 @@ input[type="checkbox"]:disabled {
     border-color 160ms ease;
 }
 .game-launch:hover:enabled {
-  background: oklch(0.285 0 0);
-  border-color: oklch(1 0 0 / 14%);
+  background: oklch(0.285 0.016 130.85);
+  border-color: oklch(0.768 0.233 130.85 / 36%);
 }
 .game-launch:focus-visible {
   outline: 2px solid var(--ring);
@@ -3418,6 +3388,7 @@ input[type="checkbox"]:disabled {
   cursor: default;
 }
 .game-launch-icon {
+  position: relative;
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -3426,7 +3397,36 @@ input[type="checkbox"]:disabled {
   height: 30px;
   border-radius: 999px;
   background: var(--primary);
+  box-shadow:
+    0 0 0 3px oklch(0.768 0.233 130.85 / 16%),
+    0 0 16px oklch(0.768 0.233 130.85 / 45%);
   color: var(--sidebar-primary-foreground);
+}
+/* With the pointer on it, a ring leaves the circle on the beat, like a tile in the game. */
+.game-launch-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--primary);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes game-launch-beat {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .game-launch:hover:enabled .game-launch-icon::after {
+    animation: game-launch-beat 1.2s ease-out infinite;
+  }
 }
 .game-launch-icon svg {
   width: 15px;
@@ -3455,8 +3455,50 @@ input[type="checkbox"]:disabled {
 .game-launch[data-status="running"] .game-launch-text small {
   color: var(--brand-text);
 }
-.game-launch[data-status="noOption"] .game-launch-text small {
+.game-launch-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.game-launch-note-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--warning);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.game-launch-note-toggle:hover {
+  background: oklch(0.82 0.12 80 / 8%);
+}
+.game-launch-note-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.game-launch-note-toggle > svg {
+  flex-shrink: 0;
+}
+.game-launch-note-toggle > span {
+  flex: 1;
+  min-width: 0;
+}
+.game-launch-note-chevron {
+  opacity: 0.8;
+  transition: transform 160ms ease;
+}
+.game-launch-note-toggle[aria-expanded="true"] .game-launch-note-chevron {
+  transform: rotate(180deg);
+}
+.game-launch-note p {
+  margin: 0 4px 4px 25px;
+  color: var(--muted-foreground);
 }
 .game-launch[data-status="busy"] {
   background: oklch(0.22 0 0);
@@ -3465,6 +3507,7 @@ input[type="checkbox"]:disabled {
 }
 .game-launch[data-status="busy"] .game-launch-icon {
   background: oklch(0.3 0 0);
+  box-shadow: none;
   color: oklch(0.64 0 0);
 }
 .game-launch[data-status="busy"] .game-launch-text small {
@@ -3524,38 +3567,6 @@ input[type="checkbox"]:disabled {
   line-height: 1.6;
   word-break: keep-all;
 }
-.launch-callout {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 14px 16px;
-  border: 1px solid oklch(0.82 0.12 80 / 25%);
-  border-radius: 14px;
-  background: oklch(0.82 0.12 80 / 7%);
-  word-break: keep-all;
-}
-.launch-callout > svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.launch-callout > div {
-  flex: 1;
-  min-width: 0;
-}
-.launch-callout strong {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-.launch-callout p {
-  margin-top: 4px;
-  color: oklch(0.8 0 0);
-  font-size: 12.5px;
-  line-height: 1.6;
-}
-
 /* Steam dialogs. */
 .launch-dialog {
   width: min(560px, calc(100vw - 40px));

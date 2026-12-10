@@ -63,14 +63,17 @@ export interface MockLaunch {
 }
 // `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
 // `ummFailure` makes the first update fail with that engine code.
+// `restoreInexact` reports that the old patch came out without a clean backup.
 export function createMockApi({
   outdatedUmm = false,
   ummFailure = null,
   launch: launchMode = { mode: "windows" },
+  restoreInexact = false,
 }: {
   outdatedUmm?: boolean;
   ummFailure?: string | null;
   launch?: MockLaunch;
+  restoreInexact?: boolean;
 } = {}): AppApi {
   let failNext = ummFailure;
   let runningChecks = 0;
@@ -121,7 +124,7 @@ export function createMockApi({
     doorstopInstalled: false,
     launch: launchInfo(),
     launchResult: null,
-    gameFilesRestored: true,
+    gameFilesRestored: !restoreInexact,
     assemblyPatchKept: false,
     mods: [],
     log: [],

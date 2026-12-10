@@ -15,9 +15,19 @@ function overviewKeys(
   installation: Installation | undefined,
   outdated: boolean,
   platformDone: boolean,
+  platform: string | undefined,
 ) {
   const launch = installation?.launch;
-  if (platformDone) return ["launch.done.title", "launch.done.subtitle"] as const;
+  // Right after a run, the subtitle says how a launch outside Steam goes without mods.
+  if (platformDone)
+    return [
+      "launch.done.title",
+      launch?.proton
+        ? "launch.done.subtitle.proton"
+        : platform === "linux"
+          ? "launch.done.subtitle.linux"
+          : "launch.done.subtitle.macos",
+    ] as const;
   if (installation?.installed && installation.assemblyPatchKept && needsLaunchOption(launch))
     return ["launch.kept.title", "launch.kept.subtitle"] as const;
   if (outdated)
@@ -36,8 +46,11 @@ function overviewKeys(
     : (["manager.connect.title", "manager.connect.subtitle"] as const);
 }
 
-/** What the Steam launch option row says, and which button it shows. */
-function launchRow(installation: Installation | undefined, launch: LaunchInfo) {
+/**
+ * What the Steam launch option row says, and which button it shows. While Steam is open, the row
+ * also says AMM closes it for a moment, so no separate note is needed.
+ */
+function launchRow(installation: Installation | undefined, launch: LaunchInfo, steamOpen: boolean) {
   if (launch.state === "set")
     return { text: "launch.row.set", tone: "success", action: null } as const;
   // Pasting before UMM's run.sh exists would point Steam at a file that is not there yet.
@@ -45,12 +58,15 @@ function launchRow(installation: Installation | undefined, launch: LaunchInfo) {
     return installation?.installed
       ? ({ text: "launch.row.manual", tone: "warning", action: "howTo" } as const)
       : ({ text: "launch.row.manualLater", tone: "warning", action: null } as const);
-  if (installation?.installed && !installation.updateAvailable)
-    return { text: "launch.row.missing", tone: "warning", action: "add" } as const;
-  if (installation?.installed && installation.assemblyPatchKept)
-    return { text: "launch.row.missing", tone: "warning", action: "add" } as const;
+  if (installation?.installed && (!installation.updateAvailable || installation.assemblyPatchKept))
+    return {
+      text: steamOpen ? "launch.row.missingSteam" : "launch.row.missing",
+      tone: "warning",
+      action: "add",
+    } as const;
+  const pending = installation?.installed ? "launch.row.pending" : "launch.row.pendingInstall";
   return {
-    text: installation?.installed ? "launch.row.pending" : "launch.row.pendingInstall",
+    text: steamOpen ? `${pending}Steam` : pending,
     tone: "warning",
     action: null,
   } as const;
@@ -139,7 +155,7 @@ export function GameSetupCard({
     !!installation?.installed &&
     launch?.required === true &&
     launch.state === "set";
-  const [title, subtitle] = overviewKeys(installation, outdated, finished);
+  const [title, subtitle] = overviewKeys(installation, outdated, finished, platform);
   const method =
     installation?.injection && installation.injection !== "none"
       ? installation.injection
@@ -149,18 +165,20 @@ export function GameSetupCard({
   const summary = !installation?.installed
     ? t("install.notInstalled")
     : [
-        t("onboarding.mods.installed"),
+        t(method ? `install.installedWith.${method}` : "onboarding.mods.installed"),
         shortVersion(installation.version),
-        method ? t(`install.method.${method}`) : null,
       ]
         .filter((part) => !!part)
         .join(" · ");
-  const row = launch?.required ? launchRow(installation, launch) : null;
-  const steamNotice =
-    phase === "idle" &&
-    !!launch?.steamRunning &&
-    canWriteLaunchOption(launch) &&
-    (!installation?.installed || outdated || installation.assemblyPatchKept);
+  // The old patch was taken out without a clean backup: the UMM row suggests Steam's file check.
+  const restoreNote =
+    !!completed && completed !== "option" && restoreInexact && phase !== "updating";
+  const row = launch?.required
+    ? launchRow(installation, launch, phase === "idle" && !!launch.steamRunning)
+    : null;
+  const both = installation?.injection === "both";
+  const ummWhy = restoreNote ? t("launch.restore.body") : both ? t("install.bothMethods") : null;
+  const running = !!installation?.gameRunning;
   return (
     <section
       className={`setup-card ${compact ? "setup-card-compact" : ""}`}
@@ -216,17 +234,22 @@ export function GameSetupCard({
       ) : (
         <div className="setup-detail">
           <div className="setup-row">
-            <span className="setup-row-icon">
+            <span className={`setup-row-icon ${running ? "text-warning" : ""}`}>
               <Icon name="folder" size={25} />
             </span>
             <div className="min-w-0 flex-1">
               <strong>{t("얼불춤")}</strong>
-              <p className="truncate" title={installation?.gamePath ?? undefined}>
+              <p
+                className={`truncate ${running ? "text-warning" : ""}`}
+                title={installation?.gamePath ?? undefined}
+              >
                 {loading
                   ? t("common.loading")
-                  : installation?.detected
-                    ? installation.gamePath
-                    : t("onboarding.game.missing")}
+                  : running
+                    ? t("setup.gameRunning")
+                    : installation?.detected
+                      ? installation.gamePath
+                      : t("onboarding.game.missing")}
               </p>
             </div>
             <Button size="small" onClick={choose} disabled={busy}>
@@ -242,9 +265,9 @@ export function GameSetupCard({
             >
               <Icon name="puzzle" size={25} />
             </span>
-            <div>
+            <div className="min-w-0 flex-1">
               <strong>Unity Mod Manager</strong>
-              <p>
+              <p className="truncate" title={ummWhy ?? undefined}>
                 {summary}
                 {outdated && installation?.bundledVersion && (
                   <span className="text-brand-text">
@@ -254,8 +277,21 @@ export function GameSetupCard({
                     })}
                   </span>
                 )}
+                {(restoreNote || both) && (
+                  <span className="text-warning">
+                    {" · "}
+                    {t(restoreNote ? "launch.restore.row" : "install.bothMethods.row")}
+                    <span className="sr-only"> {ummWhy}</span>
+                  </span>
+                )}
               </p>
             </div>
+            {restoreNote && verifyGameFiles && (
+              <Button size="small" onClick={verifyGameFiles} title={t("launch.restore.body")}>
+                {t("launch.restore.verify")}
+                <Icon name="external" size={16} />
+              </Button>
+            )}
           </div>
           {row && launch && (
             <div className="setup-row">
@@ -285,48 +321,6 @@ export function GameSetupCard({
             </div>
           )}
         </div>
-      )}
-      {steamNotice && (
-        <p className="setup-note">
-          <Icon name="clock" size={16} />
-          {t(installation?.installed ? "launch.steamOpenUpdate" : "launch.steamOpenInstall")}
-        </p>
-      )}
-      {finished && platform === "macos" && (
-        <div className="launch-callout" role="note">
-          <Icon name="alert" size={18} className="text-warning" />
-          <div>
-            <strong>{t("launch.done.finderTitle")}</strong>
-            <p>{t("launch.done.finderBody")}</p>
-          </div>
-        </div>
-      )}
-      {completed && completed !== "option" && restoreInexact && phase !== "updating" && (
-        <div className="launch-callout" role="note">
-          <Icon name="info" size={18} className="text-warning" />
-          <div>
-            <strong>{t("launch.restore.title")}</strong>
-            <p>{t("launch.restore.body")}</p>
-          </div>
-          {verifyGameFiles && (
-            <Button size="small" onClick={verifyGameFiles}>
-              {t("umm.action.steamVerify")}
-              <Icon name="external" size={16} />
-            </Button>
-          )}
-        </div>
-      )}
-      {installation?.injection === "both" && (
-        <p className="inline-warning" role="alert">
-          <Icon name="alert" size={16} />
-          {t("install.bothMethods")}
-        </p>
-      )}
-      {installation?.gameRunning && (
-        <p className="inline-warning">
-          <Icon name="alert" size={16} />
-          {t("onboarding.umm.quitGame")}
-        </p>
       )}
       {installation?.warning && <p className="inline-warning">{installation.warning}</p>}
     </section>

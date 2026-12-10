@@ -1,6 +1,8 @@
 /* The second sentence wraps; keep Korean words whole instead of leaving "요." alone. */
 .onboarding-install .scene-description {
   word-break: keep-all;
+  /* Two lines whatever it says, so the title and the card stay put as the step changes. */
+  min-height: calc(2 * 1.7em);
 }
 
 /* Beside the buttons: Steam did not come back after the install. */

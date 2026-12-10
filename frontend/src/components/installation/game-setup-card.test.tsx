@@ -1,12 +1,19 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import i18n from "@/i18n/i18n";
 import { type InjectionMethod, mapInstallation } from "@/models/installation/installation-model";
 import { engineResponseSchema } from "@/schemas/engine/engine-schema";
+import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
 import { GameSetupCard } from "./game-setup-card";
+
+const initialUpdate = useUmmUpdateStore.getState();
 
 beforeEach(async () => {
   await i18n.changeLanguage("en");
+});
+
+afterEach(() => {
+  useUmmUpdateStore.setState(initialUpdate, true);
 });
 
 function installation(status: {
@@ -41,14 +48,16 @@ const card = (status: {
 it("shows a Doorstop deployment as installed without a double-injection warning", () => {
   render(card({ injectionMethod: "doorstop", hookInstalled: false, managerInstalled: true }));
   expect(screen.getByRole("heading", { name: "UMM is installed." })).not.toBeNull();
-  expect(screen.getByText("Installed · 0.33.3 · Doorstop")).not.toBeNull();
+  expect(screen.getByText("Installed with Doorstop · 0.33.3")).not.toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("warns when an assembly patch and Doorstop are both active", () => {
   render(card({ injectionMethod: "both", hookInstalled: true, managerInstalled: true }));
-  expect(screen.getByText("Installed · 0.33.3 · Assembly patch and Doorstop")).not.toBeNull();
-  expect(screen.getByRole("alert").textContent).toMatch(/may start twice/);
+  expect(
+    screen.getByText("Installed with the assembly patch and Doorstop · 0.33.3"),
+  ).not.toBeNull();
+  expect(screen.getByText(/UMM may start twice/)).toBeTruthy();
 });
 
 it("keeps a manager without an injection method not installed", () => {
@@ -90,7 +99,7 @@ it("asks for the update when the installed UMM is older than the bundled one", (
       "The new UMM leaves the game files alone and starts with the game. It keeps working after Steam verifies or updates the game.",
     ),
   ).toBeTruthy();
-  expect(screen.getByText(/Installed · 0\.32\.5 · Assembly patch/)).toBeTruthy();
+  expect(screen.getByText(/Installed with the assembly patch · 0\.32\.5/)).toBeTruthy();
   expect(screen.getByText("· New version 0.33.5")).toBeTruthy();
 });
 
@@ -134,11 +143,9 @@ it("shows Steam's launch option before a macOS update and says Steam will quit",
     />,
   );
   expect(screen.getByText("Steam launch option")).toBeTruthy();
-  expect(screen.getByText("Not added yet · AMM adds it during the update")).toBeTruthy();
+  // Steam is open, so the row itself says AMM closes it for a moment.
   expect(
-    screen.getByText(
-      "Steam is open. AMM quits it during the update and starts it again afterwards.",
-    ),
+    screen.getByText("Not added yet · AMM briefly quits Steam and adds it during the update"),
   ).toBeTruthy();
 });
 
@@ -178,4 +185,45 @@ it("asks only for the launch option while the old patch is kept on purpose", () 
   expect(screen.queryByText(/both on/i)).toBeNull();
   screen.getByRole("button", { name: "Add" }).click();
   expect(added).toBe(true);
+});
+
+it("puts the file check and the launch reminder in the card instead of extra boxes", () => {
+  useUmmUpdateStore.setState({ phase: "done", completed: "update", restoreInexact: true });
+  const done = mapInstallation(
+    engineResponseSchema.parse({
+      ok: true,
+      detected: true,
+      bundledVersion: "0.33.5.0",
+      launch: { ...macLaunch, state: "set", steamRunning: false, current: macLaunch.option },
+      status: {
+        appPath: "/Games/ADanceOfFireAndIce.x86_64",
+        managerVersion: "0.33.5.0",
+        injectionMethod: "none",
+        hookInstalled: false,
+        managerInstalled: true,
+        doorstopInstalled: true,
+      },
+    }),
+  );
+  let verified = false;
+  render(
+    <GameSetupCard
+      installation={done}
+      busy={false}
+      loading={false}
+      choose={() => {}}
+      refresh={() => {}}
+      platform="linux"
+      verifyGameFiles={() => {
+        verified = true;
+      }}
+    />,
+  );
+  expect(screen.getByText(/Opening the game's executable from its folder/)).toBeTruthy();
+  expect(
+    screen.getByText("Verifying the game files is recommended", { exact: false }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("note")).toBeNull();
+  screen.getByRole("button", { name: /Verify files/ }).click();
+  expect(verified).toBe(true);
 });

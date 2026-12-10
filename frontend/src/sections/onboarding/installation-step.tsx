@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { GameSetupCard } from "@/components/installation/game-setup-card";
-import { UmmUpdateButton, UmmUpdateNotice } from "@/components/installation/umm-update";
+import { UmmUpdateButton } from "@/components/installation/umm-update";
 import { StagedScene } from "@/components/onboarding/staged-scene";
 import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
 import { canWriteLaunchOption, needsLaunchOption } from "@/models/installation/launch-option";
@@ -60,6 +60,8 @@ export function InstallationStep({ next }: { next(): void }) {
   // The old patch still loads mods until the option is in, so the update is not what is missing.
   const kept = missing && !!installation?.assemblyPatchKept;
   const outdated = installed && !!installation?.updateAvailable && !kept;
+  // An old UMM on the assembly patch still loads mods; only the update notice applies to it.
+  const patched = installation?.injection === "assembly" || installation?.injection === "both";
   const ready = installed && !outdated && !missing;
   const running = update.phase === "updating";
   const [manualSeen, setManualSeen] = useState(false);
@@ -82,14 +84,23 @@ export function InstallationStep({ next }: { next(): void }) {
             ? "onboarding.install.progress.relaunch"
             : progressKeys[update.kind],
       )
-    : steam && ready
-      ? null
-      : t(steam ? "onboarding.install.subtitleSteam" : "onboarding.install.subtitle");
-  const reminder = launch?.proton
-    ? "onboarding.launch.proton"
-    : game.runtime?.platform === "linux"
-      ? "onboarding.launch.linux"
-      : "onboarding.launch.macos";
+    : // What matters right now takes this one line, so nothing is stacked under the card and
+      // the title stays where it is.
+      outdated
+      ? t("onboarding.install.outdated")
+      : kept
+        ? t("onboarding.launch.kept")
+        : missing && !patched
+          ? t("onboarding.launch.noMods")
+          : steam && ready
+            ? t(
+                launch?.proton
+                  ? "onboarding.install.doneSteam.proton"
+                  : game.runtime?.platform === "linux"
+                    ? "onboarding.install.doneSteam.linux"
+                    : "onboarding.install.doneSteam.macos",
+              )
+            : t(steam ? "onboarding.install.subtitleSteam" : "onboarding.install.subtitle");
   const install = () => {
     if (steam) void update.start("page", "install");
     else void game.execute("install");
@@ -129,28 +140,6 @@ export function InstallationStep({ next }: { next(): void }) {
             void api.desktop.openSystemLink("steam_verify").catch(() => {});
           }}
         />
-        {outdated && <UmmUpdateNotice installation={installation} />}
-        {!running && missing && !kept && (
-          <p className="inline-warning">
-            <Icon name="alert" size={16} />
-            {t("onboarding.launch.noMods")}
-          </p>
-        )}
-        {!running && kept && (
-          <p className="setup-note">
-            <Icon name="info" size={16} />
-            {t("onboarding.launch.kept")}
-          </p>
-        )}
-        {!running && steam && ready && (
-          <div className="launch-callout" role="note">
-            <Icon name="alert" size={18} className="text-warning" />
-            <div>
-              <strong>{t("onboarding.launch.title")}</strong>
-              <p>{t(reminder)}</p>
-            </div>
-          </div>
-        )}
         <div className="onboarding-install-actions">
           {update.steamNotBack && !running && (
             <span className="onboarding-install-note">

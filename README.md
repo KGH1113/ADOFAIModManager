@@ -32,7 +32,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-`dev`는 설치 엔진과 리소스를 준비한 뒤 Tauri를 실행합니다. 프론트엔드만 확인하려면 `bun run prepare:desktop`, `bun run frontend:dev`를 실행하고 개발 주소에 `?preview=1`을 붙입니다. `&umm=old`를 더하면 이전 앱 버전이 설치한 UMM 0.32.5 상태에서 시작하고, `&ummError=access_denied`처럼 엔진 오류 코드를 더하면 첫 업데이트가 그 오류로 실패해 안내 화면을 확인할 수 있습니다. 프리뷰는 Steam이 켜진 macOS처럼 동작해 시작 옵션 단계를 보여 주며, `&launch=windows`는 시작 옵션이 필요 없는 Windows, `&steamAccounts=2`는 계정 고르기, `&steamStuck=1`은 Steam이 꺼지지 않는 경우, `&launchReason=steam_option_conflict`처럼 이유 코드를 더하면 직접 넣기 안내를 확인할 수 있습니다. 이 프리뷰는 명시적으로 표시된 샘플 데이터만 사용하며 실제 게임에 접근하지 않습니다. 배포 번들에는 샘플 API가 포함되지 않습니다.
+`dev`는 설치 엔진과 리소스를 준비한 뒤 Tauri를 실행합니다. 프론트엔드만 확인하려면 `bun run prepare:desktop`, `bun run frontend:dev`를 실행하고 개발 주소에 `?preview=1`을 붙입니다. `&umm=old`를 더하면 이전 앱 버전이 설치한 UMM 0.32.5 상태에서 시작하고, `&ummError=access_denied`처럼 엔진 오류 코드를 더하면 첫 업데이트가 그 오류로 실패해 안내 화면을 확인할 수 있습니다. 프리뷰는 Steam이 켜진 macOS처럼 동작해 시작 옵션 단계를 보여 주며, `&launch=windows`는 시작 옵션이 필요 없는 Windows, `&steamAccounts=2`는 계정 고르기, `&steamStuck=1`은 Steam이 꺼지지 않는 경우, `&launchReason=steam_option_conflict`처럼 이유 코드를 더하면 직접 넣기 안내를 확인할 수 있습니다. `&umm=old&restore=inexact`는 예전 패치를 깨끗한 백업 없이 걷어 낸 경우로, UMM 줄의 게임 파일 검사 안내를 보여 줍니다. 이 프리뷰는 명시적으로 표시된 샘플 데이터만 사용하며 실제 게임에 접근하지 않습니다. 배포 번들에는 샘플 API가 포함되지 않습니다.
 
 ## 빌드와 검증
 

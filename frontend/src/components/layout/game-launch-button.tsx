@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
@@ -30,6 +30,8 @@ export function GameLaunchButton() {
   const launch = useGameLaunch();
   const running = !!game.data?.gameRunning;
   const launching = launch.launching;
+  const noteId = useId();
+  const [noteOpen, setNoteOpen] = useState(false);
 
   useEffect(() => {
     // A game that is running is no failed launch, even if the wait ran out while minimized.
@@ -70,33 +72,61 @@ export function GameLaunchButton() {
   if (!launch.visible) return null;
   const { status } = launch;
   const title = t(status === "running" ? "launch.button.running" : "launch.button.title");
-  const sub = t(`launch.button.sub.${status}`);
+  // Without the launch option the line above the button says what happens, so the button
+  // itself keeps its usual words.
+  const sub = t(`launch.button.sub.${status === "noOption" ? "ready" : status}`);
   const enabled = status === "ready" || status === "noOption";
+  const note = status === "noOption";
+  // The explanation opens again folded the next time the warning shows.
+  if (!note && noteOpen) setNoteOpen(false);
   return (
-    <button
-      type="button"
-      className="game-launch"
-      data-status={status}
-      disabled={!enabled}
-      aria-label={`${title}, ${sub}`}
-      onClick={() => void launch.press(api)}
-      data-testid="game-launch"
-    >
-      <span className="game-launch-icon">
-        {status === "running" ? (
-          <RhythmBars />
-        ) : status === "steam" || status === "starting" ? (
-          <Icon name="loading" size={18} className="animate-spin" />
-        ) : status === "busy" ? (
-          <Icon name="clock" size={18} />
-        ) : (
-          <Icon name="play" size={18} />
-        )}
-      </span>
-      <span className="game-launch-text">
-        <strong>{title}</strong>
-        <small>{sub}</small>
-      </span>
-    </button>
+    <>
+      {/* Only the warning shows; pressing it unfolds why above it. The sidebar grows this
+          upwards from the bottom, so neither the warning nor the button moves. */}
+      {note && (
+        <div className="game-launch-note">
+          <p id={noteId} hidden={!noteOpen}>
+            {t("launch.button.note.noOptionBody")}
+          </p>
+          <button
+            type="button"
+            className="game-launch-note-toggle"
+            aria-expanded={noteOpen}
+            aria-controls={noteId}
+            onClick={() => setNoteOpen((open) => !open)}
+          >
+            <Icon name="alert" size={14} />
+            <span>{t("launch.button.note.noOptionTitle")}</span>
+            <Icon name="up" size={14} className="game-launch-note-chevron" />
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        className="game-launch"
+        data-status={status}
+        disabled={!enabled}
+        aria-label={`${title}, ${sub}`}
+        aria-describedby={note ? noteId : undefined}
+        onClick={() => void launch.press(api)}
+        data-testid="game-launch"
+      >
+        <span className="game-launch-icon">
+          {status === "running" ? (
+            <RhythmBars />
+          ) : status === "steam" || status === "starting" ? (
+            <Icon name="loading" size={18} className="animate-spin" />
+          ) : status === "busy" ? (
+            <Icon name="clock" size={18} />
+          ) : (
+            <Icon name="play" size={18} />
+          )}
+        </span>
+        <span className="game-launch-text">
+          <strong>{title}</strong>
+          <small>{sub}</small>
+        </span>
+      </button>
+    </>
   );
 }

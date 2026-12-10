@@ -496,14 +496,3 @@ export function UmmUpdateButton() {
     </Button>
   );
 }
-
-export function UmmUpdateNotice({ installation }: { installation?: Installation }) {
-  const { t } = useTranslation();
-  if (!installation?.updateAvailable) return null;
-  return (
-    <p className="inline-warning" role="status">
-      <Icon name="alert" size={16} />
-      {t("umm.update.notice", { versions: describeUmmUpdate(installation) })}
-    </p>
-  );
-}

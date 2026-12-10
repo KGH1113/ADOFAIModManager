@@ -52,6 +52,8 @@ async function main() {
         outdatedUmm: new URLSearchParams(location.search).get("umm") === "old",
         // &ummError=access_denied (any engine failure code) fails the first update.
         ummFailure: new URLSearchParams(location.search).get("ummError"),
+        // &restore=inexact says the old patch came out without a clean backup.
+        restoreInexact: new URLSearchParams(location.search).get("restore") === "inexact",
         // macOS with Steam open by default; &launch=windows needs no launch option.
         // &steamAccounts=2 asks for the account, &steamStuck=1 keeps Steam open, and
         // &launchReason=steam_option_conflict (any reason code) makes AMM unable to write it.

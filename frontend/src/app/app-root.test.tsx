@@ -355,9 +355,20 @@ describe("desktop user journeys", () => {
     mount(api);
     const user = userEvent.setup();
     expect(await screen.findByText("The Steam launch option is missing")).toBeTruthy();
-    await user.click(
-      await screen.findByRole("button", { name: "Launch game, Starts without mods" }),
-    );
+    // The line above the button says why, and the button keeps its usual words.
+    const button = await screen.findByRole("button", {
+      name: "Launch game, Launches through Steam",
+    });
+    const note = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+    expect(note?.textContent).toMatch(/add it and launch/);
+    // Only the warning shows; pressing it unfolds why.
+    const warning = screen.getByRole("button", { name: "No launch option" });
+    expect(warning.getAttribute("aria-expanded")).toBe("false");
+    expect(note?.hidden).toBe(true);
+    await user.click(warning);
+    expect(warning.getAttribute("aria-expanded")).toBe("true");
+    expect(note?.hidden).toBe(false);
+    await user.click(button);
     const dialog = await screen.findByRole("dialog", {
       name: "Without the launch option the game starts without mods",
     });
@@ -372,7 +383,7 @@ describe("desktop user journeys", () => {
     act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" }));
     mount(api);
     const update = () => screen.getByRole<HTMLButtonElement>("button", { name: "Update UMM" });
-    expect(await screen.findByText("Close ADOFAI before installing.")).toBeTruthy();
+    expect(await screen.findByText("Running · Close it before installing")).toBeTruthy();
     expect(update().disabled).toBe(true);
     act(() => usePreferences.setState({ page: "mods" }));
     const toast = await screen.findByRole("status", { name: "UMM update" });
@@ -423,14 +434,17 @@ describe("desktop user journeys", () => {
     await waitFor(() => expect(install().disabled).toBe(false));
     running = true;
     expect(
-      await screen.findByText("Close ADOFAI before installing.", {}, { timeout: 4000 }),
+      await screen.findByText("Running · Close it before installing", {}, { timeout: 4000 }),
     ).toBeTruthy();
     expect(install().disabled).toBe(true);
     const loads = load.mock.calls.length;
     running = false;
-    await waitFor(() => expect(screen.queryByText("Close ADOFAI before installing.")).toBeNull(), {
-      timeout: 4000,
-    });
+    await waitFor(
+      () => expect(screen.queryByText("Running · Close it before installing")).toBeNull(),
+      {
+        timeout: 4000,
+      },
+    );
     expect(install().disabled).toBe(false);
     // Mods switched on or off in the game are saved when it quits, so the status is read again.
     await waitFor(() => expect(load.mock.calls.length).toBeGreaterThan(loads));
@@ -539,7 +553,7 @@ describe("desktop user journeys", () => {
       }),
     );
     await waitFor(() => expect(links).toHaveBeenCalledWith("steam_open"));
-    expect(await screen.findByText("Launch ADOFAI through Steam")).toBeTruthy();
+    expect(await screen.findByText(/From now on, launch ADOFAI through Steam\./)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(usePreferences.getState().onboarding.step).toBe("modSettings");
   });
