@@ -538,6 +538,7 @@
   "error.game_running": "请关闭 ADOFAI 后重试。",
   "error.download_unavailable": "没有可用的下载链接。",
   "mods.count": "已安装 {{count}} 个模组",
+  "mods.count_one": "已安装 {{count}} 个模组",
   "mods.empty": "尚未安装模组",
   "mods.emptyHint": "添加 ZIP 文件或从目录选择模组。",
   "mods.removeTitle": "删除此模组？",

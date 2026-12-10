@@ -538,6 +538,7 @@
   "error.game_running": "얼불춤을 종료한 뒤 다시 시도하세요.",
   "error.download_unavailable": "다운로드 링크가 없어요.",
   "mods.count": "{{count}}개 모드 설치됨",
+  "mods.count_one": "{{count}}개 모드 설치됨",
   "mods.empty": "설치된 모드가 없어요.",
   "mods.emptyHint": "ZIP 파일을 추가하거나 카탈로그에서 모드를 선택하세요.",
   "mods.removeTitle": "모드를 삭제할까요?",

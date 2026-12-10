@@ -545,6 +545,7 @@
   "error.game_running": "Cierra ADOFAI e inténtalo de nuevo.",
   "error.download_unavailable": "No hay ningún enlace de descarga disponible.",
   "mods.count": "{{count}} mods instalados",
+  "mods.count_one": "{{count}} mod instalado",
   "mods.empty": "No hay mods instalados",
   "mods.emptyHint": "Añade un archivo ZIP o elige un mod del catálogo.",
   "mods.removeTitle": "¿Eliminar este mod?",
