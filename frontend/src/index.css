@@ -1182,6 +1182,10 @@ input[type="checkbox"]:disabled {
   color: var(--muted-foreground);
   font-size: 13px;
 }
+.catalog-detail-heading .catalog-installed {
+  display: inline;
+  font-size: inherit;
+}
 .catalog-detail-stats {
   display: flex;
   flex-wrap: wrap;
