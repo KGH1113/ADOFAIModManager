@@ -11,6 +11,10 @@ interface GameLaunchState {
     at: number;
     /** The game whose Steam gets the request, so a Flatpak Steam is asked rather than another. */
     gamePath: string | null;
+    /** When Steam was seen coming up after the request, if it was not running before. */
+    steamAt?: number;
+    /** The request went out a second time after Steam came up. */
+    resent?: boolean;
   } | null;
   /** The game did not start in time; a toast offers to try again. */
   failed: boolean;

@@ -8,6 +8,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useGameLaunchStore } from "@/state/installation/game-launch-store";
 
 const STEAM_POLL_MS = 2_000;
+/**
+ * How long a Steam that was just started gets before the game request goes out again. A request
+ * sent while Steam is still starting can be dropped; asking again once it is up starts the game.
+ */
+export const STEAM_SETTLE_MS = 10_000;
 
 /** Three bars of a rhythm meter: ADOFAI is running. */
 function RhythmBars() {
@@ -59,7 +64,9 @@ export function GameLaunchButton() {
             .then((steam) => {
               const current = useGameLaunchStore.getState().launching;
               if (steam && current && !current.steam)
-                useGameLaunchStore.setState({ launching: { ...current, steam: true } });
+                useGameLaunchStore.setState({
+                  launching: { ...current, steam: true, steamAt: Date.now() },
+                });
             })
             .catch(() => {});
         }, STEAM_POLL_MS);
@@ -67,6 +74,26 @@ export function GameLaunchButton() {
       window.clearTimeout(timeout);
       if (poll) window.clearInterval(poll);
     };
+  }, [launching, api]);
+
+  useEffect(() => {
+    if (!launching?.steamAt || launching.resent) return;
+    const { at, gamePath } = launching;
+    const timer = window.setTimeout(
+      () => {
+        void api.installation
+          .isGameRunning()
+          .catch(() => true)
+          .then((started) => {
+            const current = useGameLaunchStore.getState().launching;
+            if (started || current?.at !== at) return;
+            useGameLaunchStore.setState({ launching: { ...current, resent: true } });
+            void api.desktop.openSystemLink("steam_run", gamePath).catch(() => {});
+          });
+      },
+      Math.max(0, launching.steamAt + STEAM_SETTLE_MS - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
   }, [launching, api]);
 
   if (!launch.visible) return null;
