@@ -160,10 +160,13 @@ export function GameSetupCard({
   const launch = installation?.launch ?? null;
   // An installed UMM older than the bundled one: the card asks for the update instead.
   const outdated = !!installation?.installed && installation.updateAvailable;
+  // A pasted launch option leaves the old patch for the update to take out, so the card keeps
+  // asking for that update instead of saying all is set beside the Update UMM button.
   const finished =
     phase !== "updating" &&
     !!completed &&
     completed !== "option" &&
+    !outdated &&
     !!installation?.installed &&
     launch?.required === true &&
     launch.state === "set";
@@ -294,14 +297,18 @@ export function GameSetupCard({
               <strong>Unity Mod Manager</strong>
               <p className="truncate" title={ummWhy ?? undefined}>
                 {summary}
-                {outdated && installation?.bundledVersion && (
-                  <span className="text-brand-text">
-                    {" · "}
-                    {t("umm.update.newVersion", {
-                      version: shortVersion(installation.bundledVersion),
-                    })}
-                  </span>
-                )}
+                {/* A kept old patch also counts as outdated, but its UMM can already be the new one. */}
+                {outdated &&
+                  installation?.bundledVersion &&
+                  shortVersion(installation.bundledVersion) !==
+                    shortVersion(installation.version) && (
+                    <span className="text-brand-text">
+                      {" · "}
+                      {t("umm.update.newVersion", {
+                        version: shortVersion(installation.bundledVersion),
+                      })}
+                    </span>
+                  )}
                 {(restoreNote || both || configRepair) && (
                   <span className="text-warning">
                     {" · "}
