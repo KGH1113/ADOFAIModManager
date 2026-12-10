@@ -4,7 +4,7 @@ import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { useGameLaunch } from "@/hooks/installation/use-game-launch";
 import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
-import { manualReasonKey } from "@/models/installation/launch-option";
+import { keepsOwnOptions, manualReasonKey } from "@/models/installation/launch-option";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
@@ -136,7 +136,8 @@ function SteamQuitDialog({ update }: { update: UmmUpdate }) {
             <dt>{t("launch.quit.after")}</dt>
             <dd>{launch.option}</dd>
           </dl>
-          {current && <p>{t("launch.quit.keep")}</p>}
+          {/* Only when something of theirs is left beside AMM's own value. */}
+          {current && keepsOwnOptions(launch.option) && <p>{t("launch.quit.keep")}</p>}
         </div>
       )}
       <div className="dialog-actions">
