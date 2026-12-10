@@ -35,9 +35,6 @@
     gap: 10px;
     padding-top: 10px;
   }
-  .onboarding-install .setup-card-compact > .inline-warning {
-    margin-top: 10px;
-  }
 }
 
 /* Beside the buttons: Steam did not come back after the install. */

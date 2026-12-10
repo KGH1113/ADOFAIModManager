@@ -363,6 +363,7 @@
   "install.installedWith.both": "Instalado con el parche del ensamblado y Doorstop",
   "install.bothMethods": "El parche del ensamblado y Doorstop están activos al mismo tiempo, por lo que Unity Mod Manager podría iniciarse dos veces.",
   "install.bothMethods.row": "UMM podría iniciarse dos veces",
+  "install.configRepair.row": "Conviene reparar la instalación",
   "setup.gameRunning": "Abierto · Ciérralo antes de instalar",
   "onboarding.settings.quitGame": "Cierra ADOFAI antes de guardar la configuración.",
   "onboarding.game.choose": "Elegir juego",

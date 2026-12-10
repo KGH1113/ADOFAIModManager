@@ -111,6 +111,8 @@ export function createMockApi({
       reason: unix ? (ambiguous ? "steam_account_ambiguous" : (launchMode.reason ?? null)) : null,
     };
   };
+  // The engine notes the missing UMM settings file until an install writes it.
+  const configMissing = "UnityModManager/Config.xml missing; install/repair will create it.";
   let game: Installation = {
     detected: true,
     gamePath: "/Preview/ADanceOfFireAndIce.app",
@@ -122,7 +124,7 @@ export function createMockApi({
     bundledVersion: "0.33.5.0",
     updateAvailable: outdatedUmm,
     hasBackup: outdatedUmm,
-    warning: null,
+    warning: outdatedUmm ? null : configMissing,
     steamBranch: "public",
     alphaInstalled: false,
     gameRunning: false,
@@ -248,6 +250,7 @@ export function createMockApi({
           version: "0.33.5.0",
           updateAvailable: kept,
           hasBackup: true,
+          warning: installing ? null : configMissing,
         };
         return {
           ...game,

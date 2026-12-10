@@ -584,6 +584,7 @@
   "install.installedWith.both": "已通过程序集补丁和 Doorstop 安装",
   "install.bothMethods": "程序集补丁和 Doorstop 同时启用，Unity Mod Manager 可能会启动两次。",
   "install.bothMethods.row": "UMM 可能会启动两次",
+  "install.configRepair.row": "建议修复安装问题",
   "setup.gameRunning": "正在运行 · 请在安装前关闭",
   "preview.label": "浏览器预览 · 示例数据",
   "desktop.required": "请在 Tauri 桌面应用中打开此界面。",

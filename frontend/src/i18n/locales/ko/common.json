@@ -584,6 +584,7 @@
   "install.installedWith.both": "어셈블리 패치와 Doorstop으로 설치됨",
   "install.bothMethods": "어셈블리 패치와 Doorstop이 둘 다 켜져 있어요. UMM이 두 번 실행될 수 있어요.",
   "install.bothMethods.row": "UMM이 두 번 실행될 수 있어요",
+  "install.configRepair.row": "설치 문제 해결을 권해요",
   "setup.gameRunning": "실행 중이에요 · 설치하기 전에 종료해 주세요",
   "preview.label": "브라우저 미리보기 · 예시 데이터",
   "desktop.required": "이 화면은 Tauri 데스크톱 앱에서 열어 주세요.",

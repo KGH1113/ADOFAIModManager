@@ -584,6 +584,7 @@
   "install.installedWith.both": "Installed with the assembly patch and Doorstop",
   "install.bothMethods": "An assembly patch and Doorstop are both active, so Unity Mod Manager may start twice.",
   "install.bothMethods.row": "UMM may start twice",
+  "install.configRepair.row": "Fix Installation is recommended",
   "setup.gameRunning": "Running · Close it before installing",
   "preview.label": "Browser preview · sample data",
   "desktop.required": "Open this interface in the Tauri desktop app.",

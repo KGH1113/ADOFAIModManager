@@ -189,7 +189,20 @@ export function GameSetupCard({
     ? launchRow(installation, launch, phase === "idle" && !!launch.steamRunning)
     : null;
   const both = installation?.injection === "both";
-  const ummWhy = restoreNote ? t("launch.restore.body") : both ? t("install.bothMethods") : null;
+  // The engine's warnings are English notes for the log. The one the person can act on, a
+  // UMM settings file that a repair rewrites, goes in the UMM row; an install writes it anyway.
+  const configRepair =
+    !!installation?.installed &&
+    !restoreNote &&
+    !both &&
+    !!installation.warning?.includes("Config.xml");
+  const ummWhy = restoreNote
+    ? t("launch.restore.body")
+    : both
+      ? t("install.bothMethods")
+      : configRepair
+        ? installation?.warning
+        : null;
   const running = !!installation?.gameRunning;
   return (
     <section
@@ -289,11 +302,17 @@ export function GameSetupCard({
                     })}
                   </span>
                 )}
-                {(restoreNote || both) && (
+                {(restoreNote || both || configRepair) && (
                   <span className="text-warning">
                     {" · "}
-                    {t(restoreNote ? "launch.restore.row" : "install.bothMethods.row")}
-                    <span className="sr-only"> {ummWhy}</span>
+                    {t(
+                      restoreNote
+                        ? "launch.restore.row"
+                        : both
+                          ? "install.bothMethods.row"
+                          : "install.configRepair.row",
+                    )}
+                    {!configRepair && <span className="sr-only"> {ummWhy}</span>}
                   </span>
                 )}
               </p>
@@ -334,7 +353,6 @@ export function GameSetupCard({
           )}
         </div>
       )}
-      {installation?.warning && <p className="inline-warning">{installation.warning}</p>}
     </section>
   );
 }
