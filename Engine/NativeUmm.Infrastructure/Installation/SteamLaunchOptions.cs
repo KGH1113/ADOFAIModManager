@@ -241,8 +241,44 @@ internal static class SteamLaunchOptions
         var recent = configured.Where(a => a.MostRecent).ToArray();
         if (recent.Length == 1)
             return recent[0].Id;
+        // Some clients mark no account as most recent; Steam's own auto sign-in names the account.
+        if (AutoLoginUser(client) is { } login)
+        {
+            var signedIn = configured
+                .Where(a => string.Equals(a.AccountName, login, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (signedIn.Length == 1)
+                return signedIn[0].Id;
+        }
         var played = configured.Where(a => a.HasGame).ToArray();
         return played.Length == 1 ? played[0].Id : null;
+    }
+
+    /// <summary>
+    /// The login name Steam signs in automatically, from registry.vdf: inside the client folder on
+    /// macOS, and in ~/.steam (or the Flatpak sandbox's) on Linux.
+    /// </summary>
+    internal static string? AutoLoginUser(string client)
+    {
+        const string flatpak = "/.var/app/com.valvesoftware.Steam";
+        var at = client.IndexOf(flatpak + "/", StringComparison.Ordinal);
+        var home = at >= 0
+            ? client[..(at + flatpak.Length)]
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (var path in new[] { Path.Combine(client, "registry.vdf"), Path.Combine(home, ".steam", "registry.vdf") })
+        {
+            try
+            {
+                var name = SteamLaunchProbe.ReadVdf(path)?.Object("Registry")?.Object("HKCU")?.Object("Software")
+                    ?.Object("Valve")?.Object("Steam")?.Text("AutoLoginUser");
+                if (!string.IsNullOrWhiteSpace(name))
+                    return name;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Another place, or no automatic sign-in, leaves the choice to the person.
+            }
+        }
+        return null;
     }
 
     internal static string ConfigPath(string client, string account) =>

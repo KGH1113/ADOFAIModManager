@@ -465,6 +465,13 @@ internal static class DoorstopInstallationChecks
         var picked = installer.SetLaunchOption(game, "2");
         check(picked.Outcome == LaunchOptionOutcome.Set && Current(2) == expected && Current() == "",
             "Picking an account writes only that account's launch option");
+        File.WriteAllText(Path.Combine(client, "config", "loginusers.vdf"),
+            "\"users\" { \"76561197960265729\" { \"AccountName\" \"first\" } \"76561197960265730\" { \"AccountName\" \"second\" } }");
+        File.WriteAllText(Path.Combine(client, "registry.vdf"),
+            "\"Registry\" { \"HKCU\" { \"Software\" { \"Valve\" { \"Steam\" { \"AutoLoginUser\" \"second\" } } } } }");
+        check(installer.ReadLaunch(game, null).SelectedAccount == "2",
+            "Without a most recent account, the one Steam signs in automatically is chosen");
+        File.Delete(Path.Combine(client, "registry.vdf"));
         SelectSteamUser(client, 1, 2);
         check(installer.ReadLaunch(game, null).SelectedAccount == "1", "The account Steam signed in last is chosen on its own");
         check(installer.ReadLaunch(game, "3") is { SelectedAccount: null, Reason: LaunchOptionReason.AccountMissing } &&
