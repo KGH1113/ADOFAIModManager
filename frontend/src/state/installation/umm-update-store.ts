@@ -40,6 +40,10 @@ interface UmmUpdateState {
   launchAfter: boolean;
   /** The last run that finished, kept after the toast hides so the install page can say so. */
   completed: UmmUpdateKind | null;
+  /** AMM started Steam again after its run, but Steam did not come back in time. */
+  steamNotBack: boolean;
+  /** Set by welcome: the paste dialog then goes on to its next step instead of only closing. */
+  manualContinue: (() => void) | null;
 }
 
 export const initialUmmUpdateState: UmmUpdateState = {
@@ -61,6 +65,8 @@ export const initialUmmUpdateState: UmmUpdateState = {
   restoreInexact: false,
   launchAfter: false,
   completed: null,
+  steamNotBack: false,
+  manualContinue: null,
 };
 
 export const useUmmUpdateStore = create<UmmUpdateState>(() => initialUmmUpdateState);

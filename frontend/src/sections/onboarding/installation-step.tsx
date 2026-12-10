@@ -1,0 +1,217 @@
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/app-api-provider";
+import { useManager } from "@/app/manager-provider";
+import { GameSetupCard } from "@/components/installation/game-setup-card";
+import { UmmUpdateButton, UmmUpdateNotice } from "@/components/installation/umm-update";
+import { StagedScene } from "@/components/onboarding/staged-scene";
+import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
+import { canWriteLaunchOption, needsLaunchOption } from "@/models/installation/launch-option";
+import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icon";
+import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
+import "./installation-step.css";
+
+const progressKeys = {
+  install: "onboarding.install.progress.install",
+  repair: "onboarding.install.progress.install",
+  update: "onboarding.install.progress.update",
+  option: "onboarding.install.progress.option",
+} as const;
+
+/** On macOS and Linux, the last welcome step says once more to start ADOFAI through Steam. */
+export function ReadyLaunchNote() {
+  const { t } = useTranslation();
+  const { game } = useManager();
+  if (!game.data?.installed || !game.data.launch?.required) return null;
+  return (
+    <div className="ready-launch" role="note">
+      <Icon name="play" size={18} className="text-brand-text" />
+      <div>
+        <strong>{t("onboarding.launch.title")}</strong>
+        <p>
+          {t(
+            game.runtime?.platform === "linux"
+              ? "onboarding.ready.steam.linux"
+              : "onboarding.ready.steam.macos",
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Installs UMM. On macOS and Linux this goes through the install page's Steam steps: pick the
+ * account, quit Steam, install with the launch option, start Steam again, or paste the option by
+ * hand. Welcome only goes on once Steam starts the game with mods, or the person has seen how to
+ * paste the option.
+ */
+export function InstallationStep({ next }: { next(): void }) {
+  const { t } = useTranslation();
+  const api = useApi();
+  const { game, busy, locked } = useManager();
+  const update = useUmmUpdate();
+  const installation = game.data;
+  const launch = installation?.launch;
+  const steam = !!launch?.required;
+  const installed = !!installation?.installed;
+  const missing = installed && needsLaunchOption(launch);
+  // The old patch still loads mods until the option is in, so the update is not what is missing.
+  const kept = missing && !!installation?.assemblyPatchKept;
+  const outdated = installed && !!installation?.updateAvailable && !kept;
+  const ready = installed && !outdated && !missing;
+  const running = update.phase === "updating";
+  const [manualSeen, setManualSeen] = useState(false);
+  if (update.dialog === "manual" && !manualSeen) setManualSeen(true);
+  const canContinue = ready || kept || (missing && manualSeen);
+
+  // The paste dialog's main button continues welcome while this step is open.
+  const nextRef = useRef(next);
+  nextRef.current = next;
+  useEffect(() => {
+    useUmmUpdateStore.setState({ manualContinue: () => nextRef.current() });
+    return () => useUmmUpdateStore.setState({ manualContinue: null });
+  }, []);
+
+  const description = update.step
+    ? t(
+        update.step === "quit"
+          ? "onboarding.install.progress.quit"
+          : update.step === "relaunch"
+            ? "onboarding.install.progress.relaunch"
+            : progressKeys[update.kind],
+      )
+    : steam && ready
+      ? null
+      : t(steam ? "onboarding.install.subtitleSteam" : "onboarding.install.subtitle");
+  const reminder = launch?.proton
+    ? "onboarding.launch.proton"
+    : game.runtime?.platform === "linux"
+      ? "onboarding.launch.linux"
+      : "onboarding.launch.macos";
+  const install = () => {
+    if (steam) void update.start("page", "install");
+    else void game.execute("install");
+  };
+  const addOption = () => {
+    if (canWriteLaunchOption(launch)) void update.start("page", "option");
+    else update.openManual(launch?.reason ?? null);
+  };
+
+  return (
+    <StagedScene kind="installation">
+      <div className="onboarding-install">
+        <h1 id="onboarding-title" tabIndex={-1}>
+          {t("onboarding.install.title")}
+        </h1>
+        {description && (
+          <p className="scene-description" aria-live={update.step ? "polite" : undefined}>
+            {description}
+          </p>
+        )}
+        <GameSetupCard
+          compact
+          installation={installation}
+          busy={locked}
+          loading={game.isFetching}
+          choose={() => {
+            void game.chooseGame();
+          }}
+          refresh={() => {
+            void game.refresh();
+          }}
+          addLaunchOption={() => {
+            void update.start("page", "option");
+          }}
+          showLaunchGuide={update.openManual}
+          verifyGameFiles={() => {
+            void api.desktop.openSystemLink("steam_verify").catch(() => {});
+          }}
+        />
+        {outdated && <UmmUpdateNotice installation={installation} />}
+        {!running && missing && !kept && (
+          <p className="inline-warning">
+            <Icon name="alert" size={16} />
+            {t("onboarding.launch.noMods")}
+          </p>
+        )}
+        {!running && kept && (
+          <p className="setup-note">
+            <Icon name="info" size={16} />
+            {t("onboarding.launch.kept")}
+          </p>
+        )}
+        {!running && steam && ready && (
+          <div className="launch-callout" role="note">
+            <Icon name="alert" size={18} className="text-warning" />
+            <div>
+              <strong>{t("onboarding.launch.title")}</strong>
+              <p>{t(reminder)}</p>
+            </div>
+          </div>
+        )}
+        <div className="onboarding-install-actions">
+          {update.steamNotBack && !running && (
+            <span className="onboarding-install-note">
+              <span className="inline-warning">
+                <Icon name="alert" size={16} />
+                {t("onboarding.launch.steamNotBack")}
+              </span>
+              <Button size="small" onClick={() => void update.openSteam()}>
+                {t("onboarding.launch.openSteam")}
+              </Button>
+            </span>
+          )}
+          {update.step === "quit" ? (
+            <Button onClick={update.cancelQuit}>{t("common.cancel")}</Button>
+          ) : outdated ? (
+            <>
+              <Button disabled={locked} onClick={next}>
+                {t("onboarding.continue")}
+              </Button>
+              <UmmUpdateButton />
+            </>
+          ) : installed && canContinue ? (
+            <>
+              <span className="installed-label">
+                <Icon name="check" />
+                {t("onboarding.mods.installed")}
+              </span>
+              <Button variant="primary" disabled={locked} onClick={next}>
+                {t("onboarding.continue")}
+                <Icon name="right" />
+              </Button>
+            </>
+          ) : installed ? (
+            <Button
+              variant="primary"
+              pending={running}
+              disabled={locked || !!installation?.gameRunning}
+              onClick={addOption}
+            >
+              {!running && <Icon name="sliders" />}
+              {t(
+                running
+                  ? "launch.running"
+                  : canWriteLaunchOption(launch)
+                    ? "launch.action.add"
+                    : "launch.action.howTo",
+              )}
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              pending={busy || running}
+              disabled={locked || !installation?.detected || installation.gameRunning}
+              onClick={install}
+            >
+              {!(busy || running) && <Icon name="download" />}
+              {t("onboarding.umm.install")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </StagedScene>
+  );
+}

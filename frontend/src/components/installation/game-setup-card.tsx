@@ -62,8 +62,12 @@ const stepKeys: Record<LaunchStep, string> = {
   relaunch: "launch.steps.relaunch",
 };
 
-/** The steps of a run that closes Steam, written while the engine works. */
-function LaunchSteps({ step }: { step: LaunchStep }) {
+/**
+ * The steps of a run that closes Steam, written while the engine works. The middle step says
+ * what the engine does: only the launch option, a first install, or one that also undoes the old
+ * patch.
+ */
+function LaunchSteps({ step, installKey }: { step: LaunchStep; installKey: string }) {
   const { t } = useTranslation();
   const order: LaunchStep[] = ["quit", "install", "relaunch"];
   const current = order.indexOf(step);
@@ -71,6 +75,7 @@ function LaunchSteps({ step }: { step: LaunchStep }) {
     <ol className="launch-steps" aria-label={t("launch.steps.label")}>
       {order.map((item, index) => {
         const state = index < current ? "done" : index === current ? "active" : "pending";
+        const key = item === "install" ? installKey : stepKeys[item];
         return (
           <li key={item} data-state={state}>
             <span className="launch-step-icon">
@@ -83,8 +88,8 @@ function LaunchSteps({ step }: { step: LaunchStep }) {
               )}
             </span>
             <span>
-              <strong>{t(stepKeys[item])}</strong>
-              <small>{t(`${stepKeys[item]}.${state}`)}</small>
+              <strong>{t(key)}</strong>
+              <small>{t(`${key}.${state}`)}</small>
             </span>
           </li>
         );
@@ -121,6 +126,7 @@ export function GameSetupCard({
   const { t } = useTranslation();
   const phase = useUmmUpdateStore((state) => state.phase);
   const step = useUmmUpdateStore((state) => state.step);
+  const kind = useUmmUpdateStore((state) => state.kind);
   const completed = useUmmUpdateStore((state) => state.completed);
   const restoreInexact = useUmmUpdateStore((state) => state.restoreInexact);
   const launch = installation?.launch ?? null;
@@ -196,7 +202,17 @@ export function GameSetupCard({
         </div>
       )}
       {step ? (
-        <LaunchSteps step={step} />
+        <LaunchSteps
+          step={step}
+          installKey={
+            kind === "option"
+              ? "launch.steps.option"
+              : // The status still describes the game before this run, so it tells if a patch goes.
+                installation?.injection === "assembly" || installation?.injection === "both"
+                ? "launch.steps.install"
+                : "launch.steps.installFresh"
+          }
+        />
       ) : (
         <div className="setup-detail">
           <div className="setup-row">

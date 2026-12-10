@@ -267,16 +267,44 @@ function ManualOptionDialog({ update }: { update: UmmUpdate }) {
             {t("launch.manual.chooseGame")}
           </Button>
         )}
-        <Button
-          variant="primary"
-          onClick={() => {
-            setCopied(false);
-            update.closeDialog();
-            void game.refresh();
-          }}
-        >
-          {t("launch.manual.done")}
-        </Button>
+        {update.manualContinue ? (
+          // Welcome goes on to its next step; the option is checked again when the game starts.
+          <>
+            <Button
+              onClick={() => {
+                setCopied(false);
+                update.closeDialog();
+                void game.refresh();
+              }}
+            >
+              {t("common.close")}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                const next = update.manualContinue;
+                setCopied(false);
+                update.closeDialog();
+                void game.refresh();
+                next?.();
+              }}
+            >
+              {t("onboarding.continue")}
+              <Icon name="right" />
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="primary"
+            onClick={() => {
+              setCopied(false);
+              update.closeDialog();
+              void game.refresh();
+            }}
+          >
+            {t("launch.manual.done")}
+          </Button>
+        )}
       </div>
     </Dialog>
   );

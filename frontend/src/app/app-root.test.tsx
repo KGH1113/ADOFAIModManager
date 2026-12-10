@@ -511,6 +511,71 @@ describe("desktop user journeys", () => {
     await screen.findByText("Installed");
     expect(screen.queryByRole("button", { name: "Update UMM" })).toBeNull();
   });
+  it("installs UMM from welcome on macOS by quitting Steam and writing the launch option", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ launch: { mode: "steam", delayMs: 0 } });
+    const execute = vi.spyOn(api.installation, "execute");
+    const links = vi.spyOn(api.desktop, "openSystemLink");
+    act(() =>
+      usePreferences.setState({ onboarding: { step: "installation", readyBack: "installation" } }),
+    );
+    mount(api);
+    const user = userEvent.setup();
+    expect(
+      await screen.findByText(
+        "Unity Mod Manager is required to load mods. UMM starts along with ADOFAI when Steam launches it.",
+      ),
+    ).toBeTruthy();
+    await user.click(await screen.findByRole("button", { name: "Install UMM" }));
+    const quit = await screen.findByRole("dialog", {
+      name: "AMM needs to quit Steam for a moment",
+    });
+    expect(execute).not.toHaveBeenCalled();
+    await user.click(within(quit).getByRole("button", { name: "Quit Steam and install" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(path, "install", {
+        elevated: false,
+        launchOption: { accountId: null },
+      }),
+    );
+    await waitFor(() => expect(links).toHaveBeenCalledWith("steam_open"));
+    expect(await screen.findByText("Launch ADOFAI through Steam")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(usePreferences.getState().onboarding.step).toBe("modSettings");
+  });
+  it("goes on from welcome once the person has seen how to paste the launch option", async () => {
+    const api = createMockApi({
+      launch: { mode: "steam", reason: "steam_config_unreadable", delayMs: 0 },
+    });
+    act(() =>
+      usePreferences.setState({ onboarding: { step: "installation", readyBack: "installation" } }),
+    );
+    mount(api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Install UMM" }));
+    const manual = await screen.findByRole("dialog", {
+      name: "Add the Steam launch option yourself",
+    });
+    expect(within(manual).getByText('"/Preview/run.sh" %command%')).toBeTruthy();
+    await user.click(within(manual).getByRole("button", { name: "Continue" }));
+    expect(usePreferences.getState().onboarding.step).toBe("modSettings");
+  });
+  it("keeps welcome on the install step while the launch option is missing", async () => {
+    const api = createMockApi({ launch: { mode: "steam", delayMs: 0 } });
+    // Doorstop is in, but Steam was open, so the launch option still has to be added.
+    await api.installation.execute("/Preview/ADanceOfFireAndIce.app", "install", {
+      launchOption: false,
+    });
+    act(() =>
+      usePreferences.setState({ onboarding: { step: "installation", readyBack: "installation" } }),
+    );
+    mount(api);
+    expect(
+      await screen.findByText("Until the launch option is in, ADOFAI starts without mods."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add launch option" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
   it("shows update lookup failures and allows retry", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi();

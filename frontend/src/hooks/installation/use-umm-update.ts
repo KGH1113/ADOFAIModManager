@@ -20,6 +20,8 @@ export const STEAM_QUIT_TIMEOUT_MS = 30_000;
 const STEAM_QUIT_POLL_MS = 1_000;
 /** One Steam check may not hold the quit wait up; an unanswered one counts as still running. */
 const STEAM_CHECK_MS = 4_000;
+/** How long Steam gets to come back after AMM starts it again. */
+export const STEAM_RETURN_TIMEOUT_MS = 30_000;
 
 const labels: Record<UmmUpdateKind, string> = {
   update: "umm.update.running",
@@ -65,6 +67,22 @@ export function useUmmUpdate() {
     useOperations.setState({ label: null });
   };
   const account = () => (store().accountPath === path ? store().accountId : null);
+  /**
+   * Starts Steam and watches it come back without holding anything up; welcome says so when it
+   * does not. An unanswered check counts as running, so a slow check never raises the alarm.
+   */
+  const reopenSteam = async () => {
+    set({ steamNotBack: false });
+    await ignore(api.desktop.openSystemLink("steam_open"));
+    void (async () => {
+      const deadline = Date.now() + STEAM_RETURN_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        await wait(STEAM_QUIT_POLL_MS);
+        if (await steamRunning()) return;
+      }
+      set({ steamNotBack: true });
+    })();
+  };
 
   const run = async (options: ExecuteOptions) => {
     const { kind, source, elevated } = store();
@@ -85,7 +103,7 @@ export function useUmmUpdate() {
       await cache.invalidateQueries({ queryKey: ["logs"] });
       if (store().quitSteam) {
         set({ step: "relaunch" });
-        await ignore(api.desktop.openSystemLink("steam_open"));
+        await reopenSteam();
       }
       const launch = result.launchResult;
       const manual =
@@ -148,6 +166,7 @@ export function useUmmUpdate() {
       manualReason: null,
       restoreInexact: false,
       completed: null,
+      steamNotBack: false,
       // A retry keeps administrator rights, the picked account and the promise to restart Steam.
       ...(retry ? {} : { elevated: false, quitSteam: false }),
     });
@@ -221,6 +240,8 @@ export function useUmmUpdate() {
       if (dialog !== "manual" && phase === "idle") set({ step: null });
     },
     cancelQuit: () => set({ phase: "idle", step: null }),
+    /** Starts Steam again by hand after AMM could not. */
+    openSteam: reopenSteam,
     retry: () => {
       const { source, kind, launchAfter } = store();
       set({ detailsOpen: false, phase: "idle", dialog: null });
