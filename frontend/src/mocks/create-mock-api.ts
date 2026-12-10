@@ -62,18 +62,21 @@ export interface MockLaunch {
   delayMs?: number;
 }
 // `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
-// `ummFailure` makes the first update fail with that engine code.
+// `ummFailure` makes the first install, repair or update fail with that engine code.
 // `restoreInexact` reports that the old patch came out without a clean backup.
 export function createMockApi({
   outdatedUmm = false,
   ummFailure = null,
   launch: launchMode = { mode: "windows" },
   restoreInexact = false,
+  platform = "macos",
 }: {
   outdatedUmm?: boolean;
   ummFailure?: string | null;
   launch?: MockLaunch;
   restoreInexact?: boolean;
+  /** The platform the app reports; the browser preview passes "windows" with &launch=windows. */
+  platform?: "windows" | "macos" | "linux";
 } = {}): AppApi {
   let failNext = ummFailure;
   let runningChecks = 0;
@@ -208,7 +211,7 @@ export function createMockApi({
       isSteamRunning: async () => steamRunning,
       execute: async (_, action, options) => {
         const installing = action === "install" || action === "repair" || action === "update";
-        if (action === "update" && failNext) {
+        if (installing && failNext) {
           const failure = previewFailure(failNext);
           if (failNext === "game_running") runningChecks = 1;
           failNext = null;
@@ -381,7 +384,7 @@ export function createMockApi({
     },
     desktop: {
       runtime: async () => ({
-        platform: "macos",
+        platform,
         arch: "aarch64",
         version: "0.2.1",
         bundle: null,

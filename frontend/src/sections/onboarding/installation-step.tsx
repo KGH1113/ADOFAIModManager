@@ -111,10 +111,8 @@ export function InstallationStep({ next }: { next(): void }) {
                     : "onboarding.install.doneSteam.macos",
               )
             : t(steam ? "onboarding.install.subtitleSteam" : "onboarding.install.subtitle");
-  const install = () => {
-    if (steam) void update.start("page", "install");
-    else void game.execute("install");
-  };
+  // Windows goes through the same flow too, so a failure opens its guide.
+  const install = () => void update.start("page", "install");
   const addOption = () => {
     if (canWriteLaunchOption(launch)) void update.start("page", "option");
     else update.openManual(launch?.reason ?? null);

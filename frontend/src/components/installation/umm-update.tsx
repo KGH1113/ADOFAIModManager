@@ -276,6 +276,7 @@ export function failureDetails(
   installation: Installation | undefined,
   runtime: { platform: string; version: string; arch?: string | null } | undefined,
   t: (key: string, values?: Record<string, string>) => string,
+  context?: string,
 ) {
   const environment = [
     `AMM ${runtime?.version ?? "?"}`,
@@ -292,6 +293,7 @@ export function failureDetails(
       value: t("umm.failure.taskValue", {
         from: shortVersion(installation?.version) || "?",
         to: shortVersion(installation?.bundledVersion) || "?",
+        ...(context ? { context } : {}),
       }),
     },
     ...(failure.path ? [{ label: t("umm.failure.detail.file"), value: failure.path }] : []),
@@ -317,7 +319,9 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
   if (!failure) return null;
   const guide = guideFor(failure, game.runtime?.platform ?? "");
   const steps = Array.from({ length: guide.steps }, (_, i) => `${guide.key}.step${i + 1}`);
-  const rows = failureDetails(failure, game.data, game.runtime, t);
+  // An install or repair words the guide as an install; `_install` keys fall back to the update's.
+  const context = update.kind === "install" || update.kind === "repair" ? "install" : undefined;
+  const rows = failureDetails(failure, game.data, game.runtime, t, context);
   const copy = async () => {
     const report = [
       t("umm.failure.reportTitle"),
@@ -384,8 +388,8 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
           {t(failedTitleKey(update.kind, "dialog"))}
         </>
       }
-      title={t(`${guide.key}.title`)}
-      description={t(guide.reasonKey, guide.values)}
+      title={t(`${guide.key}.title`, { context })}
+      description={t(guide.reasonKey, { ...guide.values, context })}
       locked={busy}
       className="umm-failure-dialog"
       footer={
@@ -402,6 +406,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
             >
               {t(
                 action === "copyDetails" && copied ? "umm.failure.copied" : `umm.action.${action}`,
+                { context },
               )}
               {externalActions.has(action) && <Icon name="external" size={16} />}
             </Button>
@@ -412,7 +417,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
       <p className="umm-failure-label">{t("umm.failure.stepsTitle")}</p>
       <ol className="umm-failure-steps">
         {steps.map((step) => (
-          <li key={step}>{t(step)}</li>
+          <li key={step}>{t(step, { context })}</li>
         ))}
       </ol>
       <p className="umm-failure-state">
@@ -425,7 +430,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
               : "text-success"
           }
         />
-        {t(stateKey)}
+        {t(stateKey, { context })}
       </p>
       <div className="umm-failure-details">
         <button

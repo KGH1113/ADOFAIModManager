@@ -641,6 +641,35 @@ describe("desktop user journeys", () => {
     expect(screen.getByRole("button", { name: "Update UMM" })).toBeTruthy();
     expect(screen.queryByRole("alert", { name: "UMM update" })).toBeNull();
   });
+  it("guides a failed Windows install and retries it as administrator", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ platform: "windows", ummFailure: "access_denied" });
+    const execute = vi.spyOn(api.installation, "execute");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "install" }));
+    mount(api);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Install UMM" }));
+    const dialog = await screen.findByRole("dialog", { name: "The game folder can't be changed" });
+    expect(within(dialog).getByText("UMM couldn't be installed")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "If it still fails, select Install as administrator and choose Yes when Windows asks.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "Your mods and settings are unchanged, and the game files are as they were before the install.",
+      ),
+    ).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Install as administrator" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenLastCalledWith(path, "install", { elevated: true }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "The game folder can't be changed" })).toBeNull(),
+    );
+    expect(await screen.findByRole("heading", { name: "UMM is installed." })).toBeTruthy();
+  });
   it("offers the UMM update on the welcome installation step instead of the toast", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";
     const api = createMockApi({ outdatedUmm: true });
