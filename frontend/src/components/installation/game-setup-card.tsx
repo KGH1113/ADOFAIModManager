@@ -318,7 +318,15 @@ export function GameSetupCard({
               </p>
             </div>
             {restoreNote && verifyGameFiles && (
-              <Button size="small" onClick={verifyGameFiles} title={t("launch.restore.body")}>
+              <Button
+                size="small"
+                onClick={() => {
+                  verifyGameFiles();
+                  // Steam's check takes it from here; the suggestion has done its job.
+                  useUmmUpdateStore.setState({ restoreInexact: false });
+                }}
+                title={t("launch.restore.body")}
+              >
                 {t("launch.restore.verify")}
                 <Icon name="external" size={16} />
               </Button>
