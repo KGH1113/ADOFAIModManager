@@ -540,11 +540,14 @@ input[type="checkbox"]:disabled {
   }
   /* Short windows keep every line of a mod and show more of them. */
   .mod-list .mod-row {
-    padding-block: 9px;
+    padding-block: 6px;
     min-height: 0;
   }
+  .mod-list .mod-row-text {
+    gap: 1px;
+  }
   .workspace-page > .workspace-footnote {
-    padding-block: 8px;
+    padding-block: 8px 14px;
   }
   .installation-workspace .page-header h1,
   .installation-workspace .page-subtitle {
