@@ -534,8 +534,17 @@ input[type="checkbox"]:disabled {
   overflow-wrap: anywhere;
 }
 @media (max-height: 700px) {
-  .installation-workspace .page-header {
+  .installation-workspace .page-header,
+  .workspace-page > .page-header {
     padding-block: 32px 10px;
+  }
+  /* Short windows keep every line of a mod and show more of them. */
+  .mod-list .mod-row {
+    padding-block: 9px;
+    min-height: 0;
+  }
+  .workspace-page > .workspace-footnote {
+    padding-block: 8px;
   }
   .installation-workspace .page-header h1,
   .installation-workspace .page-subtitle {
