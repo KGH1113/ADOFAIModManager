@@ -9,6 +9,7 @@ export function Dialog({
   description,
   eyebrow,
   children,
+  footer,
   locked = false,
   autoFocusTitle = false,
   className = "",
@@ -20,6 +21,7 @@ export function Dialog({
   /** A short line above the title, e.g. what the dialog is about. */
   eyebrow?: ReactNode;
   children: ReactNode;
+  footer?: ReactNode;
   locked?: boolean;
   autoFocusTitle?: boolean;
   className?: string;
@@ -36,7 +38,7 @@ export function Dialog({
       <Primitive.Portal>
         <Primitive.Overlay className="dialog-overlay" />
         <Primitive.Content
-          className={`dialog-content ${className}`}
+          className={`dialog-content ${footer ? "dialog-with-footer" : ""} ${className}`}
           onOpenAutoFocus={(event) => {
             if (autoFocusTitle) {
               event.preventDefault();
@@ -59,7 +61,8 @@ export function Dialog({
           ) : (
             <Primitive.Description className="sr-only">{title}</Primitive.Description>
           )}
-          {children}
+          {footer ? <div className="dialog-body">{children}</div> : children}
+          {footer}
           <Primitive.Close
             disabled={locked}
             className="dialog-close button button-ghost button-icon"

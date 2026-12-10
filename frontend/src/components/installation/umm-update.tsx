@@ -39,8 +39,8 @@ function failedTitleKey(kind: UmmUpdate["kind"], place: "toast" | "dialog") {
 }
 
 /**
- * Mounted once beside the manager: the update toast, the failure guide and the
- * timer that clears the finished toast.
+ * Keeps the update dialogs available in both the manager and setup guide,
+ * and clears the finished toast after its timeout.
  */
 export function UmmUpdateHost() {
   const update = useUmmUpdate();
@@ -55,14 +55,14 @@ export function UmmUpdateHost() {
 
   return (
     <>
-      <UmmUpdateToast update={update} />
       <UmmFailureDialog update={update} />
       <LaunchDialogs update={update} />
     </>
   );
 }
 
-function UmmUpdateToast({ update }: { update: UmmUpdate }) {
+export function UmmUpdateToast() {
+  const update = useUmmUpdate();
   const { t } = useTranslation();
   const { game, locked } = useManager();
   const welcomeOpen = usePreferences((state) => state.welcomeOpen);
@@ -98,7 +98,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
   const failed = update.phase === "failed" && update.failure;
   const launchFailed = !welcomeOpen && !visible && launch.failed;
   return (
-    <div className="umm-toast-layer">
+    <div className="umm-toast-area">
       <AnimatePresence>
         {launchFailed && (
           <motion.section
@@ -108,7 +108,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             aria-label={t("launch.toast.label")}
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] } }}
-            exit={{ opacity: 0, y: "150%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
+            exit={{ opacity: 0, transition: { duration: 0.24 } }}
           >
             <Icon name="alert" size={17} className="text-warning" />
             <strong>{t("launch.toast.failedTitle")}</strong>
@@ -139,7 +139,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             aria-label={t("umm.update.toastLabel")}
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] } }}
-            exit={{ opacity: 0, y: "150%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
+            exit={{ opacity: 0, transition: { duration: 0.24 } }}
           >
             {failed ? (
               <>
@@ -388,6 +388,26 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
       description={t(guide.reasonKey, guide.values)}
       locked={busy}
       className="umm-failure-dialog"
+      footer={
+        <div className="dialog-actions">
+          <Button onClick={update.closeDetails} disabled={busy}>
+            {t("common.close")}
+          </Button>
+          {guide.actions.map((action, index) => (
+            <Button
+              key={action}
+              variant={index === guide.actions.length - 1 ? "primary" : "secondary"}
+              disabled={busy}
+              onClick={() => act(action)}
+            >
+              {t(
+                action === "copyDetails" && copied ? "umm.failure.copied" : `umm.action.${action}`,
+              )}
+              {externalActions.has(action) && <Icon name="external" size={16} />}
+            </Button>
+          ))}
+        </div>
+      }
     >
       <p className="umm-failure-label">{t("umm.failure.stepsTitle")}</p>
       <ol className="umm-failure-steps">
@@ -452,22 +472,6 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
             </div>
           </>
         )}
-      </div>
-      <div className="dialog-actions">
-        <Button onClick={update.closeDetails} disabled={busy}>
-          {t("common.close")}
-        </Button>
-        {guide.actions.map((action, index) => (
-          <Button
-            key={action}
-            variant={index === guide.actions.length - 1 ? "primary" : "secondary"}
-            disabled={busy}
-            onClick={() => act(action)}
-          >
-            {t(action === "copyDetails" && copied ? "umm.failure.copied" : `umm.action.${action}`)}
-            {externalActions.has(action) && <Icon name="external" size={16} />}
-          </Button>
-        ))}
       </div>
     </Dialog>
   );

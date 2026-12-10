@@ -376,10 +376,27 @@ input[type="checkbox"]:disabled {
   padding-top: 24px;
 }
 .workspace-main {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   height: 100%;
+}
+.workspace-content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.workspace-status {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.workspace-status:has(.notice, .umm-toast) {
+  padding: 4px 16px 22px;
 }
 .workspace-page {
   display: flex;
@@ -501,6 +518,41 @@ input[type="checkbox"]:disabled {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 20px;
+}
+.setup-menu {
+  margin-inline-start: auto;
+}
+@media (max-height: 700px) {
+  .installation-workspace .page-header {
+    padding-block: 32px 10px;
+  }
+  .installation-workspace .page-header h1,
+  .installation-workspace .page-subtitle {
+    margin-top: 4px;
+  }
+  .installation-workspace .page-body {
+    padding-block: 12px;
+  }
+  .installation-workspace .setup-card {
+    padding: 10px 20px 12px;
+  }
+  .installation-workspace .setup-overview {
+    margin-top: 0;
+    padding-block: 4px 8px;
+  }
+  .installation-workspace .setup-overview p {
+    margin-top: 6px;
+  }
+  .installation-workspace .setup-detail {
+    gap: 8px;
+    padding-top: 10px;
+  }
+  .installation-workspace .setup-actions {
+    margin-top: 8px;
+  }
+  .workspace-status:has(.notice, .umm-toast) {
+    padding-bottom: 12px;
+  }
 }
 .inline-warning {
   display: flex;
@@ -2668,6 +2720,19 @@ input[type="checkbox"]:disabled {
   gap: 8px;
   margin-top: 24px;
 }
+.dialog-with-footer {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dialog-with-footer > :not(.dialog-body) {
+  flex-shrink: 0;
+}
+.dialog-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .import-metadata {
   display: flex;
   flex-direction: column;
@@ -2715,6 +2780,12 @@ input[type="checkbox"]:disabled {
   z-index: 80;
   font-size: 13px;
   animation: fade-in 150ms;
+}
+.workspace-status > .notice {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  padding-block: 8px;
 }
 .settings-dialog {
   width: min(520px, calc(100vw - 40px));
@@ -2814,19 +2885,16 @@ input[type="checkbox"]:disabled {
   line-height: 1.7;
   list-style: decimal;
 }
-.umm-toast-layer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 22px;
-  z-index: 60;
-  display: flex;
-  justify-content: center;
-  padding: 0 16px;
-  pointer-events: none;
+.umm-toast-area {
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+}
+.umm-toast-area:empty {
+  display: none;
 }
 .umm-toast {
-  pointer-events: auto;
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2943,6 +3011,23 @@ input[type="checkbox"]:disabled {
   display: flex;
   gap: 6px;
   margin-top: 8px;
+}
+@media (max-height: 700px) {
+  .umm-failure-dialog {
+    width: min(680px, calc(100vw - 40px));
+    max-height: calc(100vh - 32px);
+    padding-block: 18px;
+  }
+  .umm-failure-dialog .dialog-description {
+    margin-block: 8px 12px;
+  }
+  .umm-failure-dialog .dialog-actions {
+    margin-top: 10px;
+  }
+  .umm-failure-state,
+  .umm-failure-details {
+    margin-top: 12px;
+  }
 }
 .umm-update-versions {
   font-size: 13px;
@@ -3444,13 +3529,10 @@ input[type="checkbox"]:disabled {
   line-height: 1.35;
 }
 .game-launch-text small {
-  overflow: hidden;
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.4;
   letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .game-launch[data-status="running"] .game-launch-text small {
   color: var(--brand-text);

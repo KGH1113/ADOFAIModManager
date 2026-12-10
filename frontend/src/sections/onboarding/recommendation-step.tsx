@@ -14,6 +14,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import "./recommendation-step.css";
 
 type Flow = ReturnType<typeof useRecommendations>;
 function InstallAllButton({
@@ -120,14 +121,20 @@ export function RecommendationStep({
         {kind === "jrp" && (
           <p className="recommendation-note">{t("onboarding.recommend.jrp.note")}</p>
         )}
-        <Progress flow={flow} />
+        <div className="recommendation-status">
+          <Progress flow={flow} />
+        </div>
         <footer className="recommendation-actions">
-          <div>
-            <InstallButton modKey={kind} flow={flow} />
-            <Button variant={installed ? "primary" : "ghost"} disabled={locked} onClick={next}>
-              {t(installed ? "onboarding.continue" : "onboarding.skip")}
-              <Icon name="right" />
-            </Button>
+          <div className="recommendation-action-slots">
+            <div>
+              <InstallButton modKey={kind} flow={flow} />
+            </div>
+            <div>
+              <Button variant={installed ? "primary" : "ghost"} disabled={locked} onClick={next}>
+                {t(installed ? "onboarding.continue" : "onboarding.skip")}
+                <Icon name="right" />
+              </Button>
+            </div>
           </div>
         </footer>
       </div>

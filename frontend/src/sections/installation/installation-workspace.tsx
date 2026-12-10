@@ -42,7 +42,7 @@ export function InstallationWorkspace() {
   };
   const running = update.phase === "updating";
   return (
-    <div className="scroll-page">
+    <div className="scroll-page installation-workspace">
       <PageTitle
         title={t("manager.install.title")}
         subtitle={t("얼불춤에 UMM을 설치하고 모드를 관리합니다.")}
@@ -119,7 +119,12 @@ export function InstallationWorkspace() {
           )}
           <Menu
             trigger={
-              <Button variant="ghost" size="small" disabled={locked || !game.data?.detected}>
+              <Button
+                className="setup-menu"
+                variant="ghost"
+                size="small"
+                disabled={locked || !game.data?.detected}
+              >
                 <Icon name="more" size={16} />
                 {t("더 보기")}
               </Button>

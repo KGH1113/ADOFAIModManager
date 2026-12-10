@@ -1,6 +1,6 @@
 import { AnimatePresence, MotionConfig } from "motion/react";
 import { useEffect } from "react";
-import { GlobalFeedback } from "@/components/feedback/global-feedback";
+import { GlobalFeedback, OperationNotice } from "@/components/feedback/global-feedback";
 import { UmmUpdateHost } from "@/components/installation/umm-update";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { AppImageMigration } from "@/components/updates/appimage-migration";
@@ -48,6 +48,7 @@ export function AppRoot({ preview = false }: { preview?: boolean }) {
         <UmmUpdateHost />
         <UpdateStatus />
         <GlobalFeedback />
+        {welcomeOpen && <OperationNotice />}
       </div>
     </MotionConfig>
   );
