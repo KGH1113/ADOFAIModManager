@@ -197,6 +197,13 @@ internal static class DoorstopInstallationChecks
         var backups = Backups(migrated.GameRoot, "winhttp.dll").Count();
         windows.InstallAsync(migrated, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
         check(Backups(migrated.GameRoot, "winhttp.dll").Count() == backups, "Installing again leaves unchanged Doorstop files alone");
+        File.WriteAllText(Path.Combine(migrated.GameRoot, "doorstop_config.ini"), "changed");
+        windows.InstallAsync(migrated, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        File.WriteAllText(Path.Combine(migrated.GameRoot, "doorstop_config.ini"), "changed again");
+        windows.InstallAsync(migrated, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        check(Backups(migrated.GameRoot, "doorstop_config.ini").Count() == 1 &&
+              File.ReadAllText(Backups(migrated.GameRoot, "doorstop_config.ini").Single()) == "changed again",
+            "Repeated installs keep only the newest copy of a replaced file");
 
         var unhooked = WindowsGame(Path.Combine(root, "migrate-without-original"));
         WriteAssembly(unhooked.EntryAssemblyPath, hooked: true);
