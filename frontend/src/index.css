@@ -524,6 +524,14 @@ input[type="checkbox"]:disabled {
 .setup-menu {
   margin-inline-start: auto;
 }
+/* A long Windows game path takes a second line rather than losing its end. */
+.setup-path {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
 @media (max-height: 700px) {
   .installation-workspace .page-header {
     padding-block: 32px 10px;
@@ -3124,7 +3132,8 @@ input[type="checkbox"]:disabled {
   }
 }
 
-@media (max-width: 900px) {
+/* The smallest app window is 900 wide and keeps the sidebar and toolbars; only narrower pages fold. */
+@media (max-width: 899px) {
   .sidebar {
     width: 184px;
     flex-basis: 184px;
@@ -3141,14 +3150,17 @@ input[type="checkbox"]:disabled {
   .logs-workspace {
     padding-inline: 24px;
   }
-  .catalog-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .catalog-toolbar {
     grid-template-columns: 1fr 1fr;
   }
   .catalog-toolbar .search-field {
     grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  /* Three cards would cut off their buttons at this width. */
+  .catalog-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .catalog-detail-columns {
     grid-template-columns: minmax(0, 1fr) 240px;
@@ -3402,12 +3414,32 @@ input[type="checkbox"]:disabled {
     padding-top: 16px;
   }
 }
+@media (max-height: 760px) {
+  /* Every mod in the list stays in view, as in a larger window. */
+  .more-mods-step .experience-heading {
+    margin-bottom: 6px;
+  }
+  .recommended-mod-list li {
+    padding: 9px 0;
+    row-gap: 2px;
+  }
+  .recommended-mod-list p {
+    margin-top: 2px;
+    line-height: 1.5;
+  }
+  .recommended-mod-list small {
+    line-height: 1.45;
+  }
+  .more-mods-step .recommendation-continue {
+    margin-top: 8px;
+  }
+}
 @media (max-height: 620px) {
   .tuf-step-comparison .experience-heading {
     margin-bottom: 14px;
   }
   .tuf-step-comparison .experience-heading > p {
-    display: none;
+    margin-top: 4px;
   }
   .tuf-step-comparison .recommendation-continue {
     margin-top: 12px;

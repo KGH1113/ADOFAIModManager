@@ -265,7 +265,7 @@ export function GameSetupCard({
             <div className="min-w-0 flex-1">
               <strong>{t("얼불춤")}</strong>
               <p
-                className={`truncate ${running ? "text-warning" : ""}`}
+                className={`setup-path ${running ? "text-warning" : ""}`}
                 title={installation?.gamePath ?? undefined}
               >
                 {loading
