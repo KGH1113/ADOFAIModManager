@@ -63,7 +63,7 @@ export function InstallationWorkspace() {
           }}
           showLaunchGuide={update.openManual}
           verifyGameFiles={() => {
-            void api.desktop.openSystemLink("steam_verify").catch(() => {});
+            void api.desktop.openSystemLink("steam_verify", game.data?.gamePath).catch(() => {});
           }}
         />
         {game.isError && (

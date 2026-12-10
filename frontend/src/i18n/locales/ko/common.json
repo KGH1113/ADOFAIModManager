@@ -730,6 +730,7 @@
   "launch.stillOpen.eyebrow": "아직 시작하지 못했어요",
   "launch.stillOpen.title": "Steam이 아직 켜져 있어요",
   "launch.stillOpen.body": "30초 동안 기다렸지만 Steam이 종료되지 않았어요. Steam에 확인 창이 떠 있거나 다른 게임이 켜져 있으면 그럴 수 있어요.",
+  "launch.stillOpen.body.flatpak": "Flatpak으로 설치한 Steam은 AMM이 종료를 요청해도 꺼지지 않을 때가 있어요. 아래처럼 직접 종료한 뒤 다시 시도를 눌러 주세요.",
   "launch.stillOpen.step1": "Steam에 확인 창이 떠 있으면 닫고, 하고 있던 게임이 있으면 종료해요.",
   "launch.stillOpen.step2.macos": "Steam 창을 누른 뒤 ⌘Q를 눌러요. 화면 위 메뉴 막대에서 Steam → Steam 종료를 눌러도 돼요.",
   "launch.stillOpen.step2.linux": "Steam 창 왼쪽 위 Steam 메뉴에서 종료를 누르거나, 트레이 아이콘을 오른쪽 클릭해 Steam 종료를 눌러요.",

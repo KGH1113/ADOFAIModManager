@@ -51,7 +51,7 @@ export function useGameLaunch() {
             : "ready";
 
   /** Asks Steam to start the game; the running check takes it from there. */
-  const startLaunch = (api: AppApi) => startGameLaunch(api);
+  const startLaunch = (api: AppApi) => startGameLaunch(api, installation?.gamePath ?? null);
 
   return {
     ...state,

@@ -730,6 +730,7 @@
   "launch.stillOpen.eyebrow": "尚未开始",
   "launch.stillOpen.title": "Steam 仍在运行",
   "launch.stillOpen.body": "等待了 30 秒，Steam 仍未退出。Steam 弹出确认窗口或有其他游戏在运行时可能会这样。",
+  "launch.stillOpen.body.flatpak": "通过 Flatpak 安装的 Steam 在 AMM 请求退出时可能不会退出。请按下面的步骤手动退出，然后点击“重试”。",
   "launch.stillOpen.step1": "关闭 Steam 的确认窗口，并退出正在玩的游戏。",
   "launch.stillOpen.step2.macos": "点按 Steam 窗口后按 ⌘Q，也可以在屏幕顶部菜单栏选择 Steam → 退出 Steam。",
   "launch.stillOpen.step2.linux": "在 Steam 窗口左上角的 Steam 菜单中选择退出，或右键点击托盘图标选择退出 Steam。",

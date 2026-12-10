@@ -145,7 +145,7 @@ export function InstallationStep({ next }: { next(): void }) {
           }}
           showLaunchGuide={update.openManual}
           verifyGameFiles={() => {
-            void api.desktop.openSystemLink("steam_verify").catch(() => {});
+            void api.desktop.openSystemLink("steam_verify", game.data?.gamePath).catch(() => {});
           }}
         />
         <div className="onboarding-install-actions">

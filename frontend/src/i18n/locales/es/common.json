@@ -730,6 +730,7 @@
   "launch.stillOpen.eyebrow": "Aún no ha empezado",
   "launch.stillOpen.title": "Steam sigue abierto",
   "launch.stillOpen.body": "Steam no se cerró en 30 segundos. Un aviso de Steam u otro juego abierto pueden impedirlo.",
+  "launch.stillOpen.body.flatpak": "Steam instalado con Flatpak puede no cerrarse cuando AMM lo pide. Ciérralo tú como se indica abajo y selecciona Reintentar.",
   "launch.stillOpen.step1": "Cierra cualquier aviso de Steam y sal del juego que tengas abierto.",
   "launch.stillOpen.step2.macos": "Haz clic en la ventana de Steam y pulsa ⌘Q, o elige Steam → Salir de Steam en la barra de menús.",
   "launch.stillOpen.step2.linux": "Elige Salir en el menú Steam arriba a la izquierda de su ventana, o haz clic derecho en el icono de la bandeja y elige Salir de Steam.",

@@ -153,6 +153,8 @@ function SteamStillOpenDialog({ update }: { update: UmmUpdate }) {
   const { t } = useTranslation();
   const { game } = useManager();
   const platform = game.runtime?.platform === "linux" ? "linux" : "macos";
+  // Flatpak Steam often ignores the request to quit, so the dialog says to quit it by hand.
+  const flatpak = !!game.data?.gamePath?.includes("/.var/app/com.valvesoftware.Steam/");
   return (
     <Dialog
       open={update.dialog === "stillOpen"}
@@ -166,7 +168,7 @@ function SteamStillOpenDialog({ update }: { update: UmmUpdate }) {
         </>
       }
       title={t("launch.stillOpen.title")}
-      description={t("launch.stillOpen.body")}
+      description={t(flatpak ? "launch.stillOpen.body.flatpak" : "launch.stillOpen.body")}
       className="umm-failure-dialog"
     >
       <p className="umm-failure-label">{t("umm.failure.stepsTitle")}</p>

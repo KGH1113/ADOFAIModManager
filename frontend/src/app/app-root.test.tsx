@@ -266,8 +266,10 @@ describe("desktop user journeys", () => {
         launchOption: { accountId: null },
       }),
     );
-    expect(links).toHaveBeenCalledWith("steam_exit");
-    await waitFor(() => expect(links).toHaveBeenCalledWith("steam_open"));
+    expect(links).toHaveBeenCalledWith("steam_exit", "/Preview/ADanceOfFireAndIce.app");
+    await waitFor(() =>
+      expect(links).toHaveBeenCalledWith("steam_open", "/Preview/ADanceOfFireAndIce.app"),
+    );
     expect(await screen.findByText("Launch the game through Steam")).toBeTruthy();
   });
   it("uses the picked Steam account when refreshing an auto-detected game", async () => {
@@ -355,7 +357,7 @@ describe("desktop user journeys", () => {
       name: "Launch game, Launches via Steam",
     });
     await user.click(button);
-    expect(links).toHaveBeenCalledWith("steam_run");
+    expect(links).toHaveBeenCalledWith("steam_run", "/Preview/ADanceOfFireAndIce.app");
     expect(
       await screen.findByRole("button", {
         name: /^(Launch game, Starting Steam…|Launch game, Starting the game…|Game running, Open now)$/,
@@ -393,7 +395,9 @@ describe("desktop user journeys", () => {
       name: "Without the launch option the game starts without mods",
     });
     await user.click(within(dialog).getByRole("button", { name: "Launch without mods" }));
-    await waitFor(() => expect(links).toHaveBeenCalledWith("steam_run"));
+    await waitFor(() =>
+      expect(links).toHaveBeenCalledWith("steam_run", "/Preview/ADanceOfFireAndIce.app"),
+    );
   });
   it("leaves an unverified Steam launch option distinct from a missing option", async () => {
     const api = createMockApi({ launch: { mode: "steam", accounts: 2 } });
@@ -502,9 +506,16 @@ describe("desktop user journeys", () => {
     await user.click(await screen.findByRole("button", { name: "Quit Steam and install" }));
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     running = false;
-    await waitFor(() => expect(links.mock.calls).toEqual([["steam_exit"], ["steam_open"]]), {
-      timeout: 3_000,
-    });
+    await waitFor(
+      () =>
+        expect(links.mock.calls).toEqual([
+          ["steam_exit", "/Preview/ADanceOfFireAndIce.app"],
+          ["steam_open", "/Preview/ADanceOfFireAndIce.app"],
+        ]),
+      {
+        timeout: 3_000,
+      },
+    );
     expect(execute).not.toHaveBeenCalled();
     await waitFor(() => expect(useOperations.getState().label).toBeNull());
   });
@@ -729,7 +740,9 @@ describe("desktop user journeys", () => {
         launchOption: { accountId: null },
       }),
     );
-    await waitFor(() => expect(links).toHaveBeenCalledWith("steam_open"));
+    await waitFor(() =>
+      expect(links).toHaveBeenCalledWith("steam_open", "/Preview/ADanceOfFireAndIce.app"),
+    );
     expect(await screen.findByText(/From now on, launch ADOFAI through Steam\./)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(usePreferences.getState().onboarding.step).toBe("modSettings");

@@ -73,7 +73,7 @@ export function useUmmUpdate() {
    */
   const reopenSteam = async () => {
     set({ steamNotBack: false });
-    await ignore(api.desktop.openSystemLink("steam_open"));
+    await ignore(api.desktop.openSystemLink("steam_open", path));
     void (async () => {
       const deadline = Date.now() + STEAM_RETURN_TIMEOUT_MS;
       while (Date.now() < deadline) {
@@ -111,7 +111,7 @@ export function useUmmUpdate() {
       if (launchAfter && !manual) {
         // The game URI opens Steam itself. Opening the Steam home first can swallow the game URI
         // while the client initializes, so send only the game URI on this path.
-        const dispatched = await startGameLaunch(api, false);
+        const dispatched = await startGameLaunch(api, path, false);
         if (!dispatched && quitSteam) await reopenSteam();
       } else if (quitSteam) await reopenSteam();
       set({
@@ -192,7 +192,7 @@ export function useUmmUpdate() {
     set({ dialog: null });
     if (!reserve()) return;
     set({ phase: "updating", step: "quit", quitSteam: true });
-    await ignore(api.desktop.openSystemLink("steam_exit"));
+    await ignore(api.desktop.openSystemLink("steam_exit", path));
     const deadline = Date.now() + STEAM_QUIT_TIMEOUT_MS;
     while (Date.now() < deadline) {
       await wait(STEAM_QUIT_POLL_MS);
@@ -234,7 +234,7 @@ export function useUmmUpdate() {
         set({ phase: "idle", launchAfter: false });
         if (current.launch?.state !== "set")
           return set({ dialog: "manual", manualReason: current.launch?.reason ?? "skipped" });
-        if (launchAfter) await startGameLaunch(api);
+        if (launchAfter) await startGameLaunch(api, path);
       } finally {
         set({ starting: false });
       }

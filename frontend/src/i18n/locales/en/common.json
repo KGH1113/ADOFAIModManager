@@ -730,6 +730,7 @@
   "launch.stillOpen.eyebrow": "Not started yet",
   "launch.stillOpen.title": "Steam is still open",
   "launch.stillOpen.body": "Steam did not quit within 30 seconds. A Steam prompt or another running game can keep it open.",
+  "launch.stillOpen.body.flatpak": "Steam installed through Flatpak may not quit when AMM asks it to. Quit it yourself as below, then choose Try again.",
   "launch.stillOpen.step1": "Close any Steam prompt and quit any game you are playing.",
   "launch.stillOpen.step2.macos": "Click the Steam window and press ⌘Q, or choose Steam → Quit Steam in the menu bar.",
   "launch.stillOpen.step2.linux": "Choose Exit in the Steam menu at the top left of its window, or right-click the tray icon and choose Exit Steam.",

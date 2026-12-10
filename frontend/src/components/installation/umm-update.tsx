@@ -350,7 +350,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
       case "appManagement":
         return open(api.desktop.openSystemLink("app_management"));
       case "steamVerify":
-        return open(api.desktop.openSystemLink("steam_verify"));
+        return open(api.desktop.openSystemLink("steam_verify", game.data?.gamePath));
       case "openGameFolder":
         return open(api.desktop.reveal(game.data?.gameRoot ?? failure.path ?? ""));
       // Both start over: the toast offers the update again if it is still needed.
