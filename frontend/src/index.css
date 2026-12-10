@@ -3491,14 +3491,29 @@ input[type="checkbox"]:disabled {
 }
 .game-launch-note-chevron {
   opacity: 0.8;
-  transition: transform 160ms ease;
 }
-.game-launch-note-toggle[aria-expanded="true"] .game-launch-note-chevron {
-  transform: rotate(180deg);
+.game-launch-note-toggle[data-state="open"] {
+  background: oklch(0.82 0.12 80 / 8%);
 }
-.game-launch-note p {
-  margin: 0 4px 4px 25px;
+.game-launch-popover {
+  width: min(260px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  background: var(--popover);
   color: var(--muted-foreground);
+  box-shadow: 0 12px 32px #0005;
+  z-index: 60;
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.game-launch-popover strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--warning);
+  font-size: 13px;
+  font-weight: 600;
 }
 .game-launch[data-status="busy"] {
   background: oklch(0.22 0 0);

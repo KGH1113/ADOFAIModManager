@@ -764,7 +764,7 @@
   "launch.toast.add": "Add",
   "launch.button.title": "Launch game",
   "launch.button.running": "Game running",
-  "launch.button.sub.ready": "Launches through Steam",
+  "launch.button.sub.ready": "Launches via Steam",
   "launch.button.sub.steam": "Starting Steam…",
   "launch.button.sub.starting": "Starting the game…",
   "launch.button.sub.running": "Open now",

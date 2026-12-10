@@ -315,9 +315,7 @@ describe("desktop user journeys", () => {
     expect(within(toast).getByText("Steam needs the launch option")).toBeTruthy();
     expect(within(toast).queryByText("A UMM update is available")).toBeNull();
     // The sidebar still launches with mods, through the old patch.
-    expect(
-      screen.getByRole("button", { name: "Launch game, Launches through Steam" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Launch game, Launches via Steam" })).toBeTruthy();
     await user.click(within(toast).getByRole("button", { name: "Add" }));
     const quit = await screen.findByRole("dialog", {
       name: "AMM needs to quit Steam for a moment",
@@ -334,7 +332,7 @@ describe("desktop user journeys", () => {
     mount(api);
     const user = userEvent.setup();
     const button = await screen.findByRole("button", {
-      name: "Launch game, Launches through Steam",
+      name: "Launch game, Launches via Steam",
     });
     await user.click(button);
     expect(links).toHaveBeenCalledWith("steam_run");
@@ -357,17 +355,19 @@ describe("desktop user journeys", () => {
     expect(await screen.findByText("The Steam launch option is missing")).toBeTruthy();
     // The line above the button says why, and the button keeps its usual words.
     const button = await screen.findByRole("button", {
-      name: "Launch game, Launches through Steam",
+      name: "Launch game, Launches via Steam",
     });
     const note = document.getElementById(button.getAttribute("aria-describedby") ?? "");
     expect(note?.textContent).toMatch(/add it and launch/);
-    // Only the warning shows; pressing it unfolds why.
+    // Only the warning shows; pressing it opens the explanation beside the sidebar.
     const warning = screen.getByRole("button", { name: "No launch option" });
-    expect(warning.getAttribute("aria-expanded")).toBe("false");
-    expect(note?.hidden).toBe(true);
     await user.click(warning);
-    expect(warning.getAttribute("aria-expanded")).toBe("true");
-    expect(note?.hidden).toBe(false);
+    const popover = await screen.findByRole("dialog", { name: "No launch option" });
+    expect(within(popover).getByText(/add it and launch/)).toBeTruthy();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "No launch option" })).toBeNull(),
+    );
     await user.click(button);
     const dialog = await screen.findByRole("dialog", {
       name: "Without the launch option the game starts without mods",

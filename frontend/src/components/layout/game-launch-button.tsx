@@ -1,9 +1,10 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { LAUNCH_TIMEOUT_MS, useGameLaunch } from "@/hooks/installation/use-game-launch";
 import { Icon } from "@/shared/ui/icon";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useGameLaunchStore } from "@/state/installation/game-launch-store";
 
 const STEAM_POLL_MS = 2_000;
@@ -31,7 +32,6 @@ export function GameLaunchButton() {
   const running = !!game.data?.gameRunning;
   const launching = launch.launching;
   const noteId = useId();
-  const [noteOpen, setNoteOpen] = useState(false);
 
   useEffect(() => {
     // A game that is running is no failed launch, even if the wait ran out while minimized.
@@ -77,28 +77,35 @@ export function GameLaunchButton() {
   const sub = t(`launch.button.sub.${status === "noOption" ? "ready" : status}`);
   const enabled = status === "ready" || status === "noOption";
   const note = status === "noOption";
-  // The explanation opens again folded the next time the warning shows.
-  if (!note && noteOpen) setNoteOpen(false);
   return (
     <>
-      {/* Only the warning shows; pressing it unfolds why above it. The sidebar grows this
-          upwards from the bottom, so neither the warning nor the button moves. */}
+      {/* Only the warning shows; pressing it opens the explanation beside the sidebar, so
+          nothing in the sidebar moves. */}
       {note && (
         <div className="game-launch-note">
-          <p id={noteId} hidden={!noteOpen}>
+          <Popover>
+            <PopoverTrigger asChild>
+              <button type="button" className="game-launch-note-toggle">
+                <Icon name="alert" size={14} />
+                <span>{t("launch.button.note.noOptionTitle")}</span>
+                <Icon name="right" size={14} className="game-launch-note-chevron" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent
+              side="right"
+              align="end"
+              sideOffset={18}
+              className="game-launch-popover"
+              aria-label={t("launch.button.note.noOptionTitle")}
+            >
+              <strong>{t("launch.button.note.noOptionTitle")}</strong>
+              <p>{t("launch.button.note.noOptionBody")}</p>
+            </PopoverContent>
+          </Popover>
+          {/* The launch button reads the explanation too, popover open or not. */}
+          <span id={noteId} className="sr-only">
             {t("launch.button.note.noOptionBody")}
-          </p>
-          <button
-            type="button"
-            className="game-launch-note-toggle"
-            aria-expanded={noteOpen}
-            aria-controls={noteId}
-            onClick={() => setNoteOpen((open) => !open)}
-          >
-            <Icon name="alert" size={14} />
-            <span>{t("launch.button.note.noOptionTitle")}</span>
-            <Icon name="up" size={14} className="game-launch-note-chevron" />
-          </button>
+          </span>
         </div>
       )}
       <button
