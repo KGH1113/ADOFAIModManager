@@ -474,8 +474,6 @@ input[type="checkbox"]:disabled {
   word-break: keep-all;
 }
 .setup-overview p {
-  /* Two lines whatever the state says, so the rows and buttons stay put as it changes. */
-  min-block-size: 2lh;
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.65;

@@ -19,16 +19,12 @@
   min-block-size: 2lh;
 }
 
-.onboarding-install .setup-card-compact {
-  min-block-size: 304px;
-}
 .onboarding-install .launch-steps {
   padding-top: 16px;
   border-top: 0;
 }
 @media (max-height: 700px) {
   .onboarding-install .setup-card-compact {
-    min-block-size: 252px;
     padding: 12px 16px;
   }
   .onboarding-install .setup-card-compact .setup-detail,
