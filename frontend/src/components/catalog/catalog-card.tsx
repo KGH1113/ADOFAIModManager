@@ -131,12 +131,21 @@ export function CatalogCard({
           disabled={!canDownload || !mod.url || current}
           pending={downloading}
           onClick={download}
+          // A narrow card shows the short label; the button keeps the full name either way.
+          aria-label={current ? undefined : t("catalog.download")}
         >
           <Icon name={current ? "check" : "download"} size={16} />
-          {t(current ? "catalog.installed" : "catalog.download")}
+          {current ? (
+            t("catalog.installed")
+          ) : (
+            <>
+              <span className="catalog-label-long">{t("catalog.download")}</span>
+              <span className="catalog-label-short">{t("common.install")}</span>
+            </>
+          )}
         </Button>
-        <Button size="small" onClick={open}>
-          {t("operation.details")}
+        <Button size="small" onClick={open} aria-label={t("operation.details")}>
+          <span className="catalog-details-label">{t("operation.details")}</span>
           <Icon name="right" size={16} />
         </Button>
       </footer>

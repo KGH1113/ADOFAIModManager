@@ -32,7 +32,9 @@ public static class LaunchOptionOutcome
 }
 
 /// A Steam account on this computer. <see cref="Id"/> is the 32-bit account ID used for userdata folders.
-public sealed record SteamAccount(string Id, string? AccountName, string? PersonaName, bool MostRecent, bool HasGame);
+/// <param name="Avatar">The profile picture Steam cached for the account, as a data URI, or null.</param>
+public sealed record SteamAccount(string Id, string? AccountName, string? PersonaName, bool MostRecent, bool HasGame,
+    string? Avatar = null);
 
 public sealed record LaunchStatus(
     bool Required,

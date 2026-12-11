@@ -1,8 +1,37 @@
-/* The second sentence wraps; keep Korean words whole instead of leaving "요." alone. */
+.onboarding-content.step-installation {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable both-edges;
+}
+.step-installation .scene-surface {
+  justify-content: flex-start;
+}
+.step-installation .onboarding-install {
+  /* Center the compact layout in the extra viewport height, independently of what the card says. */
+  margin-block: 0;
+  /* Half the extra height goes above, so the buttons keep room above the footer line. */
+  padding-block-start: clamp(0px, (100dvh - 668px) / 2, (100dvh - 560px) / 2);
+}
+
 .onboarding-install .scene-description {
   word-break: keep-all;
-  /* Two lines whatever it says, so the title and the card stay put as the step changes. */
-  min-height: calc(2 * 1.7em);
+  max-width: none;
+  min-block-size: 2lh;
+}
+
+.onboarding-install .launch-steps {
+  padding-top: 16px;
+  border-top: 0;
+}
+@media (max-height: 700px) {
+  .onboarding-install .setup-card-compact {
+    padding: 12px 16px;
+  }
+  .onboarding-install .setup-card-compact .setup-detail,
+  .onboarding-install .launch-steps {
+    gap: 10px;
+    padding-top: 10px;
+  }
 }
 
 /* Beside the buttons: Steam did not come back after the install. */

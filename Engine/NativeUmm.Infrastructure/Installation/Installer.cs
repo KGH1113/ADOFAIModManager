@@ -673,7 +673,11 @@ internal sealed class Installer(
                 typeName == "UnityModManagerNet.UnityModManager");
     }
 
+    /// <summary>
     /// Copies <paramref name="path"/> aside and returns the copy, or null when there is no file.
+    /// Only the newest copy of each file stays: it undoes the last change, and every install,
+    /// update or removal would otherwise leave one more beside the game's files.
+    /// </summary>
     private static string? BackupTimestamped(string path)
     {
         if (!File.Exists(path))
@@ -685,7 +689,29 @@ internal sealed class Installer(
         while (File.Exists(backup))
             backup = $"{stem}-{suffix++}";
         File.Copy(path, backup, overwrite: false);
+        DeleteOlderBackups(path, backup);
         return backup;
+    }
+
+    private static void DeleteOlderBackups(string path, string keep)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (directory is null)
+                return;
+            foreach (var older in Directory.EnumerateFiles(directory, Path.GetFileName(path) + ".nativeumm_backup_*"))
+            {
+                if (string.Equals(older, keep, StringComparison.Ordinal))
+                    continue;
+                InstallJournal.ClearReadOnly(older);
+                File.Delete(older);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // An old copy that stays behind does no harm.
+        }
     }
 
     private static bool OriginalBackupMatches(ModuleDefMD module, string backupPath)

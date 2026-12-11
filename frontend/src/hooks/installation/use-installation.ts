@@ -11,8 +11,10 @@ import {
   gameRunningKey,
   installationKey,
   installationQuery,
+  loadInstallation,
   setGameRunning,
 } from "@/state/installation/installation-queries";
+import { useUmmUpdateStore } from "@/state/installation/umm-update-store";
 import { runOperation, useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
 
@@ -84,7 +86,7 @@ export function useInstallation() {
       runOperation("onboarding.game.choose", async () => {
         const chosen = await api.desktop.chooseGame(runtime.data?.platform ?? "macos");
         if (!chosen) return;
-        const result = await api.installation.load(chosen);
+        const result = await loadInstallation(api.installation, chosen);
         if (!result.detected || !result.gamePath) throw new Error("invalid_game");
         cache.setQueryData(installationKey(result.gamePath), result);
         setGamePath(result.gamePath);
@@ -98,7 +100,12 @@ export function useInstallation() {
             : "처리 중…",
         async () => {
           if (!path) throw new Error("choose_game");
-          await update(() => api.installation.execute(path, action));
+          const { accountPath, accountId } = useUmmUpdateStore.getState();
+          await update(() =>
+            accountPath === path && accountId
+              ? api.installation.execute(path, action, { accountId })
+              : api.installation.execute(path, action),
+          );
           useOperations.getState().setNotice("operation.complete");
         },
       ),

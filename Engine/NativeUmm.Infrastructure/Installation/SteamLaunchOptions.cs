@@ -211,7 +211,7 @@ internal static class SteamLaunchOptions
                 continue;
             var account = id.ToString(CultureInfo.InvariantCulture);
             accounts.Add(new(account, user.Text("AccountName"), user.Text("PersonaName"),
-                user.Text("MostRecent") == "1", HasGame(client, account)));
+                user.Text("MostRecent") == "1", HasGame(client, account), Avatar(client, steamId)));
         }
 
         var userdata = Path.Combine(client, "userdata");
@@ -223,7 +223,7 @@ internal static class SteamLaunchOptions
                 if (!uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0 ||
                     accounts.Any(a => a.Id == name))
                     continue;
-                accounts.Add(new(name, null, null, false, HasGame(client, name)));
+                accounts.Add(new(name, null, null, false, HasGame(client, name), Avatar(client, SteamIdBase + id)));
             }
         }
         return accounts;
@@ -241,8 +241,71 @@ internal static class SteamLaunchOptions
         var recent = configured.Where(a => a.MostRecent).ToArray();
         if (recent.Length == 1)
             return recent[0].Id;
+        // Some clients mark no account as most recent; Steam's own auto sign-in names the account.
+        if (AutoLoginUser(client) is { } login)
+        {
+            var signedIn = configured
+                .Where(a => string.Equals(a.AccountName, login, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (signedIn.Length == 1)
+                return signedIn[0].Id;
+        }
         var played = configured.Where(a => a.HasGame).ToArray();
         return played.Length == 1 ? played[0].Id : null;
+    }
+
+    /// <summary>
+    /// The login name Steam signs in automatically, from registry.vdf: inside the client folder on
+    /// macOS, and in ~/.steam (or the Flatpak sandbox's) on Linux.
+    /// </summary>
+    internal static string? AutoLoginUser(string client)
+    {
+        const string flatpak = "/.var/app/com.valvesoftware.Steam";
+        var at = client.IndexOf(flatpak + "/", StringComparison.Ordinal);
+        var home = at >= 0
+            ? client[..(at + flatpak.Length)]
+            : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (var path in new[] { Path.Combine(client, "registry.vdf"), Path.Combine(home, ".steam", "registry.vdf") })
+        {
+            try
+            {
+                var name = SteamLaunchProbe.ReadVdf(path)?.Object("Registry")?.Object("HKCU")?.Object("Software")
+                    ?.Object("Valve")?.Object("Steam")?.Text("AutoLoginUser");
+                if (!string.IsNullOrWhiteSpace(name))
+                    return name;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Another place, or no automatic sign-in, leaves the choice to the person.
+            }
+        }
+        return null;
+    }
+
+    /// SteamID64 of the account whose 32-bit ID is 0, in the individual public universe.
+    private const ulong SteamIdBase = 76561197960265728UL;
+
+    /// <summary>
+    /// The profile picture Steam keeps in config/avatarcache for <paramref name="steamId"/>, as a data
+    /// URI for the account picker. Null when Steam has not cached one or it is not a PNG or JPEG.
+    /// </summary>
+    internal static string? Avatar(string client, ulong steamId)
+    {
+        try
+        {
+            var path = Path.Combine(client, "config", "avatarcache", steamId.ToString(CultureInfo.InvariantCulture) + ".png");
+            var file = new FileInfo(path);
+            if (!file.Exists || file.Length is 0 or > 512 * 1024)
+                return null;
+            var bytes = File.ReadAllBytes(path);
+            var type = bytes is [0x89, 0x50, 0x4E, 0x47, ..] ? "image/png"
+                : bytes is [0xFF, 0xD8, 0xFF, ..] ? "image/jpeg"
+                : null;
+            return type is null ? null : $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     internal static string ConfigPath(string client, string account) =>
@@ -281,6 +344,9 @@ internal static class SteamLaunchOptions
 
     internal static string State(string current, GameInstallation layout, bool proton)
     {
+        // AMM's value for the other runtime is still there after a switch: rewrite it.
+        if (WithoutOtherRuntime(current, layout, proton) != current.Trim())
+            return LaunchOptionState.Missing;
         if (!SteamLaunchProbe.TryShellWords(current.Trim(), out var words))
             return LaunchOptionState.Unknown;
         var command = words.FindIndex(w => w.Text == Command);
@@ -315,7 +381,10 @@ internal static class SteamLaunchOptions
     /// </summary>
     internal static string? Compose(string current, GameInstallation layout, bool proton)
     {
-        var trimmed = current.Trim();
+        var trimmed = WithoutOtherRuntime(current, layout, proton);
+        // Both runtimes' values were there; without the other one, this one is already in place.
+        if (trimmed != current.Trim() && State(trimmed, layout, proton) == LaunchOptionState.Set)
+            return trimmed;
         if (!SteamLaunchProbe.TryShellWords(trimmed, out var words))
             return null;
         // %command% inside quotes or another word (sh -c 'exec %command%') is beyond a safe edit.
@@ -347,6 +416,24 @@ internal static class SteamLaunchOptions
         if (!hasCommand)
             return script + " " + Command + " " + trimmed;
         return trimmed.Insert(at, script + " ");
+    }
+
+    /// <summary>
+    /// <paramref name="current"/> without the value AMM writes for the other runtime: this game's
+    /// run.sh under Proton, or the winhttp override for the native game. Switching between them
+    /// would otherwise keep the old one as if it were the person's own option.
+    /// </summary>
+    internal static string WithoutOtherRuntime(string current, GameInstallation layout, bool proton)
+    {
+        var trimmed = current.Trim();
+        var stale = (proton ? ShellQuote(RunScript(layout)) : ProtonOverride) + " ";
+        for (var at = trimmed.IndexOf(stale, StringComparison.Ordinal); at >= 0;
+             at = trimmed.IndexOf(stale, at + 1, StringComparison.Ordinal))
+        {
+            if (at == 0 || char.IsWhiteSpace(trimmed[at - 1]))
+                return (trimmed[..at] + trimmed[(at + stale.Length)..]).Trim();
+        }
+        return trimmed;
     }
 
     internal static string RunScript(GameInstallation layout) => Path.GetFullPath(Path.Combine(layout.GameRoot, "run.sh"));

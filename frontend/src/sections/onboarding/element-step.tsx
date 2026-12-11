@@ -33,6 +33,7 @@ export function ElementStep({
       status={<Progress flow={flow} />}
       action={
         <Button
+          className="element-install-action"
           variant="primary"
           disabled={
             unsupported || locked || (!ready && (!game.data?.installed || !!game.data.gameRunning))

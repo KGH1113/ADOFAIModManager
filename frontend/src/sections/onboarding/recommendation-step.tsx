@@ -14,6 +14,7 @@ import {
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import "./recommendation-step.css";
 
 type Flow = ReturnType<typeof useRecommendations>;
 function InstallAllButton({
@@ -120,14 +121,20 @@ export function RecommendationStep({
         {kind === "jrp" && (
           <p className="recommendation-note">{t("onboarding.recommend.jrp.note")}</p>
         )}
-        <Progress flow={flow} />
+        <div className="recommendation-status">
+          <Progress flow={flow} />
+        </div>
         <footer className="recommendation-actions">
-          <div>
-            <InstallButton modKey={kind} flow={flow} />
-            <Button variant={installed ? "primary" : "ghost"} disabled={locked} onClick={next}>
-              {t(installed ? "onboarding.continue" : "onboarding.skip")}
-              <Icon name="right" />
-            </Button>
+          <div className="recommendation-action-slots">
+            <div>
+              <InstallButton modKey={kind} flow={flow} />
+            </div>
+            <div>
+              <Button variant={installed ? "primary" : "ghost"} disabled={locked} onClick={next}>
+                {t(installed ? "onboarding.continue" : "onboarding.skip")}
+                <Icon name="right" />
+              </Button>
+            </div>
           </div>
         </footer>
       </div>
@@ -258,24 +265,22 @@ export function MoreModsStep({
         <p>{t("onboarding.recommend.more.subtitle")}</p>
       </div>
       <div className="recommended-mod-scroll">
+        {/* Cards keep each description to a readable width; the list scrolls when it must. */}
         <ul
           className="recommended-mod-list"
           ref={listRef}
+          data-count={moreMods.length}
           aria-label={t("onboarding.recommend.more.title")}
         >
           {moreMods.map((key) => (
             <li key={key}>
-              <div className="recommended-mod-copy">
+              <div className="recommended-mod-head">
                 <h2>{recommendations[key].name}</h2>
-                <p>{t(`onboarding.recommend.${key}.description`)}</p>
-              </div>
-              <div className="recommended-mod-note">
-                {key === "calibration" && <small>{t("onboarding.recommend.dependency")}</small>}
-                {key === "countdown" && <small>{t("onboarding.recommend.countdown.note")}</small>}
-              </div>
-              <div className="recommended-mod-action">
                 <InstallButton modKey={key} flow={flow} />
               </div>
+              <p>{t(`onboarding.recommend.${key}.description`)}</p>
+              {key === "calibration" && <small>{t("onboarding.recommend.dependency")}</small>}
+              {key === "countdown" && <small>{t("onboarding.recommend.countdown.note")}</small>}
             </li>
           ))}
         </ul>

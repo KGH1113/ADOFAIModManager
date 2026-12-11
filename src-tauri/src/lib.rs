@@ -158,9 +158,48 @@ fn system_link(target: &str) -> Option<&'static str> {
     }
 }
 
+const FLATPAK_STEAM: &str = "com.valvesoftware.Steam";
+
+/// The `flatpak` arguments for a Steam action on a game that Flatpak Steam owns. The desktop's
+/// steam:// handler may belong to a native Steam on the same computer, which would quit, start
+/// or launch the wrong client. Steam takes the link as an argument and passes it to the running
+/// client; quitting uses its own -shutdown flag.
+fn flatpak_steam_args(url: &str, game_path: Option<&str>) -> Option<[String; 3]> {
+    let path = game_path?;
+    if !url.starts_with("steam://") || !path.contains(&format!("/.var/app/{FLATPAK_STEAM}/")) {
+        return None;
+    }
+    let action = if url == "steam://exit" {
+        "-shutdown"
+    } else {
+        url
+    };
+    Some(["run".into(), FLATPAK_STEAM.into(), action.into()])
+}
+
 #[tauri::command]
-fn open_system_link(app: tauri::AppHandle, target: String) -> Result<(), String> {
+fn open_system_link(
+    app: tauri::AppHandle,
+    target: String,
+    game_path: Option<String>,
+) -> Result<(), String> {
     let url = system_link(&target).ok_or("Unknown system link.")?;
+    if cfg!(target_os = "linux") {
+        if let Some(args) = flatpak_steam_args(url, game_path.as_deref()) {
+            let mut child = std::process::Command::new("flatpak")
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(|e| e.to_string())?;
+            // `flatpak run` stays until a Steam it started quits; reap it without waiting here.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return Ok(());
+        }
+    }
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|e| e.to_string())
@@ -279,7 +318,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::system_link;
+    use super::{flatpak_steam_args, system_link};
 
     #[test]
     fn opens_only_the_named_system_links() {
@@ -295,5 +334,33 @@ mod tests {
         assert_eq!(system_link("steam_run"), Some("steam://rungameid/977950"));
         assert!(system_link("https://example.com").is_none());
         assert!(system_link("file:///etc/hosts").is_none());
+    }
+
+    #[test]
+    fn sends_steam_actions_for_flatpak_games_to_flatpak_steam() {
+        let game = "/home/p/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/A Dance of Fire and Ice";
+        assert_eq!(
+            flatpak_steam_args("steam://exit", Some(game)),
+            Some([
+                "run".into(),
+                "com.valvesoftware.Steam".into(),
+                "-shutdown".into()
+            ])
+        );
+        assert_eq!(
+            flatpak_steam_args("steam://rungameid/977950", Some(game)),
+            Some([
+                "run".into(),
+                "com.valvesoftware.Steam".into(),
+                "steam://rungameid/977950".into()
+            ])
+        );
+        assert!(flatpak_steam_args(
+            "steam://exit",
+            Some("/home/p/.steam/steam/steamapps/common/A Dance of Fire and Ice")
+        )
+        .is_none());
+        assert!(flatpak_steam_args("steam://exit", None).is_none());
+        assert!(flatpak_steam_args("windowsdefender://threat", Some(game)).is_none());
     }
 }

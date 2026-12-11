@@ -28,6 +28,8 @@ export const steamAccountSchema = z.object({
   personaName: z.string().nullish(),
   mostRecent: z.boolean().default(false),
   hasGame: z.boolean().default(false),
+  /** Steam's cached profile picture as a data URI. */
+  avatar: z.string().startsWith("data:image/").nullish(),
 });
 /** Steam's launch option, which UnityDoorstop needs on macOS and Linux (including Proton). */
 export const launchSchema = z.object({

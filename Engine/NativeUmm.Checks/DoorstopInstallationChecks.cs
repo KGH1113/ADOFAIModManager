@@ -197,6 +197,13 @@ internal static class DoorstopInstallationChecks
         var backups = Backups(migrated.GameRoot, "winhttp.dll").Count();
         windows.InstallAsync(migrated, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
         check(Backups(migrated.GameRoot, "winhttp.dll").Count() == backups, "Installing again leaves unchanged Doorstop files alone");
+        File.WriteAllText(Path.Combine(migrated.GameRoot, "doorstop_config.ini"), "changed");
+        windows.InstallAsync(migrated, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        File.WriteAllText(Path.Combine(migrated.GameRoot, "doorstop_config.ini"), "changed again");
+        windows.InstallAsync(migrated, PayloadDirectory(), forcePayload: false).GetAwaiter().GetResult();
+        check(Backups(migrated.GameRoot, "doorstop_config.ini").Count() == 1 &&
+              File.ReadAllText(Backups(migrated.GameRoot, "doorstop_config.ini").Single()) == "changed again",
+            "Repeated installs keep only the newest copy of a replaced file");
 
         var unhooked = WindowsGame(Path.Combine(root, "migrate-without-original"));
         WriteAssembly(unhooked.EntryAssemblyPath, hooked: true);
@@ -401,6 +408,15 @@ internal static class DoorstopInstallationChecks
               SteamLaunchOptions.State("WINEDLLOVERRIDES=\"winhttp=n,b\" %command%", game, proton: true) == LaunchOptionState.Set &&
               SteamLaunchOptions.State("WINEDLLOVERRIDES=\"d3d11,winhttp=n;dxgi=b\" %command%", game, proton: true) == LaunchOptionState.Set,
             "Proton gets a WINEDLLOVERRIDES entry for winhttp, and an existing one is left alone");
+        var winhttp = SteamLaunchOptions.ProtonOverride;
+        check(SteamLaunchOptions.State(winhttp + " " + quoted + " %command%", game, proton: true) == LaunchOptionState.Missing &&
+              SteamLaunchOptions.Compose(quoted + " %command% -dx11", game, proton: true) == winhttp + " %command% -dx11" &&
+              SteamLaunchOptions.Compose(winhttp + " " + quoted + " %command%", game, proton: true) == winhttp + " %command%" &&
+              SteamLaunchOptions.State(winhttp + " " + quoted + " %command%", game, proton: false) == LaunchOptionState.Missing &&
+              SteamLaunchOptions.Compose(winhttp + " %command% -x", game, proton: false) == quoted + " %command% -x" &&
+              SteamLaunchOptions.Compose(winhttp + " " + quoted + " %command%", game, proton: false) == quoted + " %command%" &&
+              SteamLaunchOptions.Compose("gamemoderun " + quoted + " %command%", game, proton: true) == winhttp + " gamemoderun %command%",
+            "Switching between the native game and Proton swaps AMM's own value and keeps the person's options");
 
         SetLaunchOptions(client, "");
         var pasting = installer.InstallAsync(game, PayloadDirectory(), forcePayload: false, new InstallOptions(SkipLaunchOption: true))
@@ -449,6 +465,21 @@ internal static class DoorstopInstallationChecks
         var picked = installer.SetLaunchOption(game, "2");
         check(picked.Outcome == LaunchOptionOutcome.Set && Current(2) == expected && Current() == "",
             "Picking an account writes only that account's launch option");
+        File.WriteAllText(Path.Combine(client, "config", "loginusers.vdf"),
+            "\"users\" { \"76561197960265729\" { \"AccountName\" \"first\" } \"76561197960265730\" { \"AccountName\" \"second\" } }");
+        File.WriteAllText(Path.Combine(client, "registry.vdf"),
+            "\"Registry\" { \"HKCU\" { \"Software\" { \"Valve\" { \"Steam\" { \"AutoLoginUser\" \"second\" } } } } }");
+        check(installer.ReadLaunch(game, null).SelectedAccount == "2",
+            "Without a most recent account, the one Steam signs in automatically is chosen");
+        File.Delete(Path.Combine(client, "registry.vdf"));
+        var avatars = Path.Combine(client, "config", "avatarcache");
+        Directory.CreateDirectory(avatars);
+        File.WriteAllBytes(Path.Combine(avatars, "76561197960265730.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        File.WriteAllText(Path.Combine(avatars, "76561197960265729.png"), "not an image");
+        var withAvatars = installer.ReadLaunch(game, "2").Accounts;
+        check(withAvatars.Single(a => a.Id == "2").Avatar == "data:image/png;base64,iVBORw0KGgo=" &&
+              withAvatars.Single(a => a.Id == "1").Avatar is null,
+            "The account picker gets each account's cached Steam profile picture, and nothing for a file that is not one");
         SelectSteamUser(client, 1, 2);
         check(installer.ReadLaunch(game, null).SelectedAccount == "1", "The account Steam signed in last is chosen on its own");
         check(installer.ReadLaunch(game, "3") is { SelectedAccount: null, Reason: LaunchOptionReason.AccountMissing } &&
@@ -530,6 +561,15 @@ internal static class DoorstopInstallationChecks
               installer.ReadLaunch(proton, null) is { Proton: true, State: LaunchOptionState.Set } &&
               installer.ReadStatus(proton).Injection == InjectionMethod.Doorstop,
             "Proton gets the Windows Doorstop files and a WINEDLLOVERRIDES launch option");
+        string[] log = ["7th Beat Games", "A Dance of Fire and Ice", "Player.log"];
+        var flatpakGame = WindowsGame(Path.Combine(root, "home", ".var", "app", "com.valvesoftware.Steam", "data", "Steam",
+            "steamapps", "common", "loose"));
+        check(GameLogLocator.LinuxPlayerLog(proton, "/home/player", [client]) ==
+              Path.Combine([client, "steamapps", "compatdata", "977950", "pfx", "drive_c", "users", "steamuser", "AppData", "LocalLow", .. log]) &&
+              GameLogLocator.LinuxPlayerLog(game, "/home/player", [client]) == Path.Combine(["/home/player", ".config", "unity3d", .. log]) &&
+              GameLogLocator.LinuxPlayerLog(MacGame(flatpakGame.GameRoot), "/home/player", [client]) ==
+              Path.Combine([root, "home", ".var", "app", "com.valvesoftware.Steam", ".config", "unity3d", .. log]),
+            "The game log comes from the Wine prefix under Proton and from the sandbox home for Flatpak Steam");
 
         var heldProton = WindowsGame(Path.Combine(client, "steamapps", "common", "A Dance of Fire and Ice Proton patched"));
         WriteAssembly(heldProton.EntryAssemblyPath, hooked: false);

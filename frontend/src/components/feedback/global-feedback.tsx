@@ -5,6 +5,17 @@ import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { useOperations } from "@/state/operations/operations-store";
+export function OperationNotice() {
+  const { t } = useTranslation();
+  const notice = useOperations((state) => state.notice);
+  return notice ? (
+    <div className="notice" role="status">
+      <Icon name="check" size={16} />
+      {t(notice)}
+    </div>
+  ) : null;
+}
+
 export function GlobalFeedback() {
   const { t } = useTranslation();
   const { imports, busy } = useManager();
@@ -68,12 +79,6 @@ export function GlobalFeedback() {
           <Button onClick={() => setError(null)}>{t("common.close")}</Button>
         </div>
       </Dialog>
-      {notice && (
-        <div className="notice" role="status">
-          <Icon name="check" size={16} />
-          {t(notice)}
-        </div>
-      )}
     </>
   );
 }

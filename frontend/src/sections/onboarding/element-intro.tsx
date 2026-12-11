@@ -38,8 +38,10 @@ export function ElementIntro({
             </div>
             <div className="tour-actions">{action}</div>
           </header>
-          <div className="tour-status">{status}</div>
-          {disabled && <p className="inline-warning">{t("onboarding.element.intro.disabled")}</p>}
+          <div className="tour-status">
+            {status}
+            {disabled && <p className="inline-warning">{t("onboarding.element.intro.disabled")}</p>}
+          </div>
         </div>
         <div className="tour-body">
           <ElementTourMedia topic={topic} />

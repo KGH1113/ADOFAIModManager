@@ -26,7 +26,12 @@ export function ModsPage() {
       <PageTitle
         title={t("모드")}
         eyebrow="INSTALLED MODS"
-        subtitle={t("mods.count", { count: mods.length })}
+        // The update check's result joins the count, so it takes no line of its own.
+        subtitle={
+          updates.results && !updates.isError
+            ? `${t("mods.count", { count: mods.length })} · ${t("mods.update.summary", { count: updates.available })}`
+            : t("mods.count", { count: mods.length })
+        }
         actions={
           <>
             <Button
@@ -101,7 +106,7 @@ export function ModsPage() {
         </p>
       ) : (
         updates.results && (
-          <p className="workspace-footnote" role="status">
+          <p className="sr-only" role="status">
             {t("mods.update.summary", { count: updates.available })}
           </p>
         )

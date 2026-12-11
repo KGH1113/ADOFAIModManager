@@ -25,6 +25,9 @@ const previewVersions: Record<string, string> = {
   adofaiipc: "0.4.1",
 };
 // Explicit development-only preview. No native command or filesystem operation is performed.
+const PREVIEW_AVATAR = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2f4a6b"/><circle cx="32" cy="25" r="12" fill="#9ec5f0"/><rect x="12" y="42" width="40" height="26" rx="13" fill="#9ec5f0"/></svg>',
+)}`;
 /** A failed update as the engine reports it, for previewing each error guide. */
 function previewFailure(code: string) {
   const managed = "/Preview/ADanceOfFireAndIce.app/Contents/Resources/Data/Managed";
@@ -62,18 +65,21 @@ export interface MockLaunch {
   delayMs?: number;
 }
 // `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
-// `ummFailure` makes the first update fail with that engine code.
+// `ummFailure` makes the first install, repair or update fail with that engine code.
 // `restoreInexact` reports that the old patch came out without a clean backup.
 export function createMockApi({
   outdatedUmm = false,
   ummFailure = null,
   launch: launchMode = { mode: "windows" },
   restoreInexact = false,
+  platform = "macos",
 }: {
   outdatedUmm?: boolean;
   ummFailure?: string | null;
   launch?: MockLaunch;
   restoreInexact?: boolean;
+  /** The platform the app reports; the browser preview passes "windows" with &launch=windows. */
+  platform?: "windows" | "macos" | "linux";
 } = {}): AppApi {
   let failNext = ummFailure;
   let runningChecks = 0;
@@ -90,13 +96,17 @@ export function createMockApi({
       accountName: index === 0 ? "planet" : `planet${index + 1}`,
       mostRecent: (launchMode.accounts ?? 1) === 1,
       hasGame: index === 0,
+      // The first account has a cached Steam picture; the others show their initial.
+      avatar: index === 0 ? PREVIEW_AVATAR : null,
     }));
     const ambiguous = !accountId && accounts.length > 1;
+    const unknown =
+      ambiguous || (launchMode.reason && launchMode.reason !== "steam_option_conflict");
     return {
       required: unix,
       proton: false,
-      state: !unix ? "notRequired" : optionSet ? "set" : launchMode.reason ? "unknown" : "missing",
-      steamFound: true,
+      state: !unix ? "notRequired" : unknown ? "unknown" : optionSet ? "set" : "missing",
+      steamFound: !unix || launchMode.reason !== "steam_not_found",
       steamRunning,
       accounts: unix ? accounts : [],
       selectedAccount: unix && !ambiguous ? (accountId ?? "1") : null,
@@ -106,6 +116,8 @@ export function createMockApi({
       reason: unix ? (ambiguous ? "steam_account_ambiguous" : (launchMode.reason ?? null)) : null,
     };
   };
+  // The engine notes the missing UMM settings file until an install writes it.
+  const configMissing = "UnityModManager/Config.xml missing; install/repair will create it.";
   let game: Installation = {
     detected: true,
     gamePath: "/Preview/ADanceOfFireAndIce.app",
@@ -117,7 +129,7 @@ export function createMockApi({
     bundledVersion: "0.33.5.0",
     updateAvailable: outdatedUmm,
     hasBackup: outdatedUmm,
-    warning: null,
+    warning: outdatedUmm ? null : configMissing,
     steamBranch: "public",
     alphaInstalled: false,
     gameRunning: false,
@@ -206,7 +218,7 @@ export function createMockApi({
       isSteamRunning: async () => steamRunning,
       execute: async (_, action, options) => {
         const installing = action === "install" || action === "repair" || action === "update";
-        if (action === "update" && failNext) {
+        if (installing && failNext) {
           const failure = previewFailure(failNext);
           if (failNext === "game_running") runningChecks = 1;
           failNext = null;
@@ -243,12 +255,11 @@ export function createMockApi({
           version: "0.33.5.0",
           updateAvailable: kept,
           hasBackup: true,
+          warning: installing ? null : configMissing,
         };
         return {
           ...game,
-          launch: launchInfo(
-            asked && options?.launchOption ? options.launchOption.accountId : null,
-          ),
+          launch: launchInfo((options?.launchOption || undefined)?.accountId ?? options?.accountId),
           launchResult: !unix
             ? { outcome: "notRequired", reason: null }
             : optionSet
@@ -259,7 +270,7 @@ export function createMockApi({
         };
       },
       setLaunchOption: async (_, accountId) => {
-        if (steamRunning) throw steamRunningError();
+        if (steamRunning && !launchMode.reason) throw steamRunningError();
         if (!launchMode.reason) optionSet = true;
         game = {
           ...game,
@@ -381,7 +392,7 @@ export function createMockApi({
     },
     desktop: {
       runtime: async () => ({
-        platform: "macos",
+        platform,
         arch: "aarch64",
         version: "0.2.1",
         bundle: null,

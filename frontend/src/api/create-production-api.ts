@@ -63,8 +63,8 @@ export function createProductionApi(client: DesktopClient): AppApi {
       openUrl: async (url) => {
         await client.invoke("open_external", { url });
       },
-      openSystemLink: async (target) => {
-        await client.invoke("open_system_link", { target });
+      openSystemLink: async (target, gamePath) => {
+        await client.invoke("open_system_link", { target, gamePath: gamePath ?? null });
       },
       reveal: async (path) => {
         await client.invoke("reveal_path", { path });

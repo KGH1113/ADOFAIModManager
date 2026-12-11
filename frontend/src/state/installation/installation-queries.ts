@@ -3,14 +3,23 @@ import type { InstallationApi } from "@/api/installation/installation-api";
 import type { Installation } from "@/models/installation/installation-model";
 import { useUmmUpdateStore } from "./umm-update-store";
 export const installationKey = (path: string | null) => ["installation", path] as const;
+
+export async function loadInstallation(api: InstallationApi, path: string | null) {
+  const { accountId, accountPath } = useUmmUpdateStore.getState();
+  if (!accountId || !accountPath) return api.load(path, null);
+  if (path === accountPath) return api.load(path, accountId);
+
+  // Auto-detection can resolve to a different Steam library after a refresh.
+  const status = await api.load(path, null);
+  if (status.gamePath !== accountPath || status.launch?.selectedAccount === accountId)
+    return status;
+  return api.load(accountPath, accountId);
+}
+
 export const installationQuery = (api: InstallationApi, path: string | null) =>
   queryOptions({
     queryKey: installationKey(path),
-    // Once the person picked a Steam account for this game, every status reads that account.
-    queryFn: () => {
-      const { accountId, accountPath } = useUmmUpdateStore.getState();
-      return api.load(path, accountPath !== null && accountPath === path ? accountId : null);
-    },
+    queryFn: () => loadInstallation(api, path),
     staleTime: 15_000,
     retry: 1,
   });

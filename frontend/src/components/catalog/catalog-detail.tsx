@@ -66,12 +66,18 @@ export function CatalogDetail({
               </h1>
               {mod.pinned && <span className="catalog-pinned">{t("catalog.pinned")}</span>}
             </div>
-            <p>{mod.author || "—"}</p>
-            {installed && (
-              <p className="catalog-installed">
-                {t("catalog.installedVersion", { version: installed.version })}
-              </p>
-            )}
+            {/* The installed version joins the author's line, so installing moves nothing. */}
+            <p>
+              {mod.author || "—"}
+              {installed && (
+                <>
+                  {" · "}
+                  <span className="catalog-installed">
+                    {t("catalog.installedVersion", { version: installed.version })}
+                  </span>
+                </>
+              )}
+            </p>
           </div>
         </header>
         <div className="catalog-detail-stats">

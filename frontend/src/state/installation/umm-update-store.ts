@@ -69,4 +69,35 @@ export const initialUmmUpdateState: UmmUpdateState = {
   manualContinue: null,
 };
 
-export const useUmmUpdateStore = create<UmmUpdateState>(() => initialUmmUpdateState);
+/** The Steam account picked for a game outlives the app, so its launch option reads the same next time. */
+const ACCOUNT_KEY = "adofai-mod-manager.steam-account.v1";
+
+function savedAccount(): Pick<UmmUpdateState, "accountId" | "accountPath"> {
+  try {
+    const value = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? "null");
+    if (typeof value?.id === "string" && typeof value?.path === "string")
+      return { accountId: value.id, accountPath: value.path };
+  } catch {
+    // Unreadable storage only means asking for the account again.
+  }
+  return { accountId: null, accountPath: null };
+}
+
+export const useUmmUpdateStore = create<UmmUpdateState>(() => ({
+  ...initialUmmUpdateState,
+  ...savedAccount(),
+}));
+
+useUmmUpdateStore.subscribe((state, previous) => {
+  if (state.accountId === previous.accountId && state.accountPath === previous.accountPath) return;
+  try {
+    if (state.accountId && state.accountPath)
+      localStorage.setItem(
+        ACCOUNT_KEY,
+        JSON.stringify({ id: state.accountId, path: state.accountPath }),
+      );
+    else localStorage.removeItem(ACCOUNT_KEY);
+  } catch {
+    // The pick still holds for this session.
+  }
+});

@@ -8,6 +8,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
 import { useGameLaunchStore } from "@/state/installation/game-launch-store";
 
 const STEAM_POLL_MS = 2_000;
+/**
+ * How long a Steam that was just started gets before the game request goes out again. A request
+ * sent while Steam is still starting can be dropped; asking again once it is up starts the game.
+ */
+export const STEAM_SETTLE_MS = 10_000;
 
 /** Three bars of a rhythm meter: ADOFAI is running. */
 function RhythmBars() {
@@ -59,7 +64,9 @@ export function GameLaunchButton() {
             .then((steam) => {
               const current = useGameLaunchStore.getState().launching;
               if (steam && current && !current.steam)
-                useGameLaunchStore.setState({ launching: { ...current, steam: true } });
+                useGameLaunchStore.setState({
+                  launching: { ...current, steam: true, steamAt: Date.now() },
+                });
             })
             .catch(() => {});
         }, STEAM_POLL_MS);
@@ -67,6 +74,26 @@ export function GameLaunchButton() {
       window.clearTimeout(timeout);
       if (poll) window.clearInterval(poll);
     };
+  }, [launching, api]);
+
+  useEffect(() => {
+    if (!launching?.steamAt || launching.resent) return;
+    const { at, gamePath } = launching;
+    const timer = window.setTimeout(
+      () => {
+        void api.installation
+          .isGameRunning()
+          .catch(() => true)
+          .then((started) => {
+            const current = useGameLaunchStore.getState().launching;
+            if (started || current?.at !== at) return;
+            useGameLaunchStore.setState({ launching: { ...current, resent: true } });
+            void api.desktop.openSystemLink("steam_run", gamePath).catch(() => {});
+          });
+      },
+      Math.max(0, launching.steamAt + STEAM_SETTLE_MS - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
   }, [launching, api]);
 
   if (!launch.visible) return null;
@@ -77,6 +104,12 @@ export function GameLaunchButton() {
   const sub = t(`launch.button.sub.${status === "noOption" ? "ready" : status}`);
   const enabled = status === "ready" || status === "noOption";
   const note = status === "noOption";
+  const noteTitle = t(
+    launch.unverified ? "launch.button.note.unknownTitle" : "launch.button.note.noOptionTitle",
+  );
+  const noteBody = t(
+    launch.unverified ? "launch.button.note.unknownBody" : "launch.button.note.noOptionBody",
+  );
   return (
     <>
       {/* Only the warning shows; pressing it opens the explanation beside the sidebar, so
@@ -87,7 +120,7 @@ export function GameLaunchButton() {
             <PopoverTrigger asChild>
               <button type="button" className="game-launch-note-toggle">
                 <Icon name="alert" size={14} />
-                <span>{t("launch.button.note.noOptionTitle")}</span>
+                <span>{noteTitle}</span>
                 <Icon name="right" size={14} className="game-launch-note-chevron" />
               </button>
             </PopoverTrigger>
@@ -96,15 +129,15 @@ export function GameLaunchButton() {
               align="end"
               sideOffset={18}
               className="game-launch-popover"
-              aria-label={t("launch.button.note.noOptionTitle")}
+              aria-label={noteTitle}
             >
-              <strong>{t("launch.button.note.noOptionTitle")}</strong>
-              <p>{t("launch.button.note.noOptionBody")}</p>
+              <strong>{noteTitle}</strong>
+              <p>{noteBody}</p>
             </PopoverContent>
           </Popover>
           {/* The launch button reads the explanation too, popover open or not. */}
           <span id={noteId} className="sr-only">
-            {t("launch.button.note.noOptionBody")}
+            {noteBody}
           </span>
         </div>
       )}
@@ -123,7 +156,7 @@ export function GameLaunchButton() {
             <RhythmBars />
           ) : status === "steam" || status === "starting" ? (
             <Icon name="loading" size={18} className="animate-spin" />
-          ) : status === "busy" ? (
+          ) : status === "busy" || status === "locked" ? (
             <Icon name="clock" size={18} />
           ) : (
             <Icon name="play" size={18} />

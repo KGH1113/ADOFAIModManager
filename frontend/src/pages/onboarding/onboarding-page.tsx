@@ -2,6 +2,7 @@ import { AnimatePresence } from "motion/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useManager } from "@/app/manager-provider";
+import { UmmUpdateButton } from "@/components/installation/umm-update";
 import { AlphaGuide } from "@/components/onboarding/alpha-guide";
 import { CinematicScene } from "@/components/onboarding/cinematic-scene";
 import { ElementNoteKeysStep } from "@/components/onboarding/element-note-keys-step";
@@ -13,6 +14,7 @@ import { TufIntro } from "@/components/onboarding/tuf-intro";
 import { WelcomeScene } from "@/components/onboarding/welcome-scene";
 import { LanguageMenu } from "@/components/settings/language-menu";
 import { useRecommendations } from "@/hooks/mods/use-recommendations";
+import { needsLaunchOption } from "@/models/installation/launch-option";
 import { type OnboardingEvent, routeOf, setupSteps } from "@/models/onboarding/onboarding-model";
 import { ElementStep } from "@/sections/onboarding/element-step";
 import { InstallationStep, ReadyLaunchNote } from "@/sections/onboarding/installation-step";
@@ -48,6 +50,13 @@ export function OnboardingPage() {
   const send = (event: OnboardingEvent) => dispatch(event, alphaInstalled, jrpInstalled);
   const complete = usePreferences((state) => state.complete);
   const progress = sequence.indexOf(step);
+  // Someone who has used mods before, or set up later, can still have an old UMM. The last step
+  // says so in its one line and offers the update beside Get Started.
+  const installation = game.data;
+  const outdated =
+    !!installation?.installed &&
+    installation.updateAvailable &&
+    !(installation.assemblyPatchKept && needsLaunchOption(installation.launch));
   return (
     <div className="onboarding">
       <header className="onboarding-header">
@@ -91,17 +100,22 @@ export function OnboardingPage() {
                   <h1 id="onboarding-title" tabIndex={-1}>
                     {t("onboarding.ready.title")}
                   </h1>
-                  <p className="scene-description">{t("onboarding.ready.returning")}</p>
+                  <p className="scene-description" aria-live="polite">
+                    {t(outdated ? "onboarding.install.outdated" : "onboarding.ready.returning")}
+                  </p>
                   <ReadyLaunchNote />
-                  <Button
-                    variant="primary"
-                    disabled={locked}
-                    onClick={() => complete(!!game.data?.installed)}
-                    data-testid="get-started"
-                  >
-                    {t("onboarding.getStarted")}
-                    <Icon name="right" />
-                  </Button>
+                  <div className="ready-actions">
+                    {outdated && <UmmUpdateButton />}
+                    <Button
+                      variant={outdated ? "secondary" : "primary"}
+                      disabled={locked}
+                      onClick={() => complete(!!game.data?.installed)}
+                      data-testid="get-started"
+                    >
+                      {t("onboarding.getStarted")}
+                      <Icon name="right" />
+                    </Button>
+                  </div>
                 </div>
               </StagedScene>
             )}

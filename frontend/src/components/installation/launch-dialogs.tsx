@@ -4,7 +4,7 @@ import { useApi } from "@/api/app-api-provider";
 import { useManager } from "@/app/manager-provider";
 import { useGameLaunch } from "@/hooks/installation/use-game-launch";
 import { useUmmUpdate } from "@/hooks/installation/use-umm-update";
-import { manualReasonKey } from "@/models/installation/launch-option";
+import { keepsOwnOptions, manualReasonKey } from "@/models/installation/launch-option";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
@@ -55,7 +55,11 @@ function AccountDialog({ update }: { update: UmmUpdate }) {
               onChange={() => setPicked(account.id)}
             />
             <span className="launch-account-avatar" aria-hidden="true">
-              {account.name.slice(0, 1).toUpperCase()}
+              {account.avatar ? (
+                <img src={account.avatar} alt="" width={36} height={36} />
+              ) : (
+                account.name.slice(0, 1).toUpperCase()
+              )}
             </span>
             <span className="launch-account-name">
               <strong>{account.name}</strong>
@@ -136,7 +140,8 @@ function SteamQuitDialog({ update }: { update: UmmUpdate }) {
             <dt>{t("launch.quit.after")}</dt>
             <dd>{launch.option}</dd>
           </dl>
-          {current && <p>{t("launch.quit.keep")}</p>}
+          {/* Only when something of theirs is left beside AMM's own value. */}
+          {current && keepsOwnOptions(launch.option) && <p>{t("launch.quit.keep")}</p>}
         </div>
       )}
       <div className="dialog-actions">
@@ -153,6 +158,8 @@ function SteamStillOpenDialog({ update }: { update: UmmUpdate }) {
   const { t } = useTranslation();
   const { game } = useManager();
   const platform = game.runtime?.platform === "linux" ? "linux" : "macos";
+  // Flatpak Steam often ignores the request to quit, so the dialog says to quit it by hand.
+  const flatpak = !!game.data?.gamePath?.includes("/.var/app/com.valvesoftware.Steam/");
   return (
     <Dialog
       open={update.dialog === "stillOpen"}
@@ -166,7 +173,7 @@ function SteamStillOpenDialog({ update }: { update: UmmUpdate }) {
         </>
       }
       title={t("launch.stillOpen.title")}
-      description={t("launch.stillOpen.body")}
+      description={t(flatpak ? "launch.stillOpen.body.flatpak" : "launch.stillOpen.body")}
       className="umm-failure-dialog"
     >
       <p className="umm-failure-label">{t("umm.failure.stepsTitle")}</p>
@@ -321,8 +328,8 @@ function NoOptionDialog() {
       onOpenChange={(open) => {
         if (!open) launch.closeNoOption();
       }}
-      title={t("launch.noOption.title")}
-      description={t("launch.noOption.body")}
+      title={t(launch.unverified ? "launch.noOption.unknownTitle" : "launch.noOption.title")}
+      description={t(launch.unverified ? "launch.noOption.unknownBody" : "launch.noOption.body")}
       className="launch-dialog"
     >
       <div className="dialog-actions">

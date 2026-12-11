@@ -9,6 +9,8 @@ export interface SteamAccount {
   accountName: string | null;
   mostRecent: boolean;
   hasGame: boolean;
+  /** Steam's cached profile picture, a data URI, when it has one. */
+  avatar: string | null;
 }
 
 /**
@@ -53,6 +55,7 @@ export function mapLaunch(dto: LaunchDto | undefined): LaunchInfo | null {
       accountName: account.accountName ?? null,
       mostRecent: account.mostRecent,
       hasGame: account.hasGame,
+      avatar: account.avatar ?? null,
     })),
     selectedAccount: dto.selectedAccount ?? null,
     accountAmbiguous: dto.accountAmbiguous,
@@ -103,4 +106,17 @@ export function manualReasonKey(reason: string | null | undefined) {
   return manualReasons.has(reason ?? "")
     ? `launch.manual.reason.${reason}`
     : "launch.manual.reason.steam_config_unreadable";
+}
+
+/** The two values AMM writes itself: the Proton override and the quoted path to this game's run.sh. */
+const AMM_VALUES = [/WINEDLLOVERRIDES="winhttp=n,b"/, /"(?:[^"\\]|\\.)*\/run\.sh"/];
+
+/**
+ * Whether the launch option AMM will write keeps anything of the person's own, beside AMM's
+ * value and %command%. Switching runtimes replaces AMM's old value, which is not theirs.
+ */
+export function keepsOwnOptions(option: string | null | undefined) {
+  let rest = option ?? "";
+  for (const value of AMM_VALUES) rest = rest.replace(value, " ");
+  return rest.replace("%command%", " ").trim().length > 0;
 }

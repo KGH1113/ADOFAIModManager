@@ -1,8 +1,10 @@
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Installation } from "@/models/installation/installation-model";
 import {
   canWriteLaunchOption,
   type LaunchInfo,
+  manualReasonKey,
   needsLaunchOption,
 } from "@/models/installation/launch-option";
 import { shortVersion } from "@/models/installation/umm-update-failure";
@@ -39,6 +41,11 @@ function overviewKeys(
           : "launch.outdated.windows"
         : "umm.update.outdatedSubtitle",
     ] as const;
+  if (installation?.installed && launch?.state === "unknown")
+    return [
+      "launch.unknown.title",
+      launch.accountAmbiguous ? "launch.unknown.subtitle" : manualReasonKey(launch.reason),
+    ] as const;
   if (installation?.installed && needsLaunchOption(launch))
     return ["launch.missing.title", "launch.missing.subtitle"] as const;
   return installation?.installed
@@ -53,12 +60,18 @@ function overviewKeys(
 function launchRow(installation: Installation | undefined, launch: LaunchInfo, steamOpen: boolean) {
   if (launch.state === "set")
     return { text: "launch.row.set", tone: "success", action: null } as const;
+  // Writing only the option needs AMM's Doorstop in place: with an update or install still to
+  // come, the account is picked during that run and the row says the option comes with it.
+  const optionOnly =
+    !!installation?.installed && (!installation.updateAvailable || installation.assemblyPatchKept);
+  if (launch.accountAmbiguous && optionOnly)
+    return { text: "launch.unknown.row", tone: "warning", action: "account" } as const;
   // Pasting before UMM's run.sh exists would point Steam at a file that is not there yet.
   if (!canWriteLaunchOption(launch))
     return installation?.installed
       ? ({ text: "launch.row.manual", tone: "warning", action: "howTo" } as const)
       : ({ text: "launch.row.manualLater", tone: "warning", action: null } as const);
-  if (installation?.installed && (!installation.updateAvailable || installation.assemblyPatchKept))
+  if (optionOnly)
     return {
       text: steamOpen ? "launch.row.missingSteam" : "launch.row.missing",
       tone: "warning",
@@ -70,6 +83,44 @@ function launchRow(installation: Installation | undefined, launch: LaunchInfo, s
     tone: "warning",
     action: null,
   } as const;
+}
+
+/**
+ * One line that ends in "…" when it does not fit. Hovering slides it so its end shows, which is
+ * the part of a game path that tells folders apart; the title keeps the whole text.
+ */
+function SlidingText({ text }: { text: string }) {
+  const outer = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  // Hovering is only a visual aid: the title carries the whole text for every other way in.
+  useEffect(() => {
+    const line = outer.current;
+    if (!line) return;
+    // The line does not wrap, so whatever runs past its width is the part to slide into view.
+    const slide = () => setShift(Math.max(0, line.scrollWidth - line.clientWidth));
+    const reset = () => setShift(0);
+    line.addEventListener("mouseenter", slide);
+    line.addEventListener("mouseleave", reset);
+    return () => {
+      line.removeEventListener("mouseenter", slide);
+      line.removeEventListener("mouseleave", reset);
+    };
+  }, []);
+  return (
+    <span
+      ref={outer}
+      className="sliding-text"
+      data-sliding={shift > 0 || undefined}
+      style={
+        {
+          "--slide": `${-shift}px`,
+          "--slide-time": `${Math.min(6, Math.max(1.2, shift / 70))}s`,
+        } as CSSProperties
+      }
+    >
+      <span>{text}</span>
+    </span>
+  );
 }
 
 const stepKeys: Record<LaunchStep, string> = {
@@ -148,10 +199,13 @@ export function GameSetupCard({
   const launch = installation?.launch ?? null;
   // An installed UMM older than the bundled one: the card asks for the update instead.
   const outdated = !!installation?.installed && installation.updateAvailable;
+  // A pasted launch option leaves the old patch for the update to take out, so the card keeps
+  // asking for that update instead of saying all is set beside the Update UMM button.
   const finished =
     phase !== "updating" &&
     !!completed &&
     completed !== "option" &&
+    !outdated &&
     !!installation?.installed &&
     launch?.required === true &&
     launch.state === "set";
@@ -177,7 +231,20 @@ export function GameSetupCard({
     ? launchRow(installation, launch, phase === "idle" && !!launch.steamRunning)
     : null;
   const both = installation?.injection === "both";
-  const ummWhy = restoreNote ? t("launch.restore.body") : both ? t("install.bothMethods") : null;
+  // The engine's warnings are English notes for the log. The one the person can act on, a
+  // UMM settings file that a repair rewrites, goes in the UMM row; an install writes it anyway.
+  const configRepair =
+    !!installation?.installed &&
+    !restoreNote &&
+    !both &&
+    !!installation.warning?.includes("Config.xml");
+  const ummWhy = restoreNote
+    ? t("launch.restore.body")
+    : both
+      ? t("install.bothMethods")
+      : configRepair
+        ? installation?.warning
+        : null;
   const running = !!installation?.gameRunning;
   return (
     <section
@@ -240,16 +307,20 @@ export function GameSetupCard({
             <div className="min-w-0 flex-1">
               <strong>{t("얼불춤")}</strong>
               <p
-                className={`truncate ${running ? "text-warning" : ""}`}
+                className={`setup-path ${running ? "text-warning" : ""}`}
                 title={installation?.gamePath ?? undefined}
               >
-                {loading
-                  ? t("common.loading")
-                  : running
-                    ? t("setup.gameRunning")
-                    : installation?.detected
-                      ? installation.gamePath
-                      : t("onboarding.game.missing")}
+                <SlidingText
+                  text={
+                    loading
+                      ? t("common.loading")
+                      : running
+                        ? t("setup.gameRunning")
+                        : installation?.detected
+                          ? (installation.gamePath ?? "")
+                          : t("onboarding.game.missing")
+                  }
+                />
               </p>
             </div>
             <Button size="small" onClick={choose} disabled={busy}>
@@ -269,25 +340,43 @@ export function GameSetupCard({
               <strong>Unity Mod Manager</strong>
               <p className="truncate" title={ummWhy ?? undefined}>
                 {summary}
-                {outdated && installation?.bundledVersion && (
-                  <span className="text-brand-text">
-                    {" · "}
-                    {t("umm.update.newVersion", {
-                      version: shortVersion(installation.bundledVersion),
-                    })}
-                  </span>
-                )}
-                {(restoreNote || both) && (
+                {/* A kept old patch also counts as outdated, but its UMM can already be the new one. */}
+                {outdated &&
+                  installation?.bundledVersion &&
+                  shortVersion(installation.bundledVersion) !==
+                    shortVersion(installation.version) && (
+                    <span className="text-brand-text">
+                      {" · "}
+                      {t("umm.update.newVersion", {
+                        version: shortVersion(installation.bundledVersion),
+                      })}
+                    </span>
+                  )}
+                {(restoreNote || both || configRepair) && (
                   <span className="text-warning">
                     {" · "}
-                    {t(restoreNote ? "launch.restore.row" : "install.bothMethods.row")}
-                    <span className="sr-only"> {ummWhy}</span>
+                    {t(
+                      restoreNote
+                        ? "launch.restore.row"
+                        : both
+                          ? "install.bothMethods.row"
+                          : "install.configRepair.row",
+                    )}
+                    {!configRepair && <span className="sr-only"> {ummWhy}</span>}
                   </span>
                 )}
               </p>
             </div>
             {restoreNote && verifyGameFiles && (
-              <Button size="small" onClick={verifyGameFiles} title={t("launch.restore.body")}>
+              <Button
+                size="small"
+                onClick={() => {
+                  verifyGameFiles();
+                  // Steam's check takes it from here; the suggestion has done its job.
+                  useUmmUpdateStore.setState({ restoreInexact: false });
+                }}
+                title={t("launch.restore.body")}
+              >
                 {t("launch.restore.verify")}
                 <Icon name="external" size={16} />
               </Button>
@@ -304,13 +393,13 @@ export function GameSetupCard({
                 <strong>{t("launch.row.title")}</strong>
                 <p>{t(row.text)}</p>
               </div>
-              {row.action === "add" && addLaunchOption && (
+              {(row.action === "add" || row.action === "account") && addLaunchOption && (
                 <Button
                   size="small"
                   onClick={addLaunchOption}
                   disabled={busy || installation?.gameRunning}
                 >
-                  {t("launch.row.add")}
+                  {t(row.action === "account" ? "launch.account.choose" : "launch.row.add")}
                 </Button>
               )}
               {row.action === "howTo" && showLaunchGuide && (
@@ -322,7 +411,6 @@ export function GameSetupCard({
           )}
         </div>
       )}
-      {installation?.warning && <p className="inline-warning">{installation.warning}</p>}
     </section>
   );
 }

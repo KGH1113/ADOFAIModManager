@@ -584,7 +584,7 @@
     gap: 10px;
   }
   .tuf-intro-wordmark {
-    display: none;
+    margin-bottom: 2px;
   }
   .tuf-slide h2 {
     font-size: 23px;

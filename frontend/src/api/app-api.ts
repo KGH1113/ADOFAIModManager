@@ -27,8 +27,11 @@ export interface DesktopApi {
   chooseGame(platform: string): Promise<string | null>;
   chooseArchive(): Promise<string | null>;
   openUrl(url: string): Promise<void>;
-  /** Opens one of the fixed settings pages or Steam actions that error guidance points to. */
-  openSystemLink(target: SystemLink): Promise<void>;
+  /**
+   * Opens one of the fixed settings pages or Steam actions that error guidance points to. A Steam
+   * action goes to the Steam that owns `gamePath` when it is given (Flatpak Steam on Linux).
+   */
+  openSystemLink(target: SystemLink, gamePath?: string | null): Promise<void>;
   reveal(path: string): Promise<void>;
   onFiles(handler: (paths: string[]) => void): Promise<() => void>;
 }

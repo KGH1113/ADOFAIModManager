@@ -39,8 +39,8 @@ function failedTitleKey(kind: UmmUpdate["kind"], place: "toast" | "dialog") {
 }
 
 /**
- * Mounted once beside the manager: the update toast, the failure guide and the
- * timer that clears the finished toast.
+ * Keeps the update dialogs available in both the manager and setup guide,
+ * and clears the finished toast after its timeout.
  */
 export function UmmUpdateHost() {
   const update = useUmmUpdate();
@@ -49,20 +49,29 @@ export function UmmUpdateHost() {
 
   useEffect(() => {
     if (update.phase !== "done") return;
-    const timer = window.setTimeout(() => finish.current(), DONE_MS);
-    return () => window.clearTimeout(timer);
+    // Steam starting again can cover AMM; the toast waits until AMM is in front to count down.
+    let timer: number | undefined;
+    const start = () => {
+      if (timer === undefined) timer = window.setTimeout(() => finish.current(), DONE_MS);
+    };
+    if (document.hasFocus()) start();
+    else window.addEventListener("focus", start, { once: true });
+    return () => {
+      window.removeEventListener("focus", start);
+      window.clearTimeout(timer);
+    };
   }, [update.phase]);
 
   return (
     <>
-      <UmmUpdateToast update={update} />
       <UmmFailureDialog update={update} />
       <LaunchDialogs update={update} />
     </>
   );
 }
 
-function UmmUpdateToast({ update }: { update: UmmUpdate }) {
+export function UmmUpdateToast() {
+  const update = useUmmUpdate();
   const { t } = useTranslation();
   const { game, locked } = useManager();
   const welcomeOpen = usePreferences((state) => state.welcomeOpen);
@@ -98,7 +107,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
   const failed = update.phase === "failed" && update.failure;
   const launchFailed = !welcomeOpen && !visible && launch.failed;
   return (
-    <div className="umm-toast-layer">
+    <div className="umm-toast-area">
       <AnimatePresence>
         {launchFailed && (
           <motion.section
@@ -108,7 +117,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             aria-label={t("launch.toast.label")}
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] } }}
-            exit={{ opacity: 0, y: "150%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
+            exit={{ opacity: 0, transition: { duration: 0.24 } }}
           >
             <Icon name="alert" size={17} className="text-warning" />
             <strong>{t("launch.toast.failedTitle")}</strong>
@@ -139,7 +148,7 @@ function UmmUpdateToast({ update }: { update: UmmUpdate }) {
             aria-label={t("umm.update.toastLabel")}
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.16, 1, 0.3, 1] } }}
-            exit={{ opacity: 0, y: "150%", transition: { duration: 0.24, ease: [0.4, 0, 1, 1] } }}
+            exit={{ opacity: 0, transition: { duration: 0.24 } }}
           >
             {failed ? (
               <>
@@ -276,6 +285,7 @@ export function failureDetails(
   installation: Installation | undefined,
   runtime: { platform: string; version: string; arch?: string | null } | undefined,
   t: (key: string, values?: Record<string, string>) => string,
+  context?: string,
 ) {
   const environment = [
     `AMM ${runtime?.version ?? "?"}`,
@@ -292,6 +302,7 @@ export function failureDetails(
       value: t("umm.failure.taskValue", {
         from: shortVersion(installation?.version) || "?",
         to: shortVersion(installation?.bundledVersion) || "?",
+        ...(context ? { context } : {}),
       }),
     },
     ...(failure.path ? [{ label: t("umm.failure.detail.file"), value: failure.path }] : []),
@@ -317,7 +328,9 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
   if (!failure) return null;
   const guide = guideFor(failure, game.runtime?.platform ?? "");
   const steps = Array.from({ length: guide.steps }, (_, i) => `${guide.key}.step${i + 1}`);
-  const rows = failureDetails(failure, game.data, game.runtime, t);
+  // An install or repair words the guide as an install; `_install` keys fall back to the update's.
+  const context = update.kind === "install" || update.kind === "repair" ? "install" : undefined;
+  const rows = failureDetails(failure, game.data, game.runtime, t, context);
   const copy = async () => {
     const report = [
       t("umm.failure.reportTitle"),
@@ -346,7 +359,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
       case "appManagement":
         return open(api.desktop.openSystemLink("app_management"));
       case "steamVerify":
-        return open(api.desktop.openSystemLink("steam_verify"));
+        return open(api.desktop.openSystemLink("steam_verify", game.data?.gamePath));
       case "openGameFolder":
         return open(api.desktop.reveal(game.data?.gameRoot ?? failure.path ?? ""));
       // Both start over: the toast offers the update again if it is still needed.
@@ -384,15 +397,36 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
           {t(failedTitleKey(update.kind, "dialog"))}
         </>
       }
-      title={t(`${guide.key}.title`)}
-      description={t(guide.reasonKey, guide.values)}
+      title={t(`${guide.key}.title`, { context })}
+      description={t(guide.reasonKey, { ...guide.values, context })}
       locked={busy}
       className="umm-failure-dialog"
+      footer={
+        <div className="dialog-actions">
+          <Button onClick={update.closeDetails} disabled={busy}>
+            {t("common.close")}
+          </Button>
+          {guide.actions.map((action, index) => (
+            <Button
+              key={action}
+              variant={index === guide.actions.length - 1 ? "primary" : "secondary"}
+              disabled={busy}
+              onClick={() => act(action)}
+            >
+              {t(
+                action === "copyDetails" && copied ? "umm.failure.copied" : `umm.action.${action}`,
+                { context },
+              )}
+              {externalActions.has(action) && <Icon name="external" size={16} />}
+            </Button>
+          ))}
+        </div>
+      }
     >
       <p className="umm-failure-label">{t("umm.failure.stepsTitle")}</p>
       <ol className="umm-failure-steps">
         {steps.map((step) => (
-          <li key={step}>{t(step)}</li>
+          <li key={step}>{t(step, { context })}</li>
         ))}
       </ol>
       <p className="umm-failure-state">
@@ -405,7 +439,7 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
               : "text-success"
           }
         />
-        {t(stateKey)}
+        {t(stateKey, { context })}
       </p>
       <div className="umm-failure-details">
         <button
@@ -452,22 +486,6 @@ function UmmFailureDialog({ update }: { update: UmmUpdate }) {
             </div>
           </>
         )}
-      </div>
-      <div className="dialog-actions">
-        <Button onClick={update.closeDetails} disabled={busy}>
-          {t("common.close")}
-        </Button>
-        {guide.actions.map((action, index) => (
-          <Button
-            key={action}
-            variant={index === guide.actions.length - 1 ? "primary" : "secondary"}
-            disabled={busy}
-            onClick={() => act(action)}
-          >
-            {t(action === "copyDetails" && copied ? "umm.failure.copied" : `umm.action.${action}`)}
-            {externalActions.has(action) && <Icon name="external" size={16} />}
-          </Button>
-        ))}
       </div>
     </Dialog>
   );

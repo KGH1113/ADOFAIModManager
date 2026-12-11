@@ -40,11 +40,17 @@
 }
 .tour-status {
   display: grid;
+  align-content: center;
   gap: 8px;
+  min-block-size: 32px;
   margin: -6px 0 16px;
 }
-.tour-status:empty {
-  display: none;
+.tour-actions .element-install-action {
+  min-inline-size: 180px;
+}
+.element-install-action > svg {
+  width: 16px;
+  height: 16px;
 }
 .tour-status .inline-warning {
   margin-top: 0;
@@ -153,8 +159,8 @@
   display: flex;
   align-items: center;
   text-align: start;
-  gap: 13px;
-  padding: clamp(9px, 1.3vh, 15px) 12px;
+  gap: 9px;
+  padding: clamp(7px, 1.1vh, 12px) 10px;
   cursor: pointer;
   border: 1px solid transparent;
   background: transparent;
@@ -224,7 +230,7 @@
   }
   /* The recording takes the room; the topic list keeps just the width its words need. */
   .tour-body {
-    grid-template-columns: minmax(0, 1fr) clamp(220px, 23%, 280px);
+    grid-template-columns: minmax(0, 1fr) clamp(250px, 27%, 300px);
     align-items: stretch;
     min-height: 0;
   }
@@ -248,22 +254,25 @@
 }
 @media (min-width: 731px) and (max-height: 640px) {
   .tour-header {
-    margin-bottom: 9px;
+    margin-bottom: 4px;
   }
   .tour-header p {
     margin-top: 4px;
     font-size: 13px;
     max-width: none;
   }
+  .tour-body {
+    grid-template-columns: minmax(0, 1fr) clamp(260px, 36%, 300px);
+  }
+  .tour-status {
+    margin-bottom: 6px;
+  }
   .tour-choices button {
+    gap: 8px;
     padding: 5px 8px;
   }
   .tour-choices button span {
     gap: 1px;
-  }
-  /* Short windows keep the topic names and let the recording keep its height. */
-  .tour-choices small {
-    display: none;
   }
   .tour-caption {
     min-height: 58px;

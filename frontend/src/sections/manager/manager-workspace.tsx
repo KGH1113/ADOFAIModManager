@@ -1,5 +1,7 @@
 import { AnimatePresence } from "motion/react";
 import { lazy, Suspense, useEffect } from "react";
+import { OperationNotice } from "@/components/feedback/global-feedback";
+import { UmmUpdateToast } from "@/components/installation/umm-update";
 import { destinations, Sidebar } from "@/components/layout/sidebar";
 import { InstallationPage } from "@/pages/installation/installation-page";
 import { LogsPage } from "@/pages/logs/logs-page";
@@ -30,21 +32,27 @@ export function ManagerWorkspace() {
     <div className="manager-workspace">
       <Sidebar page={page} navigate={navigate} settings={() => settings(true)} />
       <main className="workspace-main">
-        <AnimatePresence initial={false}>
-          <RouteSurface key={page}>
-            {page === "install" ? (
-              <InstallationPage />
-            ) : page === "catalog" ? (
-              <Suspense fallback={<div className="empty-state" aria-busy="true" />}>
-                <CatalogPage />
-              </Suspense>
-            ) : page === "mods" ? (
-              <ModsPage />
-            ) : (
-              <LogsPage />
-            )}
-          </RouteSurface>
-        </AnimatePresence>
+        <div className="workspace-content">
+          <AnimatePresence initial={false}>
+            <RouteSurface key={page}>
+              {page === "install" ? (
+                <InstallationPage />
+              ) : page === "catalog" ? (
+                <Suspense fallback={<div className="empty-state" aria-busy="true" />}>
+                  <CatalogPage />
+                </Suspense>
+              ) : page === "mods" ? (
+                <ModsPage />
+              ) : (
+                <LogsPage />
+              )}
+            </RouteSurface>
+          </AnimatePresence>
+        </div>
+        <div className="workspace-status">
+          <OperationNotice />
+          <UmmUpdateToast />
+        </div>
       </main>
     </div>
   );

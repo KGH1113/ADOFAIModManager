@@ -11,7 +11,6 @@ import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Menu, MenuItem } from "@/shared/ui/dropdown-menu";
 import { Icon } from "@/shared/ui/icon";
-import { useOperations } from "@/state/operations/operations-store";
 
 const primaryLabel = {
   install: "onboarding.umm.install",
@@ -20,7 +19,6 @@ const primaryLabel = {
 export function InstallationWorkspace() {
   const { t } = useTranslation();
   const { game, busy, locked } = useManager();
-  const label = useOperations((state) => state.label);
   const [confirmation, setConfirmation] = useState<"remove" | "restore" | null>(null);
   const update = useUmmUpdate();
   const api = useApi();
@@ -35,14 +33,14 @@ export function InstallationWorkspace() {
         : needsLaunchOption(launch)
           ? "option"
           : "repair";
-  // macOS and Linux go through the Steam steps; Windows installs directly.
-  const install = (action: "install" | "repair") => {
-    if (launch?.required) void update.start("page", action);
-    else void game.execute(action);
-  };
+  // Every platform goes through the update flow, so a failure opens its guide (with the
+  // administrator retry on Windows); macOS and Linux also take the Steam steps there.
+  const install = (action: "install" | "repair") => void update.start("page", action);
   const running = update.phase === "updating";
+  // The repair from the menu also runs here; the button keeps its own words while it does.
+  const installing = running && (update.kind === "install" || update.kind === "repair");
   return (
-    <div className="scroll-page">
+    <div className="scroll-page installation-workspace">
       <PageTitle
         title={t("manager.install.title")}
         subtitle={t("얼불춤에 UMM을 설치하고 모드를 관리합니다.")}
@@ -65,7 +63,7 @@ export function InstallationWorkspace() {
           }}
           showLaunchGuide={update.openManual}
           verifyGameFiles={() => {
-            void api.desktop.openSystemLink("steam_verify").catch(() => {});
+            void api.desktop.openSystemLink("steam_verify", game.data?.gamePath).catch(() => {});
           }}
         />
         {game.isError && (
@@ -99,25 +97,32 @@ export function InstallationWorkspace() {
               {t(
                 running
                   ? "launch.running"
-                  : canWriteLaunchOption(launch)
-                    ? "launch.action.add"
-                    : "launch.action.howTo",
+                  : launch?.accountAmbiguous
+                    ? "launch.account.choose"
+                    : canWriteLaunchOption(launch)
+                      ? "launch.action.add"
+                      : "launch.action.howTo",
               )}
             </Button>
           ) : (
             <Button
               variant="primary"
               disabled={locked || !game.data?.detected || game.data.gameRunning}
-              pending={busy}
+              pending={installing}
               onClick={() => install(primary)}
             >
-              <Icon name={primary === "repair" ? "refresh" : "download"} />
-              {label ? t(label) : t(primaryLabel[primary])}
+              {!installing && <Icon name={primary === "repair" ? "refresh" : "download"} />}
+              {t(primaryLabel[primary])}
             </Button>
           )}
           <Menu
             trigger={
-              <Button variant="ghost" size="small" disabled={locked || !game.data?.detected}>
+              <Button
+                className="setup-menu"
+                variant="ghost"
+                size="small"
+                disabled={locked || !game.data?.detected}
+              >
                 <Icon name="more" size={16} />
                 {t("더 보기")}
               </Button>
