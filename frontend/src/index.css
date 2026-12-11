@@ -2136,6 +2136,10 @@ input[type="checkbox"]:disabled {
   background: linear-gradient(transparent, var(--background));
 }
 .recommended-mod-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 12px;
   scrollbar-width: none;
   overflow-y: auto;
   min-height: 0;
@@ -2143,55 +2147,52 @@ input[type="checkbox"]:disabled {
   padding: 0;
   list-style: none;
 }
+.recommended-mod-list[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .recommended-mod-list::-webkit-scrollbar {
   display: none;
 }
 .recommended-mod-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 32px;
-  row-gap: 6px;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
 }
-.recommended-mod-copy {
-  grid-column: 1;
+.recommended-mod-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
 }
 .recommended-mod-list h2 {
-  font-size: 16px;
+  min-width: 0;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.02em;
 }
 .recommended-mod-list p {
-  max-width: 76ch;
-  margin-top: 6px;
   font-size: 13px;
   line-height: 1.65;
-  color: color-mix(in oklab, var(--foreground) 78%, var(--background));
-}
-.recommended-mod-note {
-  grid-column: 1;
-  max-width: 92ch;
-}
-.recommended-mod-note:empty {
-  display: none;
+  color: color-mix(in oklab, var(--foreground) 82%, var(--background));
+  word-break: keep-all;
 }
 .recommended-mod-list small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
   color: var(--muted-foreground);
+  word-break: keep-all;
 }
-.recommended-mod-action {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  align-self: center;
-  display: flex;
-  justify-content: flex-end;
-}
-.recommended-mod-action > .button {
-  min-width: 108px;
+.recommended-mod-head > .button {
+  flex-shrink: 0;
+  min-width: 92px;
   min-height: 32px;
   font-size: 12px;
 }
@@ -3201,7 +3202,9 @@ input[type="checkbox"]:disabled {
 }
 @media (max-width: 680px) {
   .experience-grid,
-  .recommendation-step {
+  .recommendation-step,
+  .recommended-mod-list,
+  .recommended-mod-list[data-count="3"] {
     grid-template-columns: 1fr;
   }
   .recommendation-media {
@@ -3353,15 +3356,6 @@ input[type="checkbox"]:disabled {
     font-size: 13px;
     line-height: 1.5;
   }
-  .recommended-mod-list li {
-    padding: 14px 0;
-    column-gap: 24px;
-    row-gap: 6px;
-  }
-  .recommended-mod-list p {
-    margin-top: 8px;
-    font-size: 13px;
-  }
   .mod-settings-demonstration .recommendation-media {
     max-height: calc(100vh - 280px);
   }
@@ -3431,26 +3425,6 @@ input[type="checkbox"]:disabled {
   }
   .settings-about {
     padding-top: 16px;
-  }
-}
-@media (max-height: 760px) {
-  /* Every mod in the list stays in view, as in a larger window. */
-  .more-mods-step .experience-heading {
-    margin-bottom: 6px;
-  }
-  .recommended-mod-list li {
-    padding: 9px 0;
-    row-gap: 2px;
-  }
-  .recommended-mod-list p {
-    margin-top: 2px;
-    line-height: 1.5;
-  }
-  .recommended-mod-list small {
-    line-height: 1.45;
-  }
-  .more-mods-step .recommendation-continue {
-    margin-top: 8px;
   }
 }
 @media (max-height: 620px) {
