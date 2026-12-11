@@ -797,7 +797,7 @@
   "launch.button.sub.locked": "잠시 기다려 주세요",
   "launch.button.note.noOptionTitle": "시작 옵션이 없어요",
   "launch.button.note.noOptionBody": "Steam 시작 옵션이 없어서 지금 켜면 모드 없이 켜져요. 버튼을 누르면 옵션을 넣고 켤 수 있어요.",
-  "launch.button.note.unknownTitle": "시작 옵션을 확인 못 했어요",
+  "launch.button.note.unknownTitle": "시작 옵션 확인 필요",
   "launch.button.note.unknownBody": "어느 Steam 계정의 시작 옵션인지 확인하지 못했어요. 옵션이 없으면 모드 없이 켜져요. 버튼을 누르면 계정을 고르고 옵션을 넣은 뒤 켤 수 있어요.",
   "umm.failure.steam_running.title": "Steam이 다시 켜졌어요",
   "umm.failure.steam_running.toast": "Steam을 끄고 다시 시도해 주세요",

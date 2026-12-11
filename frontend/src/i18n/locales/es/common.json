@@ -797,7 +797,7 @@
   "launch.button.sub.locked": "Un momento",
   "launch.button.note.noOptionTitle": "Sin opción de inicio",
   "launch.button.note.noOptionBody": "Sin la opción de inicio de Steam, el juego se abre sin mods. Pulsa el botón para añadirla y abrirlo.",
-  "launch.button.note.unknownTitle": "Opción de inicio sin verificar",
+  "launch.button.note.unknownTitle": "Opción sin verificar",
   "launch.button.note.unknownBody": "AMM no pudo comprobar la opción de inicio de tu cuenta de Steam. Sin ella, el juego se abre sin mods. Pulsa el botón para elegir la cuenta, añadir la opción y abrirlo.",
   "umm.failure.steam_running.title": "Steam se volvió a abrir",
   "umm.failure.steam_running.toast": "Cierra Steam y vuelve a intentarlo",
