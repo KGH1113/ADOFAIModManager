@@ -946,6 +946,7 @@ input[type="checkbox"]:disabled {
   gap: 14px;
 }
 .catalog-card {
+  container-type: inline-size;
   position: relative;
   display: flex;
   min-width: 0;
@@ -1121,6 +1122,41 @@ input[type="checkbox"]:disabled {
 }
 .catalog-card-actions .catalog-install-action {
   flex: 1;
+}
+.catalog-label-short {
+  display: none;
+}
+/* A narrow card (three across in the smallest window) puts the name under the icon, so a long
+   one-word name fits, and keeps the buttons on one row with shorter labels. */
+@container (max-width: 210px) {
+  .catalog-card-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "art . likes"
+      "name name name";
+    row-gap: 10px;
+    min-height: 0;
+  }
+  .catalog-card-heading > .catalog-artwork {
+    grid-area: art;
+  }
+  .catalog-card-heading > .catalog-card-name {
+    grid-area: name;
+  }
+  .catalog-card-heading > .catalog-likes {
+    grid-area: likes;
+  }
+  .catalog-details-label,
+  .catalog-label-long {
+    display: none;
+  }
+  .catalog-label-short {
+    display: inline;
+  }
+  .catalog-card-actions .button {
+    padding-inline: 8px;
+  }
 }
 .button.catalog-install-complete:disabled {
   opacity: 1;
@@ -3181,10 +3217,6 @@ input[type="checkbox"]:disabled {
   }
 }
 @media (max-width: 900px) {
-  /* Three cards would cut off their buttons at this width. */
-  .catalog-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .catalog-detail-columns {
     grid-template-columns: minmax(0, 1fr) 240px;
     gap: 16px;
