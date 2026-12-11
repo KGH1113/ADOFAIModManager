@@ -3752,6 +3752,7 @@ input[type="checkbox"]:disabled {
   border: 0;
 }
 .launch-account {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -3768,24 +3769,37 @@ input[type="checkbox"]:disabled {
   border-color: oklch(0.768 0.233 130.85 / 60%);
   background: oklch(0.768 0.233 130.85 / 8%);
 }
+.launch-account:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* The card's border and fill show the choice; the radio stays for keyboards and screen readers. */
 .launch-account input {
-  width: 16px;
-  height: 16px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   margin: 0;
-  accent-color: var(--primary);
+  opacity: 0;
+  pointer-events: none;
 }
 .launch-account-avatar {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  overflow: hidden;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   background: oklch(0.32 0.04 250);
   color: var(--foreground);
   font-size: 13px;
   font-weight: 600;
+}
+.launch-account-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 .launch-account-name {
   display: flex;

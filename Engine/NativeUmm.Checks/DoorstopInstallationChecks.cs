@@ -472,6 +472,14 @@ internal static class DoorstopInstallationChecks
         check(installer.ReadLaunch(game, null).SelectedAccount == "2",
             "Without a most recent account, the one Steam signs in automatically is chosen");
         File.Delete(Path.Combine(client, "registry.vdf"));
+        var avatars = Path.Combine(client, "config", "avatarcache");
+        Directory.CreateDirectory(avatars);
+        File.WriteAllBytes(Path.Combine(avatars, "76561197960265730.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        File.WriteAllText(Path.Combine(avatars, "76561197960265729.png"), "not an image");
+        var withAvatars = installer.ReadLaunch(game, "2").Accounts;
+        check(withAvatars.Single(a => a.Id == "2").Avatar == "data:image/png;base64,iVBORw0KGgo=" &&
+              withAvatars.Single(a => a.Id == "1").Avatar is null,
+            "The account picker gets each account's cached Steam profile picture, and nothing for a file that is not one");
         SelectSteamUser(client, 1, 2);
         check(installer.ReadLaunch(game, null).SelectedAccount == "1", "The account Steam signed in last is chosen on its own");
         check(installer.ReadLaunch(game, "3") is { SelectedAccount: null, Reason: LaunchOptionReason.AccountMissing } &&

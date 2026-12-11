@@ -211,7 +211,7 @@ internal static class SteamLaunchOptions
                 continue;
             var account = id.ToString(CultureInfo.InvariantCulture);
             accounts.Add(new(account, user.Text("AccountName"), user.Text("PersonaName"),
-                user.Text("MostRecent") == "1", HasGame(client, account)));
+                user.Text("MostRecent") == "1", HasGame(client, account), Avatar(client, steamId)));
         }
 
         var userdata = Path.Combine(client, "userdata");
@@ -223,7 +223,7 @@ internal static class SteamLaunchOptions
                 if (!uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id == 0 ||
                     accounts.Any(a => a.Id == name))
                     continue;
-                accounts.Add(new(name, null, null, false, HasGame(client, name)));
+                accounts.Add(new(name, null, null, false, HasGame(client, name), Avatar(client, SteamIdBase + id)));
             }
         }
         return accounts;
@@ -279,6 +279,33 @@ internal static class SteamLaunchOptions
             }
         }
         return null;
+    }
+
+    /// SteamID64 of the account whose 32-bit ID is 0, in the individual public universe.
+    private const ulong SteamIdBase = 76561197960265728UL;
+
+    /// <summary>
+    /// The profile picture Steam keeps in config/avatarcache for <paramref name="steamId"/>, as a data
+    /// URI for the account picker. Null when Steam has not cached one or it is not a PNG or JPEG.
+    /// </summary>
+    internal static string? Avatar(string client, ulong steamId)
+    {
+        try
+        {
+            var path = Path.Combine(client, "config", "avatarcache", steamId.ToString(CultureInfo.InvariantCulture) + ".png");
+            var file = new FileInfo(path);
+            if (!file.Exists || file.Length is 0 or > 512 * 1024)
+                return null;
+            var bytes = File.ReadAllBytes(path);
+            var type = bytes is [0x89, 0x50, 0x4E, 0x47, ..] ? "image/png"
+                : bytes is [0xFF, 0xD8, 0xFF, ..] ? "image/jpeg"
+                : null;
+            return type is null ? null : $"data:{type};base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     internal static string ConfigPath(string client, string account) =>

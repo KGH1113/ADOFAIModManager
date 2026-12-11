@@ -9,6 +9,8 @@ export interface SteamAccount {
   accountName: string | null;
   mostRecent: boolean;
   hasGame: boolean;
+  /** Steam's cached profile picture, a data URI, when it has one. */
+  avatar: string | null;
 }
 
 /**
@@ -53,6 +55,7 @@ export function mapLaunch(dto: LaunchDto | undefined): LaunchInfo | null {
       accountName: account.accountName ?? null,
       mostRecent: account.mostRecent,
       hasGame: account.hasGame,
+      avatar: account.avatar ?? null,
     })),
     selectedAccount: dto.selectedAccount ?? null,
     accountAmbiguous: dto.accountAmbiguous,

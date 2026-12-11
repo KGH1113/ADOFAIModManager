@@ -381,6 +381,8 @@ internal sealed class EngineRequestHandler(
                 w.WriteString("personaName", account.PersonaName);
             w.WriteBoolean("mostRecent", account.MostRecent);
             w.WriteBoolean("hasGame", account.HasGame);
+            if (account.Avatar is not null)
+                w.WriteString("avatar", account.Avatar);
             w.WriteEndObject();
         }
         w.WriteEndArray();

@@ -25,6 +25,9 @@ const previewVersions: Record<string, string> = {
   adofaiipc: "0.4.1",
 };
 // Explicit development-only preview. No native command or filesystem operation is performed.
+const PREVIEW_AVATAR = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2f4a6b"/><circle cx="32" cy="25" r="12" fill="#9ec5f0"/><rect x="12" y="42" width="40" height="26" rx="13" fill="#9ec5f0"/></svg>',
+)}`;
 /** A failed update as the engine reports it, for previewing each error guide. */
 function previewFailure(code: string) {
   const managed = "/Preview/ADanceOfFireAndIce.app/Contents/Resources/Data/Managed";
@@ -93,6 +96,8 @@ export function createMockApi({
       accountName: index === 0 ? "planet" : `planet${index + 1}`,
       mostRecent: (launchMode.accounts ?? 1) === 1,
       hasGame: index === 0,
+      // The first account has a cached Steam picture; the others show their initial.
+      avatar: index === 0 ? PREVIEW_AVATAR : null,
     }));
     const ambiguous = !accountId && accounts.length > 1;
     const unknown =

@@ -55,7 +55,11 @@ function AccountDialog({ update }: { update: UmmUpdate }) {
               onChange={() => setPicked(account.id)}
             />
             <span className="launch-account-avatar" aria-hidden="true">
-              {account.name.slice(0, 1).toUpperCase()}
+              {account.avatar ? (
+                <img src={account.avatar} alt="" width={36} height={36} />
+              ) : (
+                account.name.slice(0, 1).toUpperCase()
+              )}
             </span>
             <span className="launch-account-name">
               <strong>{account.name}</strong>
