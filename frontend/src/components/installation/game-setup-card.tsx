@@ -1,3 +1,4 @@
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Installation } from "@/models/installation/installation-model";
 import {
@@ -82,6 +83,44 @@ function launchRow(installation: Installation | undefined, launch: LaunchInfo, s
     tone: "warning",
     action: null,
   } as const;
+}
+
+/**
+ * One line that ends in "…" when it does not fit. Hovering slides it so its end shows, which is
+ * the part of a game path that tells folders apart; the title keeps the whole text.
+ */
+function SlidingText({ text }: { text: string }) {
+  const outer = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  // Hovering is only a visual aid: the title carries the whole text for every other way in.
+  useEffect(() => {
+    const line = outer.current;
+    if (!line) return;
+    // The line does not wrap, so whatever runs past its width is the part to slide into view.
+    const slide = () => setShift(Math.max(0, line.scrollWidth - line.clientWidth));
+    const reset = () => setShift(0);
+    line.addEventListener("mouseenter", slide);
+    line.addEventListener("mouseleave", reset);
+    return () => {
+      line.removeEventListener("mouseenter", slide);
+      line.removeEventListener("mouseleave", reset);
+    };
+  }, []);
+  return (
+    <span
+      ref={outer}
+      className="sliding-text"
+      data-sliding={shift > 0 || undefined}
+      style={
+        {
+          "--slide": `${-shift}px`,
+          "--slide-time": `${Math.min(6, Math.max(1.2, shift / 70))}s`,
+        } as CSSProperties
+      }
+    >
+      <span>{text}</span>
+    </span>
+  );
 }
 
 const stepKeys: Record<LaunchStep, string> = {
@@ -271,13 +310,17 @@ export function GameSetupCard({
                 className={`setup-path ${running ? "text-warning" : ""}`}
                 title={installation?.gamePath ?? undefined}
               >
-                {loading
-                  ? t("common.loading")
-                  : running
-                    ? t("setup.gameRunning")
-                    : installation?.detected
-                      ? installation.gamePath
-                      : t("onboarding.game.missing")}
+                <SlidingText
+                  text={
+                    loading
+                      ? t("common.loading")
+                      : running
+                        ? t("setup.gameRunning")
+                        : installation?.detected
+                          ? (installation.gamePath ?? "")
+                          : t("onboarding.game.missing")
+                  }
+                />
               </p>
             </div>
             <Button size="small" onClick={choose} disabled={busy}>

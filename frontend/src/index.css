@@ -520,16 +520,38 @@ input[type="checkbox"]:disabled {
   gap: 8px;
   margin-top: 20px;
 }
-.setup-menu {
-  margin-inline-start: auto;
+/* One width for Install, Reinstall and Update UMM in every language, so More stays beside the
+   button without moving when the state changes. Longer labels still grow the button. */
+.setup-actions > .button:first-child {
+  min-inline-size: 10rem;
 }
-/* A long Windows game path takes a second line rather than losing its end. */
-.setup-path {
-  display: -webkit-box;
+/* A long game path keeps one line and slides to its end on hover (SlidingText). */
+.sliding-text {
+  display: block;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sliding-text[data-sliding] {
+  text-overflow: clip;
+}
+.sliding-text[data-sliding] > span {
+  display: inline-block;
+  animation: slide-text var(--slide-time) ease-in-out 250ms forwards;
+}
+@keyframes slide-text {
+  to {
+    transform: translateX(var(--slide));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sliding-text[data-sliding] {
+    text-overflow: ellipsis;
+  }
+  .sliding-text[data-sliding] > span {
+    display: inline;
+    animation: none;
+  }
 }
 @media (max-height: 700px) {
   .installation-workspace .page-header,
