@@ -558,40 +558,31 @@ input[type="checkbox"]:disabled {
   .workspace-page > .page-header {
     padding-block: 32px 10px;
   }
-  /* Short windows keep every line of a mod and show more of them. */
-  .mod-list .mod-row {
-    padding-block: 6px;
-    min-height: 0;
-  }
-  .mod-list .mod-row-text {
-    gap: 1px;
-  }
-  .workspace-page > .workspace-footnote {
-    padding-block: 8px 14px;
-  }
+  /* Short windows take room from the page header above; rows keep their spacing and the
+     page scrolls when it has to. */
   .installation-workspace .page-header h1,
   .installation-workspace .page-subtitle {
     margin-top: 4px;
   }
   .installation-workspace .page-body {
-    padding-block: 12px;
+    padding-block: 16px 20px;
   }
   .installation-workspace .setup-card {
-    padding: 10px 20px 12px;
+    padding: 16px 22px 20px;
   }
   .installation-workspace .setup-overview {
     margin-top: 0;
-    padding-block: 4px 8px;
+    padding-block: 8px 16px;
   }
   .installation-workspace .setup-overview p {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .installation-workspace .setup-detail {
-    gap: 8px;
-    padding-top: 10px;
+    gap: 14px;
+    padding-top: 16px;
   }
   .installation-workspace .setup-actions {
-    margin-top: 8px;
+    margin-top: 16px;
   }
   .workspace-status:has(.notice, .umm-toast) {
     padding-bottom: 12px;
@@ -3233,10 +3224,6 @@ input[type="checkbox"]:disabled {
   }
 }
 @media (max-height: 620px) {
-  .onboarding {
-    padding-top: 36px;
-    padding-bottom: 12px;
-  }
   .onboarding-header {
     padding-bottom: 12px;
   }
@@ -3259,11 +3246,12 @@ input[type="checkbox"]:disabled {
 /* The native window supports a 900 × 560 CSS-pixel layout. Keep the
    navigation and actions fixed; spend the remaining height on previews. */
 @media (max-height: 700px) {
+  /* The top gives up as much room as the bottom, so the footer does not look squeezed. */
   .onboarding {
-    padding: 36px 28px 12px;
+    padding: 22px 28px 14px;
   }
   .onboarding-header {
-    padding-bottom: 6px;
+    padding-bottom: 0;
   }
   .onboarding-content {
     padding-block: 8px;
