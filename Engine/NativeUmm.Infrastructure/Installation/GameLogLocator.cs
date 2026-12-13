@@ -10,7 +10,9 @@ namespace NativeUmm.Infrastructure.Installation;
 public static class GameLogLocator
 {
     private const string AppId = "977950";
-    private const string FlatpakHome = "/.var/app/com.valvesoftware.Steam";
+    // Built with the OS separator so the engine checks can run this on every OS.
+    private static readonly string FlatpakHome =
+        Path.DirectorySeparatorChar + Path.Combine(".var", "app", "com.valvesoftware.Steam");
     private static readonly string[] Company = ["7th Beat Games", "A Dance of Fire and Ice", "Player.log"];
 
     public static string PlayerLog(GameInstallation layout, IReadOnlyList<string>? steamClientRoots = null)
@@ -34,7 +36,7 @@ public static class GameLogLocator
 
             // A Flatpak library can sit outside the sandbox, so the Steam that owns it decides.
             var owner = SteamLaunchOptions.FindClient(layout, steamClientRoots) ?? layout.GameRoot;
-            var at = owner.IndexOf(FlatpakHome + "/", StringComparison.Ordinal);
+            var at = owner.IndexOf(FlatpakHome + Path.DirectorySeparatorChar, StringComparison.Ordinal);
             if (at < 0 && owner.EndsWith(FlatpakHome, StringComparison.Ordinal))
                 at = owner.Length - FlatpakHome.Length;
             if (at >= 0)
