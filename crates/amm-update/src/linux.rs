@@ -43,27 +43,39 @@ fn askpass(zenity: bool, kdialog: bool) -> Result<&'static str> {
 
 #[cfg(target_os = "linux")]
 pub(super) fn install(package: LinuxPackage, file: &Path) -> Result<()> {
+    run_install(package, file, Command::status, || {
+        askpass(
+            Path::new("/usr/bin/zenity").is_file(),
+            Path::new("/usr/bin/kdialog").is_file(),
+        )
+    })
+}
+
+#[cfg(unix)]
+fn run_install(
+    package: LinuxPackage,
+    file: &Path,
+    mut run: impl FnMut(&mut Command) -> std::io::Result<std::process::ExitStatus>,
+    prompt: impl FnOnce() -> Result<&'static str>,
+) -> Result<()> {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    match pkexec(package, file).status() {
+    match run(&mut pkexec(package, file)) {
         Ok(status) if status.success() => return Ok(()),
         // Do not turn a cancelled prompt or a dpkg/rpm error into a second installation.
         Ok(status) if status.code() == Some(126) => return Err(Error::Cancelled),
         Ok(status) if status.code() != Some(127) => return Err(Error::Install(status.to_string())),
         _ => {}
     }
-    let script = askpass(
-        Path::new("/usr/bin/zenity").is_file(),
-        Path::new("/usr/bin/kdialog").is_file(),
-    )?;
+    let script = prompt()?;
     let dir = tempfile::Builder::new()
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir()?;
     let helper = dir.path().join("askpass");
     fs::write(&helper, script)?;
     fs::set_permissions(&helper, fs::Permissions::from_mode(0o700))?;
-    let status = sudo(package, file, &helper).status()?;
+    let status = run(&mut sudo(package, file, &helper))?;
     if status.success() {
         Ok(())
     } else {
@@ -74,6 +86,50 @@ pub(super) fn install(package: LinuxPackage, file: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn only_missing_pkexec_or_unavailable_authentication_triggers_sudo() {
+        use std::os::unix::{fs::PermissionsExt, process::ExitStatusExt};
+        use std::process::ExitStatus;
+
+        for (first, expected_calls, success) in [
+            (Some(0), 1, true),
+            (Some(126), 1, false),
+            (Some(1), 1, false),
+            (Some(127), 2, true),
+            (None, 2, true),
+        ] {
+            let mut calls = 0;
+            let result = run_install(
+                LinuxPackage::Rpm,
+                Path::new("/tmp/test.rpm"),
+                |command| {
+                    calls += 1;
+                    if calls == 1 {
+                        assert_eq!(command.get_program(), "/usr/bin/pkexec");
+                        return first
+                            .map(|code| ExitStatus::from_raw(code << 8))
+                            .ok_or_else(|| std::io::ErrorKind::NotFound.into());
+                    }
+                    assert_eq!(command.get_program(), "/usr/bin/sudo");
+                    let helper = Path::new(command.get_envs().next().unwrap().1.unwrap());
+                    assert_eq!(
+                        std::fs::read_to_string(helper).unwrap(),
+                        askpass(true, false).unwrap()
+                    );
+                    assert_eq!(
+                        helper.metadata().unwrap().permissions().mode() & 0o777,
+                        0o700
+                    );
+                    Ok(ExitStatus::from_raw(0))
+                },
+                || askpass(true, false),
+            );
+            assert_eq!(result.is_ok(), success);
+            assert_eq!(calls, expected_calls);
+        }
+    }
 
     #[test]
     fn commands_use_fixed_executables_and_pass_paths_verbatim() {
