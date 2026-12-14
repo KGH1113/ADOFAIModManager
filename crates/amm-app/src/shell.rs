@@ -68,6 +68,8 @@ impl Shell {
         let demo = updates::preview();
         let preview = demo.is_some()
             || cfg!(debug_assertions) && std::env::var("AMM_PREVIEW").as_deref() == Ok("launch");
+        #[cfg(debug_assertions)]
+        let preview = preview || pages::catalog::preview::name().is_some();
         let backend = Arc::default();
         let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
         let mut shell = Self {
@@ -113,6 +115,11 @@ impl Shell {
         })
         .detach();
         shell.refresh(cx);
+        #[cfg(debug_assertions)]
+        pages::catalog::preview::init(&mut shell, cx);
+        if demo.is_some() {
+            shell.status["launch"]["state"] = serde_json::json!("set");
+        }
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -156,6 +163,9 @@ impl Shell {
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        if page == Page::Catalog {
+            pages::catalog::enter(self, cx);
+        }
         self.launch.popover = false;
         cx.notify();
     }
@@ -199,7 +209,7 @@ impl Shell {
         future: impl Future<Output = Result<T, String>> + Send + 'static,
         done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
     ) -> bool {
-        if self.locked() || self.preview {
+        if self.locked() || self.preview || self.updates.blocking(cx) {
             return false;
         }
         self.busy = Some(label);
@@ -336,7 +346,7 @@ impl Render for Shell {
                 s.enqueue(platform::archives(files.paths().to_vec()), cx)
             }));
         if self.updates.blocking(cx) {
-            return root.child(updates::blocking(self, cx));
+            return root.child(updates::blocking(self, window, cx));
         } else if self.onboarding_open {
             root = root.child(pages::onboarding::render(self, window, cx));
         } else {

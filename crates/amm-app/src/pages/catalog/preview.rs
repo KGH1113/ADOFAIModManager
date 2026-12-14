@@ -1,0 +1,127 @@
+//! Debug-only fixtures matching the native screenshot matrix in screens.md.
+use super::*;
+use amm_models::onboarding::Recommendation;
+use serde_json::json;
+const VERSIONS: [&str; 11] = [
+    "1.0.0.45 beta45",
+    "1.5.2.0",
+    "0.1.3",
+    "0.1.9",
+    "3.1.1",
+    "0.2.3",
+    "1.2.2.0",
+    "1.0.5",
+    "1.7.0",
+    "0.4.1",
+    "1.6.0",
+];
+
+pub(crate) fn name() -> Option<String> {
+    std::env::var("AMM_PREVIEW")
+        .ok()
+        .filter(|p| matches!(p.split_once('-'), Some(("50" | "51" | "52", _))))
+}
+
+pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
+    let Some(p) = name() else { return };
+    s.preview = true;
+    s.catalog.preview = true;
+    s.page = crate::pages::Page::Catalog;
+    s.status["launch"]["state"] = json!("set");
+    s.status["detected"] = json!(p != "52-detail-missing");
+    s.status["gameRunning"] = json!(p == "52-detail-running");
+    let installed = |key: Recommendation, v: &str| {
+        let m = key.info();
+        json!({"id":m.installed_id,"name":m.name,"path":format!("/Preview/{}",m.slug),"version":v,"status":"installed","installed":true,"enabled":true})
+    };
+    s.status["mods"] = json!([
+        installed(Recommendation::Chatter, "0.1.1"),
+        installed(Recommendation::Jrp, "1.5.2.0")
+    ]);
+    if p == "52-list-hold" || p == "52-list-error" {
+        s.catalog.list.failed = p == "52-list-error";
+        return;
+    }
+    let data=Recommendation::ALL.into_iter().enumerate().map(|(i,key)|{
+        let m=key.info();
+        let tag=if i==0{json!({"id":6,"name":"Dependency"})}else{json!({"id":2,"name":"Quality Of Life"})};
+        json!({"id":i+1,"name":m.name,"slug":m.slug,"description":m.name,"version":VERSIONS[i],"creatorUsername":"Preview",
+            "sourceUploadedAt":"2026-09-21T00:00:00Z","likes":3+i,"downloadCount":119+i*17,"tags":[tag],"isPinned":i<3})
+    }).collect();
+    s.catalog
+        .list
+        .finish(catalog::parse_list(serde_json::Value::Array(data)).map_err(|e| e.to_string()));
+    if p.starts_with("51-") || p.starts_with("52-") {
+        let id = Recommendation::Chatter.info().slug;
+        s.catalog.browser.select(Some(id.into()));
+        s.catalog.title = Some(cx.focus_handle());
+        detail(s, id, &p);
+        if p == "51-progress" {
+            download::mock(s, id, cx)
+        }
+    } else if p == "50-progress" {
+        download::mock(s, "jalib", cx)
+    } else if p == "50-search" || p == "50-empty" {
+        s.catalog.browser.set_filter(catalog::Filter {
+            search: if p == "50-search" {
+                "keyboard"
+            } else {
+                "no-match"
+            }
+            .into(),
+            ..Default::default()
+        })
+    }
+}
+
+pub(super) fn detail(s: &mut Shell, id: &str, p: &str) {
+    let q = s.catalog.details.entry(id.into()).or_default();
+    q.failed = p == "52-detail-error";
+    if q.failed || p == "52-detail-hold" {
+        return;
+    }
+    let item = s
+        .catalog
+        .list
+        .data
+        .as_ref()
+        .unwrap()
+        .iter()
+        .find(|m| m.id == id)
+        .unwrap()
+        .clone();
+    let mut versions = vec![item.version.clone()];
+    if id == Recommendation::Chatter.info().slug {
+        versions.extend(["0.1.2".into(), "0.1.1".into()]);
+    }
+    if p == "52-detail-empty" {
+        versions.clear();
+    }
+    let versions = versions
+        .into_iter()
+        .enumerate()
+        .map(|(i, v)| catalog::Version {
+            id: v.clone(),
+            url: catalog::download_url(id, Some(&v)),
+            notes: if i == 0 {
+                "Latest release".into()
+            } else {
+                format!("Release {v}")
+            },
+            version: v,
+            released_at: item.uploaded_at - 86400000 * i as i64,
+            source: "hosted".into(),
+            project_url: None,
+        })
+        .collect();
+    q.finish(Ok(Detail {
+        latest_version: item.version.clone(),
+        item,
+        versions,
+    }));
+    s.catalog.browser.version_id = match p {
+        "51-historical" | "51-progress" | "51-confirm" => Some("0.1.2".into()),
+        "52-detail-installed" => Some("0.1.1".into()),
+        _ => None,
+    }
+}
