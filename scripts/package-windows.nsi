@@ -18,6 +18,7 @@ SetCompressor /SOLID lzma
   !define DESKTOP_LINK "${TEST_ROOT}\Desktop.lnk"
   !define DEFAULT_DIR "${TEST_ROOT}\Default"
   !define UPDATE_TEMP "${TEST_ROOT}\updates"
+  !define CACHE_BASE "${TEST_ROOT}\LocalAppData"
 !else
 !define KEY "Software\kgh\${PRODUCT}"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
@@ -26,7 +27,9 @@ SetCompressor /SOLID lzma
 !define DESKTOP_LINK "$DESKTOP\${PRODUCT}.lnk"
 !define DEFAULT_DIR "$LOCALAPPDATA\${PRODUCT}"
 !define UPDATE_TEMP "$TEMP"
+!define CACHE_BASE "$LOCALAPPDATA"
 !endif
+!define APP_CACHE "${CACHE_BASE}\com.kgh.ADOFAIModManager"
 !define PROGID "UMM Mod Archive"
 !define MUI_ICON "${FILES}\AMM.ico"
 !define MUI_UNICON "${FILES}\AMM.ico"
@@ -51,7 +54,9 @@ Var Recovery
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipPassive
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_UNPAGE_CONFIRM
+!ifndef TEST_ROOT
+  !insertmacro MUI_UNPAGE_CONFIRM
+!endif
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Korean"
 !insertmacro MUI_LANGUAGE "English"
@@ -251,6 +256,10 @@ FunctionEnd
 Function un.onInit
   SetShellVarContext current
   !insertmacro MUI_UNGETLANGUAGE
+  !ifdef TEST_ROOT
+    ; Exercise the non-silent section in CI without waiting for a click.
+    SetAutoClose true
+  !endif
 FunctionEnd
 
 ; Tauri also created a desktop link. Inspect the actual target before
@@ -277,10 +286,88 @@ Function un.DeleteOwnedShortcut
   done:
 FunctionEnd
 
-; Match the Rust updater's private staging names. Only download\ contains
-; incomplete bodies. A verified installer awaiting consent is outside it.
-; Never recurse into Temp or follow directory junctions/reparse points.
-Function un.CleanPartialDownloads
+; Updater cleanup never recurses. Refuse junctions at every app-owned
+; directory and remove only plain files with names used by amm-update.
+!macro requireDirectory path
+  System::Call 'kernel32::GetFileAttributesW(w "${path}") i.r9'
+  IntOp $9 $9 & 0x410
+  StrCmp $9 16 0 done
+!macroend
+
+!macro deletePlainFile path
+  System::Call 'kernel32::GetFileAttributesW(w "${path}") i.r9'
+  IntOp $9 $9 & 0x410
+  ${If} $9 == 0
+    Delete "${path}"
+  ${EndIf}
+!macroend
+
+; Both downloaded and cached names use the stable X.Y.Z grammar enforced
+; by prepare-update-release.mjs. Consume $6 and return a boolean there.
+Function un.IsUpdateVersion
+  StrCpy $7 3
+  component:
+    System::Call 'shlwapi::StrSpnW(w r6, w "0123456789") i.r8'
+    StrCmp $8 0 invalid
+    StrCpy $6 $6 "" $8
+    IntOp $7 $7 - 1
+    StrCmp $7 0 endVersion
+    StrCpy $8 $6 1
+    StrCmp $8 "." 0 invalid
+    StrCpy $6 $6 "" 1
+    Goto component
+  endVersion:
+    StrCmp $6 "" 0 invalid
+    StrCpy $6 1
+    Return
+  invalid:
+    StrCpy $6 0
+FunctionEnd
+
+; Mirror cache.rs's per-user Windows x64 NSIS directory. A cache can
+; contain several old verified versions as well as an interrupted copy.
+Function un.CleanUpdateCache
+  Pop $0
+  StrCpy $1 "${APP_CACHE}\$0\x86_64\nsis"
+  !insertmacro requireDirectory "${APP_CACHE}"
+  !insertmacro requireDirectory "${APP_CACHE}\$0"
+  !insertmacro requireDirectory "${APP_CACHE}\$0\x86_64"
+  !insertmacro requireDirectory "$1"
+
+  ; Rust holds cache.lock open for writing while using the cache. Request
+  ; exclusive access, open the reparse point itself, and delete on close.
+  System::Call 'kernel32::GetFileAttributesW(w "$1\cache.lock") i.r9'
+  ${If} $9 != -1
+    IntOp $9 $9 & 0x410
+    StrCmp $9 0 0 done
+  ${EndIf}
+  System::Call 'kernel32::CreateFileW(w "$1\cache.lock", i 0x40010000, i 0, p 0, i 4, i 0x04200000, p 0) p.r2'
+  StrCmp $2 -1 done
+  !insertmacro deletePlainFile "$1\copying"
+  FindFirst $3 $4 "$1\verified-*"
+  candidate:
+    StrCmp $4 "" finish
+    StrCpy $5 $4 9
+    StrCmp $5 "verified-" 0 next
+    StrCpy $6 $4 "" 9
+    Call un.IsUpdateVersion
+    StrCmp $6 1 0 next
+    !insertmacro deletePlainFile "$1\$4"
+  next:
+    FindNext $3 $4
+    Goto candidate
+  finish:
+    FindClose $3
+    System::Call 'kernel32::CloseHandle(p r2)'
+    RMDir "$1"
+    RMDir "${APP_CACHE}\$0\x86_64"
+    RMDir "${APP_CACHE}\$0"
+    RMDir "${APP_CACHE}"
+  done:
+    ClearErrors
+FunctionEnd
+
+Function un.CleanDownloadStages
   FindFirst $0 $1 "${UPDATE_TEMP}\amm-nsis-????????????????"
   stage:
     StrCmp $1 "" done
@@ -296,11 +383,16 @@ Function un.CleanPartialDownloads
 
     ; Live transfers hold this file without delete sharing. Pre-W6
     ; installers left no marker and can be reclaimed after WaitForExit.
-    IfFileExists "$2\download.lock" 0 inspect
+    System::Call 'kernel32::GetFileAttributesW(w "$2\download.lock") i.r3'
+    StrCmp $3 -1 inspect
+    IntOp $3 $3 & 0x410
+    StrCmp $3 0 0 nextStage
     ClearErrors
     Delete "$2\download.lock"
     IfErrors nextStage
   inspect:
+    !insertmacro deletePlainFile "$2\verified-setup.exe"
+    !insertmacro deletePlainFile "$2\AMM-setup.exe"
     System::Call 'kernel32::GetFileAttributesW(w "$2\download") i.r3'
     IntOp $3 $3 & 0x410
     StrCmp $3 16 0 emptyStage
@@ -309,13 +401,9 @@ Function un.CleanPartialDownloads
     StrCmp $5 "" endFiles
     StrCpy $6 $5 -14
     StrCpy $6 $6 "" 19
-    StrLen $7 $6
-    System::Call 'shlwapi::StrSpnW(w r6, w "0123456789.") i.r8'
-    StrCmp $7 $8 0 nextFile
-    System::Call 'kernel32::GetFileAttributesW(w "$2\download\$5") i.r3'
-    IntOp $3 $3 & 0x410
-    StrCmp $3 0 0 nextFile
-    Delete "$2\download\$5"
+    Call un.IsUpdateVersion
+    StrCmp $6 1 0 nextFile
+    !insertmacro deletePlainFile "$2\download\$5"
   nextFile:
     FindNext $4 $5
     Goto file
@@ -364,7 +452,19 @@ FunctionEnd
 
 Section "Uninstall"
   Call un.WaitForExit
-  Call un.CleanPartialDownloads
+  ; A replacement may invoke the uninstaller before the installer has
+  ; finished using its files. Only a final uninstall owns cache cleanup.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${If} ${Errors}
+    Call un.CleanDownloadStages
+    Push "updates"
+    Call un.CleanUpdateCache
+    Push "test-updates"
+    Call un.CleanUpdateCache
+  ${EndIf}
+  ClearErrors
   Push "${MENU}"
   Call un.DeleteOwnedShortcut
   Push "${DESKTOP_LINK}"

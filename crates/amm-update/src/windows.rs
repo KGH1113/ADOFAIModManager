@@ -34,10 +34,26 @@ pub(super) fn begin_download(stage: &Path) -> io::Result<fs::File> {
     Ok(guard)
 }
 
-pub(super) fn stage_verified(stage: &Path, file: &Path) -> io::Result<std::path::PathBuf> {
+// A final uninstall can reclaim abandoned stages. Keep the original lock
+// through consent and handoff so it cannot reclaim a live one.
+pub(super) struct Verified {
+    path: std::path::PathBuf,
+    _lock: fs::File,
+}
+
+impl AsRef<Path> for Verified {
+    fn as_ref(&self) -> &Path {
+        &self.path
+    }
+}
+
+pub(super) fn stage_verified(stage: &Path, file: &Path, lock: fs::File) -> io::Result<Verified> {
     let ready = stage.join(VERIFIED);
     fs::rename(file, &ready)?;
-    Ok(ready)
+    Ok(Verified {
+        path: ready,
+        _lock: lock,
+    })
 }
 
 pub(super) fn handoff(
@@ -243,8 +259,8 @@ mod tests {
         staged_file(&old);
         let ready = stage_in(temp.path()).unwrap();
         let guard = begin_download(ready.path()).unwrap();
-        let verified = stage_verified(ready.path(), &staged_file(ready.path())).unwrap();
-        drop(guard);
+        let verified = stage_verified(ready.path(), &staged_file(ready.path()), guard).unwrap();
+        assert!(!release_stale_lock(ready.path()));
         remove_partial(ready.path());
         remove_leftovers(temp.path(), &running);
         assert!(!old.exists());

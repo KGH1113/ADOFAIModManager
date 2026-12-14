@@ -140,7 +140,7 @@ struct Job {
     cache_dir: Option<std::path::PathBuf>,
     cancel: CancelToken,
     #[cfg(windows)]
-    verified: OnceLock<std::path::PathBuf>,
+    verified: OnceLock<crate::windows::Verified>,
     #[cfg(not(windows))]
     verified: OnceLock<gpui_updater::Artifact>,
     _dir: tempfile::TempDir,
@@ -157,7 +157,7 @@ impl Job {
             return Err(Error::Cancelled);
         }
         #[cfg(windows)]
-        let _guard = crate::windows::begin_download(self._dir.path())?;
+        let guard = crate::windows::begin_download(self._dir.path())?;
         let cache = self.cache();
         if let Some(cache) = &cache {
             let _ = cache.seed(release, self._dir.path());
@@ -179,7 +179,7 @@ impl Job {
                 }
             })?;
         #[cfg(windows)]
-        let artifact = crate::windows::stage_verified(self._dir.path(), artifact.path())?;
+        let artifact = crate::windows::stage_verified(self._dir.path(), artifact.path(), guard)?;
         if let Some(cache) = cache
             && !self.cancel.is_cancelled()
             && cache.publish(&release.version, artifact.as_ref()).is_err()

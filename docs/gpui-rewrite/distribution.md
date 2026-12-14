@@ -87,6 +87,16 @@ bun scripts/package-macos.mjs --binary target/release/adofai-mod-manager \
 2. `tauri-utils/src/platform.rs`의 `bundle_type()`과 플러그인의 `src/updater.rs`의 `installer_for_bundle_type`, `Installer::name`, `get_urls`를 확인했다. 실제 0.2.6 AppImage(SHA-256 `ad1ea122fb68427a448db8921aa2f3f59037703d832c61bc55c5413cc0422e6d`)를 Ubuntu에서 `unsquashfs -o 944632 -cat`으로 읽은 결과 실행 파일 안의 표식은 `__TAURI_BUNDLE_TYPE_VAR_APP`이다. 따라서 `appimage` 접미사가 붙은 키를 먼저 조회한다. v0.3.2 deb와 rpm의 대응 표식은 각각 `_DEB`, `_RPM`이었다.
 3. `install_inner`에서 deb와 rpm은 각각 패키지 설치기로 가고, `install_appimage`는 gzip 아카이브 외에 원본 실행 이미지도 지원한다. 같은 파일 시스템에서 기존 파일을 백업하고 새 바이트를 쓰며 권한을 보존한다. 표식을 인식할 수 없는 구버전은 공통 키가 없으므로 업데이트를 받지 않는다. 구형 안내창은 표식 없는 기존 마운트에만 남겨 두며 GPUI AppImage에는 표시하지 않는다. 실제 0.2.6에서 후보로 재시작하는 시험은 다음 기기 QA 항목이다.
 
+## 앱 제거와 업데이트 캐시
+
+검증한 설치 파일은 사용자별 캐시의 `com.kgh.ADOFAIModManager/<채널>/<아키텍처>/<형식>/`에 둔다. 배포판 채널은 `updates`, 루프백 시험판 채널은 `test-updates`다. `verified-X.Y.Z`는 다음 실행에서 다시 검증할 설치 파일이고 `copying`은 로컬 복사 중인 파일이다. `cache.lock`은 같은 캐시를 동시에 바꾸지 않도록 보호한다.
+
+- **Windows**에서 NSIS로 앱을 완전히 제거하면 무인·대화형 모두 `%LOCALAPPDATA%\com.kgh.ADOFAIModManager` 아래 두 채널의 `x86_64\nsis`에서 위 파일과 비어 있는 상위 폴더를 정리한다. Temp에서도 이 앱의 사용이 끝난 다운로드, 검증 완료 파일과 인계한 설치 파일을 정리한다. 사용 중인 잠금, 다른 파일, 설정, 디렉터리 연결은 건드리지 않는다. `/UPDATE`가 붙은 교체 과정에서는 제거기가 캐시와 임시 다운로드를 모두 유지한다.
+- **macOS**에서 앱 번들을 휴지통으로 옮겨도 `~/Library/Caches/com.kgh.ADOFAIModManager/<채널>/<아키텍처>/dmg/`는 남는다.
+- **Linux**에서 deb·rpm을 제거해도 패키지 관리자는 사용자의 홈 디렉터리를 정리하지 않는다. AppImage 파일을 지워도 별도 제거기가 실행되지 않는다. 세 형식 모두 캐시는 `$XDG_CACHE_HOME/com.kgh.ADOFAIModManager/<채널>/x86_64/<형식>/`에 남는다. 절대 경로로 지정한 `XDG_CACHE_HOME`이 없으면 `~/.cache`를 쓰며 형식은 `deb`, `rpm`, `appimage` 중 하나다.
+
+macOS와 Linux에서 캐시도 지우려면 앱과 설치 프로그램을 모두 종료한 뒤 해당 형식 폴더에서 위 캐시 파일만 삭제한다. 남겨 둔 경우 재설치 후 다음 업데이트 확인 때 최신 목록에 맞춰 다시 검증하거나 정리한다.
+
 ## 앱 연결
 
 [AppUpdates](../../crates/amm-update/src/lib.rs)를 환경 설정과 번역기를 읽은 뒤 첫 렌더링 전에 한 번만 만든다. `linux_package`는 설치된 형식에 따른 `Some(LinuxPackage::Deb)`, `Some(LinuxPackage::Rpm)`, `Some(LinuxPackage::AppImage)` 중 하나다. 다른 OS에서는 `None`이다. Linux에서 형식을 모르면 업데이트를 제공하지 않는다.

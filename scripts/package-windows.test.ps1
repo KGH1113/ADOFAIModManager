@@ -33,7 +33,7 @@ function Invoke-Setup($program, $arguments, $exitCode = 0) {
     Assert-Equal $process.ExitCode $exitCode $arguments
 }
 
-function Invoke-Uninstall($dest) {
+function Invoke-Uninstall($dest, $flags = '/S') {
     # NSIS creates a second executable under TEMP. An unrelated NSIS
     # uninstaller with the same basename must not be swept up.
     $tempDir = "$root\$korean temp"
@@ -43,7 +43,7 @@ function Invoke-Uninstall($dest) {
     $previousTemp, $previousTmp = $env:TEMP, $env:TMP
     try {
         $env:TEMP = $env:TMP = $tempDir
-        Invoke-Setup "$dest\uninstall.exe" '/S'
+        Invoke-Setup "$dest\uninstall.exe" $flags
         for ($i = 0; $i -lt 150; $i++) {
             $left = @(Get-ChildItem -LiteralPath $tempDir -Force | Where-Object Name -ne '~nsu9.tmp')
             if (!(Test-Path $uninstall) -and !$left.Count) { break }
@@ -188,6 +188,61 @@ class Fixture {
     Assert-Equal @(Get-ChildItem $dest -Force -Filter '*.tmp*').Count 0 'stage after retry'
     Write-Output 'Passed locked engine rollback, staging cleanup and retry'
 
+    $appCache = "$root\LocalAppData\com.kgh.ADOFAIModManager"
+    $prod = "$appCache\updates\x86_64\nsis"
+    $test = "$appCache\test-updates\x86_64\nsis"
+    $owned = 'cache.lock', 'copying', 'verified-0.4.1', 'verified-10.21.100'
+    New-Item -ItemType Directory -Path $appCache -Force | Out-Null
+    [IO.File]::WriteAllText("$appCache\settings.json", 'settings')
+    foreach ($flags in '/S', '/TEST_NON_SILENT') {
+        foreach ($dir in $prod, $test) {
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+            foreach ($item in $owned) { [IO.File]::WriteAllText("$dir\$item", 'owned') }
+        }
+        $staged = "$root\updates\amm-nsis-AB1234567890abcd"
+        New-Item -ItemType Directory -Path $staged -Force | Out-Null
+        foreach ($item in 'download.lock', 'verified-setup.exe', 'AMM-setup.exe') {
+            [IO.File]::WriteAllText("$staged\$item", 'owned')
+        }
+        Invoke-Setup $installer "/S /UPDATE /D=$dest"
+        Assert-Equal (Test-Path "$prod\verified-0.4.1") $true 'installer update protects cache'
+        Invoke-Uninstall $dest '/S /UPDATE'
+        foreach ($dir in $prod, $test) {
+            foreach ($item in $owned) {
+                Assert-Equal ([IO.File]::ReadAllText("$dir\$item")) 'owned' "uninstaller /UPDATE protects $item"
+            }
+        }
+        Assert-Equal (Test-Path "$staged\verified-setup.exe") $true 'update preserves stage'
+        Invoke-Setup $installer "/S /D=$dest"
+        # The lock may already have been removed after an interrupted cleanup.
+        if ($flags -ne '/S') { Remove-Item -LiteralPath "$test\cache.lock" }
+        # The fixture omits the confirmation click and auto-closes on success.
+        Invoke-Uninstall $dest $flags
+        Assert-Equal (Test-Path "$appCache\updates") $false "production cache after $flags"
+        Assert-Equal (Test-Path "$appCache\test-updates") $false "test cache after $flags"
+        Assert-Equal (Test-Path $staged) $false "abandoned installers after $flags"
+        Assert-Equal ([IO.File]::ReadAllText("$appCache\settings.json")) 'settings' 'preferences'
+    }
+    Write-Output 'Passed silent and non-silent cache cleanup and /UPDATE preservation'
+
+    Invoke-Setup $installer "/S /D=$dest"
+    $external = "$root\unrelated\x86_64\nsis"
+    New-Item -ItemType Directory -Path $prod, $external -Force | Out-Null
+    [IO.File]::WriteAllText("$external\verified-0.4.1", 'external')
+    New-Item -ItemType Junction -Path "$appCache\test-updates" -Target "$root\unrelated" | Out-Null
+    [IO.File]::WriteAllText("$prod\verified-0.4.1", 'busy')
+    $cacheLock = [IO.File]::Open("$prod\cache.lock", 'CreateNew', 'Write', 'ReadWrite, Delete')
+    try {
+        Invoke-Uninstall $dest
+        Assert-Equal ([IO.File]::ReadAllText("$prod\verified-0.4.1")) 'busy' 'active cache'
+        Assert-Equal ([IO.File]::ReadAllText("$external\verified-0.4.1")) 'external' 'cache junction'
+    } finally {
+        $cacheLock.Dispose()
+        [IO.Directory]::Delete("$appCache\test-updates")
+    }
+    $unrelated = 'user.txt', 'verified-other', 'verified-1.2.3.bak', 'verified-1..3', 'verified-1.2'
+    foreach ($item in $unrelated) { [IO.File]::WriteAllText("$prod\$item", 'unrelated') }
+    Invoke-Setup $installer "/S /D=$dest"
     $old = "$root\updates\amm-nsis-hFpbQV2MgQSo2SqW"
     $partial = "$root\updates\amm-nsis-1234567890abcdef"
     $ready = "$root\updates\amm-nsis-0123456789abcdef"
@@ -204,6 +259,12 @@ class Fixture {
     [IO.File]::WriteAllText("$ready\verified-setup.exe", 'verified')
     [IO.File]::WriteAllText("$ready\download\unrelated.exe", 'unrelated')
     [IO.File]::WriteAllText("$partial\download.lock", 'stale')
+    $mixed = "$root\updates\amm-nsis-qwerty1234567890\download"
+    New-Item -ItemType Directory -Path $mixed -Force | Out-Null
+    [IO.File]::WriteAllText("$mixed\$name", 'partial')
+    $malformed = "$mixed\ADOFAI.Mod.Manager_1..3_x64-setup.exe"
+    [IO.File]::WriteAllText($malformed, 'unrelated')
+    $readyLock = [IO.File]::Open("$ready\download.lock", 'CreateNew', 'Write', 'None')
     $lock = [IO.File]::Open("$active\download.lock", 'CreateNew', 'Write', 'None')
     try {
         Invoke-Uninstall $dest
@@ -211,13 +272,21 @@ class Fixture {
         Assert-Equal (Test-Path $partial) $false 'interrupted transfer with released lock'
         Assert-Equal (Test-Path "$active\download\$name") $true 'active transfer'
         Assert-Equal (Test-Path "$other\download\$name") $true 'unrelated transfer and junction'
+        Assert-Equal (Test-Path "$mixed\$name") $false 'partial in mixed directory'
+        Assert-Equal (Test-Path $malformed) $true 'unrelated malformed installer name'
         Assert-Equal (Test-Path "$ready\download\unrelated.exe") $true 'unrelated file'
         Assert-Equal ([IO.File]::ReadAllText("$ready\verified-setup.exe")) 'verified' 'pending consent'
     } finally {
+        $readyLock.Dispose()
         $lock.Dispose()
         [IO.Directory]::Delete("$junction\download")
     }
-    Write-Output 'Passed interrupted download cleanup and consent protection'
+    Assert-Equal (Test-Path "$prod\verified-0.4.1") $false 'released cache'
+    Assert-Equal (Test-Path "$prod\cache.lock") $false 'stale cache metadata'
+    foreach ($item in $unrelated) {
+        Assert-Equal ([IO.File]::ReadAllText("$prod\$item")) 'unrelated' "unrelated $item"
+    }
+    Write-Output 'Passed interrupted download cleanup, consent, lock, junction and unrelated file protection'
 } finally {
     if (Test-Path $base) { Remove-Item -Recurse -Force $base }
     if (Test-Path $root) { Remove-Item -Recurse -Force $root }
