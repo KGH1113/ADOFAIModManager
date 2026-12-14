@@ -11,6 +11,12 @@ fn next_id() -> String {
 /// The Mods host owns the request, token, inspection, confirmation and eventual cleanup.
 /// While active, use `s.mods.download()` for progress and [cancel_download] to stop it.
 pub fn from_catalog(s: &mut Shell, item: &CatalogMod, cx: &mut Context<Shell>) {
+    #[cfg(debug_assertions)]
+    if s.preview && !s.locked() && s.status["detected"] == true && s.status["gameRunning"] != true {
+        super::preview::catalog_confirmation(s, item);
+        cx.notify();
+        return;
+    }
     start(s, item, None, cx);
 }
 

@@ -11,6 +11,31 @@ use amm_models::{
 use serde_json::json;
 
 const GAME: &str = "/Preview/ADanceOfFireAndIce.app";
+
+/// The catalog's historical-release preview uses the same confirmation host.
+pub(super) fn catalog_confirmation(s: &mut Shell, item: &CatalogMod) {
+    use amm_models::onboarding::Recommendation;
+    let id = Recommendation::ALL
+        .into_iter()
+        .map(|r| r.info())
+        .find(|r| r.slug == item.id)
+        .map_or(item.id.as_str(), |r| r.installed_id);
+    let already_installed = s.status["mods"]
+        .as_array()
+        .is_some_and(|mods| mods.iter().any(|m| m["id"] == id && m["installed"] == true));
+    s.mods.imports.pending = Some(Pending {
+        source: Archive::Path("/Preview/mod.zip".into()),
+        game_path: s.game_path().unwrap_or(GAME).to_owned(),
+        inspection: Inspection {
+            id: id.into(),
+            name: item.name.clone(),
+            version: item.version.clone(),
+            already_installed,
+        },
+    });
+    s.pending_import = true;
+}
+
 fn item(id: &str, version: &str) -> Value {
     json!({"id":id,"name":id,"path":format!("/Preview/Mods/{id}"),"version":version,
         "status":"installed","installed":true,"enabled":true})
@@ -55,6 +80,9 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
                     item("Element", "1.6.0"),
                 ]
             };
+            if state == "requirements" {
+                mods[1]["requirements"] = json!([{"id":"JALib","state":"outdated"}]);
+            }
         }
         "43" => {
             let empty = matches!(state, "empty" | "running-confirm");
@@ -78,7 +106,9 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
             if matches!(state, "failed" | "guide" | "details") {
                 bundle.remove(0);
             }
-            if state == "done" {
+            if state == "only-kept" {
+                bundle.clear();
+            } else if state == "done" {
                 mods.extend([item("EditorHelper", "2.1.0"), item("Overlayer", "3.27.0")]);
                 bundle.clear();
             }
@@ -119,6 +149,8 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
         }
     }
     match name {
+        "40-error" => s.mods.error = Some("invalid_game".into()),
+        "42-mismatch" => s.mods.error = Some("mods.update.archiveMismatch".into()),
         "40-import" | "40-replace" | "42-confirm" => {
             let update = group == "42";
             s.pending_import = true;
@@ -151,15 +183,23 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
             s.mods.moves.phase = Phase::Moving;
             s.busy = Some("appMods.moving");
         }
-        "43-done" => {
+        "43-done" | "43-only-kept" => {
             s.mods.moves.phase = Phase::Done;
-            s.mods.moves.result = Some(AppModsMove { moved: 2, kept: 1 });
+            s.mods.moves.result = Some(AppModsMove {
+                moved: if state == "done" { 2 } else { 0 },
+                kept: 1,
+            });
         }
         "43-failed" | "43-guide" | "43-details" => {
             s.mods.moves.phase = Phase::Failed;
-            s.mods.moves.failure=actions::checked("moveappmods",Ok(json!({"ok":false,"detected":true,
-                "error":"Preview failure","errorCode":"app_management","rolledBack":false,"errorPath":"/Preview/ADanceOfFireAndIce.app/Mods"})))
-                .err().map(|failure|*failure);
+            let response = json!({
+                "ok":false,"detected":true,"error":"Preview failure",
+                "errorCode":"app_management","rolledBack":false,
+                "errorPath":"/Preview/ADanceOfFireAndIce.app/Mods"
+            });
+            s.mods.moves.failure = actions::checked("moveappmods", Ok(response))
+                .err()
+                .map(|failure| *failure);
             s.mods.moves.details_open = state != "failed";
             s.mods.details = state == "details";
         }
