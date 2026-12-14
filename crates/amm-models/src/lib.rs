@@ -9,4 +9,5 @@ pub enum Platform {
     Macos,
     Linux,
 }
+pub mod onboarding;
 mod schema;
