@@ -177,9 +177,12 @@ impl Job {
             package => crate::linux::install(package, artifact.path())?,
         }
         #[cfg(target_os = "windows")]
-        std::process::Command::new(artifact.path())
-            .args(["/P", "/UPDATE", "/R"])
-            .spawn()?;
+        crate::windows::handoff(self._dir.path(), artifact.path(), |installer| {
+            std::process::Command::new(installer)
+                .args(["/P", "/UPDATE", "/R"])
+                .spawn()
+                .map(|_| ())
+        })?;
         #[cfg(not(any(target_os = "linux", target_os = "windows")))]
         self.engine.install(artifact)?;
         Ok(DriverEvent::ReadyToRelaunch(release.version.clone()))
@@ -206,6 +209,9 @@ impl Driver {
         if cfg!(target_os = "macos") && !restart_path.extension().is_some_and(|ext| ext == "app") {
             return Err(Error::Location("expected a macOS app bundle".into()));
         }
+        #[cfg(windows)]
+        let dir = crate::windows::stage_in(&std::env::temp_dir())?;
+        #[cfg(not(windows))]
         let dir = tempfile::tempdir()?;
         let engine = channel.engine(version, &dir);
         Ok(Self {

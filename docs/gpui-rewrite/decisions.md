@@ -58,3 +58,13 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 ### Native AOT 빌드
 
 `global.json`의 `10.0.100`과 `latestFeature` 규칙으로 선택한 SDK 10.0.203의 `Microsoft.NETCoreSdk.BundledVersions.props`가 ILCompiler 10.0.7을 지정했다. `v0.3.2`에서도 같은 NU1903을 재현했다. [보안 공지](https://github.com/advisories/GHSA-p3jp-9v83-76w9)의 .NET 10 최초 수정판은 10.0.14다. [12월 서비스 릴리스](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)인 10.0.16보다 낮은 SDK 번들에서는 [엔진 프로젝트](../../Engine/NativeUmm.Cli/NativeUmm.Cli.csproj)의 `RuntimeFrameworkVersion`으로 컴파일러와 런타임 팩을 함께 10.0.16으로 맞춘다. 더 최신 팩은 SDK 기본값을 따른다.
+
+### 업데이트 본문 읽기 제한
+
+2026-12-14 macOS 기기에서 29,800,203바이트 DMG를 초당 768 KiB로 받는 동안 약 30초마다 연결이 끊어졌다. Range가 없는 서버에서는 여섯 번 모두 처음부터 받아 결국 실패했다. `gpui-updater-core` 0.4.4의 `HttpOptions`와 `EngineConfig`는 이 제한을 노출하지 않는다. `ureq` 3.6의 `timeout_recv_body`는 본문 전체에 한 번만 적용되므로 진행 여부를 구분할 수 없다.
+
+루트의 `[patch.crates-io]`로 [gpui-updater-core 0.4.4](../../vendor/gpui-updater-core)를 지정했다. 원본 crate SHA-256은 `26d2aff421b77aef4e40cb13205b67fd5b1282b493a62c10fd8ca2be59268484`이다. 변경은 Cargo.toml의 ureq 하한 3.6과 `src/http.rs`의 다운로드용 `timeout_per_read` 및 설명뿐이다. 개별 전송 읽기가 30초간 멈추면 재시도한다. 계속 전송되면 앱의 기존 5분 제한을 따른다. 메타데이터·검증·서명 정책은 그대로 둔다.
+
+[루프백 회귀 검사](../../crates/amm-update/tests/slow_download.rs)는 재개를 지원하지 않는 단일 응답을 32초간 수신하고, 별도 정지 응답은 재시도하는지 검사한다. [업스트림 제보 초안](upstream/gpui-updater-body-timeout.md)은 전송하지 않았다.
+
+수정판을 도입할 때는 루트 `Cargo.toml`에서 호환되는 `gpui-updater` 버전을 지정하고 `[patch.crates-io]`의 `gpui-updater-core` 항목과 `vendor/gpui-updater-core/`를 제거한다. `Cargo.lock`을 갱신한 뒤 `cargo tree -i gpui-updater-core`로 레지스트리 수정판 하나만 쓰는지 확인한다. `cargo test -p amm-update --test slow_download` 두 검사와 실제 DMG 다운로드, 오프스크린 캡처를 다시 실행한다.

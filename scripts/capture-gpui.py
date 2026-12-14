@@ -75,18 +75,23 @@ def build():
         raise SystemExit("Review the capture patch before changing GPUI 0.2.2")
     # Cargo must be free to resolve a path dependency without rewriting the app lockfile.
     STAGE.mkdir(parents=True, exist_ok=True)
-    crates = STAGE / "crates"
-    if not crates.is_symlink():
-        crates.symlink_to("../../crates", target_is_directory=True)
-    if crates.resolve() != ROOT / "crates":
-        raise SystemExit(f"Unexpected capture workspace link: {crates}")
+    for directory in ("crates", "vendor"):
+        source = ROOT / directory
+        if not source.is_dir():
+            continue
+        link = STAGE / directory
+        if not link.is_symlink():
+            link.symlink_to(Path("../..") / directory, target_is_directory=True)
+        if link.resolve() != source:
+            raise SystemExit(f"Unexpected capture workspace link: {link}")
     prepare_gpui(Path(gpu["manifest_path"]).parent)
-    write_changed(STAGE / "Cargo.toml", (ROOT / "Cargo.toml").read_text()
-                  + '\n[patch.crates-io]\ngpui = { path = "gpui" }\n')
+    # Keep the workspace's registry patches and override GPUI only for this build.
+    write_changed(STAGE / "Cargo.toml", (ROOT / "Cargo.toml").read_text())
     shutil.copyfile(ROOT / "Cargo.lock", STAGE / "Cargo.lock")
     target = Path(meta["target_directory"])
     subprocess.run([
         "cargo", "build", "--offline", "--target-dir", target,
+        "--config", "patch.crates-io.gpui.path=" + json.dumps(str(STAGE / "gpui")),
         "-p", "adofai-mod-manager", "--example", "capture",
     ], cwd=STAGE, check=True)
     return target / "debug/examples/capture"

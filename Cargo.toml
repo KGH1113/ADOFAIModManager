@@ -23,3 +23,7 @@ strip = true
 
 [profile.release.build-override]
 strip = false
+
+# Restore the rolling read timeout with ureq 3.6. See docs/gpui-rewrite/decisions.md.
+[patch.crates-io]
+gpui-updater-core = { path = "vendor/gpui-updater-core" }

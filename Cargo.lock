@@ -2428,8 +2428,6 @@ dependencies = [
 [[package]]
 name = "gpui-updater-core"
 version = "0.4.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26d2aff421b77aef4e40cb13205b67fd5b1282b493a62c10fd8ca2be59268484"
 dependencies = [
  "base64 0.22.1",
  "ed25519-compact",

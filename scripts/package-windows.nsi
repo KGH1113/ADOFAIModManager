@@ -5,11 +5,26 @@ SetCompressor /SOLID lzma
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Win\COM.nsh"
 !define PRODUCT "ADOFAI Mod Manager"
 !define EXE "adofai-mod-manager.exe"
+!ifdef TEST_ROOT
+  ; Test-only namespace. The harness never writes to AMM's keys, shell
+  ; associations, desktop or Start menu, even on an existing install.
+  !define KEY "Software\${TEST_ID}\Product"
+  !define UNINST "Software\${TEST_ID}\Uninstall"
+  !define CLASSES "Software\${TEST_ID}\Classes"
+  !define MENU "${TEST_ROOT}\Menu.lnk"
+  !define DESKTOP_LINK "${TEST_ROOT}\Desktop.lnk"
+  !define DEFAULT_DIR "${TEST_ROOT}\Default"
+!else
 !define KEY "Software\kgh\${PRODUCT}"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
 !define CLASSES "Software\Classes"
+!define MENU "$SMPROGRAMS\${PRODUCT}.lnk"
+!define DESKTOP_LINK "$DESKTOP\${PRODUCT}.lnk"
+!define DEFAULT_DIR "$LOCALAPPDATA\${PRODUCT}"
+!endif
 !define PROGID "UMM Mod Archive"
 !define MUI_ICON "${FILES}\AMM.ico"
 !define MUI_UNICON "${FILES}\AMM.ico"
@@ -19,7 +34,7 @@ SetCompressor /SOLID lzma
 
 Name "${PRODUCT}"
 OutFile "${OUTPUT}"
-InstallDir "$LOCALAPPDATA\${PRODUCT}"
+InstallDir "${DEFAULT_DIR}"
 InstallDirRegKey HKCU "${KEY}" ""
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
@@ -30,6 +45,7 @@ Var Passive
 Var Relaunch
 Var Arguments
 Var Stage
+Var Recovery
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipPassive
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -75,13 +91,25 @@ Function .onInit
       StrCpy $Relaunch 1
     ClearErrors
     ${If} $Passive == 1
+    ${OrIf} ${Silent}
       SetAutoClose true
+      ; A silent Tauri installation may have no language value. Never let
+      ; the failed optional read poison a subsequent file operation.
       ReadRegStr $1 HKCU "${KEY}" "Installer Language"
-      StrCmp $1 "" +2
-        StrCpy $LANGUAGE $1
+      ${If} $1 != "${LANG_KOREAN}"
+      ${AndIf} $1 != "${LANG_ENGLISH}"
+      ${AndIf} $1 != "${LANG_SIMPCHINESE}"
+        System::Call 'kernel32::GetUserDefaultUILanguage() i.r1'
+        ${If} $1 != "${LANG_KOREAN}"
+        ${AndIf} $1 != "${LANG_SIMPCHINESE}"
+          StrCpy $1 "${LANG_ENGLISH}"
+        ${EndIf}
+      ${EndIf}
+      StrCpy $LANGUAGE $1
     ${Else}
       !insertmacro MUI_LANGDLL_DISPLAY
     ${EndIf}
+    ClearErrors
 FunctionEnd
 
 ; The Tauri caller supplies no pid. Test the actual installed image for
@@ -109,32 +137,40 @@ FunctionEnd
 
 !macro replace entry
   IfFileExists "$INSTDIR\${entry}" 0 +3
-    Rename "$INSTDIR\${entry}" "$Stage\old\${entry}"
+    Rename "$INSTDIR\${entry}" "$Recovery\${entry}"
     IfErrors rollback
-  Rename "$Stage\new\${entry}" "$INSTDIR\${entry}"
+  Rename "$Stage\${entry}" "$INSTDIR\${entry}"
   IfErrors rollback
 !macroend
 
 !macro restore entry
-  IfFileExists "$Stage\new\${entry}" +2 0
-    Rename "$INSTDIR\${entry}" "$Stage\new\${entry}"
-  IfFileExists "$Stage\old\${entry}" 0 +2
-    Rename "$Stage\old\${entry}" "$INSTDIR\${entry}"
+  IfFileExists "$Stage\${entry}" +2 0
+    Rename "$INSTDIR\${entry}" "$Stage\${entry}"
+  IfFileExists "$Recovery\${entry}" 0 +2
+    Rename "$Recovery\${entry}" "$INSTDIR\${entry}"
 !macroend
 
 Section
-  SetOutPath "$INSTDIR"
-  GetTempFileName $Stage "$INSTDIR"
-  IfErrors failed
-  Delete "$Stage"
-  CreateDirectory "$Stage\old"
-  SetOutPath "$Stage\new"
-  IfErrors failed
-  File /r "${FILES}\*"
-  WriteUninstaller "$Stage\new\uninstall.exe"
+  ClearErrors
   SetOutPath "$INSTDIR"
   IfErrors failed
   Call WaitForExit
+  GetTempFileName $Stage "$INSTDIR"
+  IfErrors failed
+  Delete "$Stage"
+  IfErrors failed
+  ; A distinct sibling holds originals. Never recursively remove it on
+  ; failure, even if a rollback rename itself fails.
+  IfFileExists "$Stage.recovery" failed
+  StrCpy $Recovery "$Stage.recovery"
+  CreateDirectory "$Recovery"
+  IfErrors failed
+  SetOutPath "$Stage"
+  IfErrors failed
+  File /r "${FILES}\*"
+  WriteUninstaller "$Stage\uninstall.exe"
+  SetOutPath "$INSTDIR"
+  IfErrors failed
   ClearErrors
   !insertmacro replace "UMMPayload"
   !insertmacro replace "ThirdPartyNotices"
@@ -154,11 +190,17 @@ Section
   WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\AMM.ico"
   WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
-  CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\AMM.ico"
+  CreateShortCut "${MENU}" "$INSTDIR\${EXE}" "" "$INSTDIR\AMM.ico"
   IfErrors failed
 
   ReadRegStr $0 HKCU "${CLASSES}\.zip" ""
-  ${If} $0 != "${PROGID}"
+  ${If} $0 == "${PROGID}"
+    ; Tauri sometimes saved our own ProgID as its predecessor.
+    ReadRegStr $1 HKCU "${CLASSES}\.zip" "${PROGID}_backup"
+    ${If} $1 == "${PROGID}"
+      DeleteRegValue HKCU "${CLASSES}\.zip" "${PROGID}_backup"
+    ${EndIf}
+  ${Else}
     WriteRegStr HKCU "${CLASSES}\.zip" "${PROGID}_backup" "$0"
   ${EndIf}
   ClearErrors
@@ -170,6 +212,7 @@ Section
   IfErrors failed
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   RMDir /r "$Stage"
+  RMDir /r "$Recovery"
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINST}" "EstimatedSize" $0
   Goto done
@@ -186,6 +229,17 @@ Section
   done:
 SectionEnd
 
+Function .onInstFailed
+  SetOutPath "$INSTDIR"
+  ${If} $Stage != ""
+    RMDir /r "$Stage"
+  ${EndIf}
+  ${If} $Recovery != ""
+    ; Remove only an empty recovery directory after a successful rollback.
+    RMDir "$Recovery"
+  ${EndIf}
+FunctionEnd
+
 Function .onInstSuccess
   ${If} $Relaunch == 1
     Exec '"$INSTDIR\${EXE}" $Arguments'
@@ -197,9 +251,36 @@ Function un.onInit
   !insertmacro MUI_UNGETLANGUAGE
 FunctionEnd
 
+; Tauri also created a desktop link. Inspect the actual target before
+; deleting either link, since users may have repurposed its display name.
+Function un.DeleteOwnedShortcut
+  Pop $5
+  IfFileExists "$5" 0 done
+  !insertmacro ComHlpr_CreateInProcInstance ${CLSID_ShellLink} ${IID_IShellLink} r0 ""
+  ${If} $0 P<> 0
+    ${IUnknown::QueryInterface} $0 '("${IID_IPersistFile}",.r1)'
+    ${If} $1 P<> 0
+      ${IPersistFile::Load} $1 '("$5",0).r2'
+      ${If} $2 == 0
+        ${IShellLink::GetPath} $0 '(.r3,${NSIS_MAX_STRLEN},0,0).r2'
+        ${If} $2 == 0
+        ${AndIf} $3 == "$INSTDIR\${EXE}"
+          Delete "$5"
+        ${EndIf}
+      ${EndIf}
+      ${IUnknown::Release} $1 ""
+    ${EndIf}
+    ${IUnknown::Release} $0 ""
+  ${EndIf}
+  done:
+FunctionEnd
+
 Section "Uninstall"
   Call un.WaitForExit
-  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  Push "${MENU}"
+  Call un.DeleteOwnedShortcut
+  Push "${DESKTOP_LINK}"
+  Call un.DeleteOwnedShortcut
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\UMMInstallerEngine.exe"
   Delete "$INSTDIR\AMM.ico"
@@ -211,6 +292,7 @@ Section "Uninstall"
   ${If} $0 == "${PROGID}"
     ReadRegStr $1 HKCU "${CLASSES}\.zip" "${PROGID}_backup"
     ${If} $1 == ""
+    ${OrIf} $1 == "${PROGID}"
       DeleteRegValue HKCU "${CLASSES}\.zip" ""
     ${Else}
       WriteRegStr HKCU "${CLASSES}\.zip" "" "$1"
