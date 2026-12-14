@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -14,6 +13,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { checkMachO, copyPayload, minimumMacOS, publishEngine } from "./desktop-engine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({
@@ -35,13 +35,11 @@ if (!binary || !/^\d+\.\d+\.\d+$/.test(version ?? ""))
 
 const product = "ADOFAI Mod Manager";
 const executable = "adofai-mod-manager";
-const minimum = arch === "arm64" ? "14.0" : "12.0";
 const rid = `osx-${arch}`;
+const minimum = minimumMacOS(rid);
 const output = resolve(values.out ?? join(root, "build", `macos-${arch}`, version));
 const suffix = arch === "arm64" ? "aarch64" : "x64";
 const base = `ADOFAI.Mod.Manager_${version}_${suffix}`;
-const engineDir = join(root, "build", `engine-${rid}`);
-const engine = values.engine ? resolve(values.engine) : join(engineDir, "UMMInstallerEngine");
 
 function run(command, ...args) {
   execFileSync(command, args, {
@@ -49,21 +47,6 @@ function run(command, ...args) {
     stdio: "inherit",
     env: { ...process.env, COPYFILE_DISABLE: "1" },
   });
-}
-
-// A newer .NET SDK can silently raise the deployment target. Check both
-// actual binaries before packaging, even when the engine was supplied.
-function checkMachO(path) {
-  const actual = execFileSync("lipo", ["-archs", path], { encoding: "utf8" }).trim();
-  if (actual !== (arch === "arm64" ? "arm64" : "x86_64"))
-    throw new Error(`Unexpected architecture ${actual} for ${path}`);
-  const info = execFileSync("otool", ["-l", path], { encoding: "utf8" });
-  const target =
-    info.match(/LC_BUILD_VERSION[\s\S]*?minos ([\d.]+)/)?.[1] ??
-    info.match(/LC_VERSION_MIN_MACOSX[\s\S]*?version ([\d.]+)/)?.[1];
-  if (!target || target.localeCompare(`${minimum}.0`, "en", { numeric: true }) > 0)
-    throw new Error(`${path} requires macOS ${target ?? "unknown"} (expected <= ${minimum})`);
-  console.log(`${path} (${actual}, minimum macOS ${target})`);
 }
 
 function icon(resources, stage) {
@@ -104,19 +87,10 @@ function bundle(stage) {
     chmodSync(path, 0o755);
     run("codesign", "--force", "--sign", "-", path);
   }
-  for (const folder of ["UMMPayload", "ThirdPartyNotices"])
-    cpSync(join(root, "Resources", folder), join(resources, folder), { recursive: true });
-  const harmony = readFileSync(join(resources, "UMMPayload", "0Harmony.dll"));
-  for (const marker of [
-    "0Harmony, Version=2.4.3.0",
-    "MonoMod.Core, Version=1.3.6.0",
-    "Arm64Arch",
-    "exhelper_macos_arm64.dylib",
-    "exhelper_macos_x86_64.dylib",
-  ]) {
-    if (!harmony.includes(Buffer.from(marker)))
-      throw new Error(`Incompatible Harmony payload: ${marker}`);
-  }
+  copyPayload(resources, rid);
+  cpSync(join(root, "Resources/ThirdPartyNotices"), join(resources, "ThirdPartyNotices"), {
+    recursive: true,
+  });
   icon(resources, stage);
   const plist = join(contents, "Info.plist");
   writeFileSync(
@@ -162,23 +136,9 @@ function bundle(stage) {
 mkdirSync(output, { recursive: true });
 if (readdirSync(output).length > 0)
   throw new Error(`Expected an empty output directory: ${output}`);
-checkMachO(resolve(binary));
-if (!values.engine) {
-  run(
-    "dotnet",
-    "publish",
-    "Engine/NativeUmm.Cli/NativeUmm.Cli.csproj",
-    "-c",
-    "Release",
-    "-r",
-    rid,
-    "-o",
-    engineDir,
-    `-p:AppleMinOSVersion=${minimum}`,
-    `-p:SupportedOSPlatformVersion=${minimum}`,
-  );
-}
-checkMachO(engine);
+checkMachO(resolve(binary), rid);
+const engine = values.engine ? resolve(values.engine) : publishEngine(rid);
+checkMachO(engine, rid);
 const stage = mkdtempSync(join(output, ".stage-"));
 try {
   bundle(stage);
