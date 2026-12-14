@@ -19,6 +19,9 @@ AMM_CONFIG_DIR="$profile" AMM_SIZE=1120x780 AMM_PREVIEW=mods:41-list \
 AMM_CONFIG_DIR="$profile" AMM_SIZE=900x560 AMM_PREVIEW=mods:60-umm \
   rtk python3 scripts/capture-gpui.py --lang ko "$out/ko/900x560/60-umm.png"
 
+AMM_SIZE=900x560 AMM_PREVIEW=launch AMM_ONBOARDING=12-jrp-16k \
+  rtk bun run capture --lang ko "$out/ko/900x560/12-jrp-16k.png"
+
 rtk sips -g pixelWidth -g pixelHeight "$out/en/1120x780/41-list.png" "$out/ko/900x560/60-umm.png"
 ```
 

@@ -1,19 +1,19 @@
 # GPUI 화면 개발 가이드
 
-설치 탭은 게임 탐지와 UMM 작업, 모드 탭은 ZIP 가져오기·모드 관리·업데이트, 로그 탭은 게임과 UMM 조회를 담당한다. 카탈로그는 모드 탭과 다운로드 및 ZIP 확인창을 공유한다. 설정과 시작 업데이트는 `updates`에서 관리하는 상태를 표시한다. 온보딩은 별도 통합 대상이다. [기능 대응표](parity.md), [이전 화면 목록](screens.md)과 [도메인 모델](models.md)을 함께 참고한다.
+설치 탭은 게임 탐지와 UMM 작업, 모드 탭은 ZIP 가져오기·모드 관리·업데이트, 로그 탭은 게임과 UMM 조회를 담당한다. 카탈로그는 모드 탭과 다운로드 및 ZIP 확인창을 공유한다. 설정과 시작 업데이트는 `updates`에서 관리하는 상태를 표시한다. 온보딩은 설치 카드와 엔진 작업을 공유하고 단계별 임시 상태를 소유한다. [기능 대응표](parity.md), [이전 화면 목록](screens.md)과 [도메인 모델](models.md)을 함께 참고한다.
 
 ## 실행과 확인
 
-저장소 루트에서 실행한다. .NET 10 Native AOT로 엔진을 만든 뒤 Rust 실행 파일과 같은 디렉터리에 엔진과 페이로드를 준비한다. 엔진이나 페이로드가 바뀌면 첫 명령을 다시 실행한다.
+저장소 루트에서 `bun run dev`를 실행하면 다음 두 단계가 이어진다. .NET 10 Native AOT로 엔진을 만든 뒤 Rust 실행 파일과 같은 디렉터리에 엔진과 페이로드를 준비한다. 엔진이나 페이로드가 바뀌면 첫 명령을 다시 실행한다.
 
 ```sh
 rtk bun run prepare:desktop
-rtk cargo run -p adofai-mod-manager
+rtk cargo run --locked -p adofai-mod-manager
 ```
 
-`scripts/prepare-desktop.mjs`는 기본적으로 `target/debug/UMMInstallerEngine`과 `target/debug/UMMPayload`를 준비한다. Windows 실행 파일에는 `.exe`가 붙는다. `CARGO_TARGET_DIR`을 설정했다면 두 명령에서 같은 값을 사용한다. 배포 빌드에서는 준비 스크립트와 Cargo 모두에 `--release`를 전달한다. macOS 번들은 `Contents/MacOS`의 실행 파일과 `Contents/Resources/UMMPayload`를 사용한다. 현재 `bun run dev`는 웹뷰 앱에 연결되어 있다.
+`scripts/prepare-desktop.mjs`는 기본적으로 `target/debug/UMMInstallerEngine`과 `target/debug/UMMPayload`를 준비한다. Windows 실행 파일에는 `.exe`가 붙는다. `CARGO_TARGET_DIR`을 설정했다면 두 명령에서 같은 값을 사용한다. 배포 빌드에서는 준비 스크립트와 Cargo 모두에 `--release`를 전달한다. macOS 번들은 `Contents/MacOS`의 실행 파일과 `Contents/Resources/UMMPayload`를 사용한다. `bun run build`는 릴리스 앱과 엔진을 나란히 만들고, `bun run package:macos --out output/mac-test`는 빈 폴더에 앱·DMG·기존 설치본용 tar를 생성한다.
 
-실제 게임에는 상태 조회 등 읽기만 수행한다. 설치, 복원, 모드 변경은 테스트용 복사본이나 임시 폴더에서 검증한다. 실제 Steam 실행 옵션 변경, 종료, 게임 실행은 자동화하지 않는다. `AMM_CONFIG_DIR`은 AMM의 설정만 분리하므로 게임 폴더까지 격리하려면 테스트용 경로도 지정해야 한다.
+실제 게임에는 상태 조회 등 읽기만 수행한다. 설치, 복원, 모드 변경은 테스트용 복사본이나 임시 폴더에서 검증한다. 실제 Steam 실행 옵션 변경, 종료, 게임 실행은 자동화하지 않는다. 디버그 빌드의 `AMM_CONFIG_DIR`은 AMM의 설정만 분리하므로 게임 폴더까지 격리하려면 테스트용 경로도 지정해야 한다.
 
 ### macOS 스크린샷
 
@@ -25,8 +25,8 @@ rtk mkdir -p output/gpui-screens
 lang=ko
 size=1120x780
 profile=$(rtk mktemp -d "$PWD/output/amm-profile.XXXXXX")
-rtk printf '{"language":"%s"}\n' "$lang" > "$profile/settings.json"
-AMM_CONFIG_DIR="$profile" AMM_SIZE="$size" target/debug/adofai-mod-manager &
+rtk printf '{"language":"%s","welcomeSeen":true,"completed":true,"autoUpdate":false}\n' "$lang" > "$profile/settings.json"
+AMM_CONFIG_DIR="$profile" AMM_SIZE="$size" AMM_PREVIEW=launch target/debug/adofai-mod-manager &
 pid=$!
 ```
 
@@ -39,19 +39,25 @@ rtk cp "$png" "output/gpui-screens/$lang-$size-install.png"
 rtk sips -g pixelWidth -g pixelHeight "output/gpui-screens/$lang-$size-install.png"
 ```
 
-디버그 실행 시 `AMM_PREVIEW=launch`를 추가하면 Steam 실행 옵션이 없는 상태를 재현한다. 이 모드에서 상태 조회는 고정 응답을 사용하고 실행 요청과 `operate`를 차단한다. 경고 제목을 눌러 팝오버를 확인할 수 있다. 설치 장면은 `AMM_PREVIEW=installation:26-accounts`, 모드와 로그는 `AMM_PREVIEW=40-import`, `AMM_PREVIEW=43-offer`, `AMM_PREVIEW=60-umm`처럼 지정한다. `AMM_TRACE_WINDOW=1`은 뷰포트, 작업 영역, 배율을 표준 오류에 출력한다. 같은 프로필로 다시 실행하면 기존 창에 파일을 전달하고 두 번째 프로세스는 종료된다.
+위의 `AMM_PREVIEW=launch`는 Steam 실행 옵션이 없는 상태를 재현한다. 이 모드에서 상태 조회는 고정 응답을 사용하고 실행 요청과 `operate`를 차단한다. 경고 제목을 눌러 팝오버를 확인할 수 있다. 설치 장면은 `AMM_PREVIEW=installation:26-accounts`, 모드와 로그는 `AMM_PREVIEW=40-import`, `AMM_PREVIEW=43-offer`, `AMM_PREVIEW=60-umm`처럼 지정한다. 카탈로그 목록·설정·업데이트에는 각각 `50-list`·`61-settings`·`62-ready`를 쓴다. 온보딩은 `AMM_PREVIEW=launch AMM_ONBOARDING=12-jrp-16k`처럼 두 값을 지정한다. `AMM_TRACE_WINDOW=1`은 뷰포트, 작업 영역, 배율을 표준 오류에 출력한다. 같은 프로필로 다시 실행하면 기존 창에 파일을 전달하고 두 번째 프로세스는 종료된다.
 
 ## 모듈과 상태
 
 - `crates/amm-core`는 GPUI에 의존하지 않는다. 프로토콜 1 엔진 호출, 다운로드, Element Note, 설정, 번역, 창 크기 계산을 담당한다.
-- `crates/amm-app/src/lib.rs`의 `run`이 단일 인스턴스 잠금 → Tokio 준비 → 설정 읽기 또는 이관 → 언어 결정 → GPUI 초기화 → 창 생성 순으로 실행한다. 시작 업데이트 검사와 대화상자도 이때 결정한 언어를 전달받아야 한다.
+- `crates/amm-app/src/lib.rs`의 `run`이 단일 인스턴스 잠금 → Tokio 준비 → 설정 읽기 또는 이관 → 언어 결정 → GPUI 초기화 → 창 생성 순으로 실행한다. `updates::State::new`가 이때 결정한 언어를 시작 업데이트 검사와 대화상자에 전달한다.
 - `amm-models`는 [도메인 모델과 요청 순서](models.md), `amm-legacy`는 [기존 설정 읽기](storage.md), `amm-update`는 [업데이트 정책과 설치](distribution.md)를 담당한다. 세 크레이트 모두 루트 워크스페이스와 잠금 파일을 사용한다.
 - `shell.rs`의 `Entity<Shell>`이 최상위 상태를 소유한다. `status.rs`는 게임 상태와 주기적 확인을, `sidebar.rs`는 탐색과 게임 실행 상태를 담당한다.
 - 화면별 코드는 `crates/amm-app/src/pages/<page>/mod.rs`에 둔다. 복잡한 대화상자나 동작은 같은 디렉터리의 하위 모듈로 나눈다. 각 화면에는 `#[derive(Default)] pub struct State`가 있고 `s.installation`, `s.mods`, `s.catalog`, `s.logs`, `s.settings`, `s.onboarding`으로 접근한다. 화면을 전환해도 상태는 유지된다.
 - 화면 진입점은 `pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement`다. 이벤트 처리기는 `cx.listener(|s, _, window, cx| { … })`로 만들고 상태를 바꾼 뒤 `cx.notify()`를 호출한다. 앱 컨텍스트만 받는 콜백에서는 `cx.weak_entity()`를 캡처하고 `weak.update`를 사용한다. `pages/settings/mod.rs`에 예제가 있다.
 - `s.navigate(Page::Mods, cx)`처럼 전환한다. ⌘ 또는 Ctrl과 1~4는 설치, 모드 찾기, 모드, 로그 순이다. `s.settings_open`은 설정 대화상자, `s.onboarding_open`은 셸 전체를 대체하는 시작 화면이다. ⌘ 또는 Ctrl과 쉼표로 설정을 열고 Esc로 설정 또는 실행 팝오버와 확인창을 닫는다. 새 모달은 공통 `s.modal_open()`과 최상위 키 처리에 연결한다. 이 잠금은 이동 단축키와 ZIP 대기열 처리를 막는다. 작업 중복을 막는 `s.locked()`는 별도로 확인한다.
-- 렌더링 직전 `s.installation_tick(window, cx)`와 `pages::mods::sync(s, cx)`가 완료 타이머, 게임 상태와 ZIP 대기열을 갱신한다. 모드 확인창이 열려 있으면 루트의 `pages::mods::overlay`를 표시하고 Esc는 `pages::mods::escape`로 먼저 보낸다. 모드 확인창이 없을 때 설정과 설치 확인창 순으로 처리한다.
+- 렌더링 직전 `s.installation_tick(window, cx)`가 완료 타이머와 게임 상태를 갱신한다. 업데이트가 화면을 차단할 때는 `pages::mods::sync(s, cx)`의 ZIP 처리를 보류한다. `updates::sync_busy`는 작업·다운로드·가져오기 잠금을 업데이트 엔티티와 공유한다. 모드 확인창이 열려 있으면 루트의 `pages::mods::overlay`를 표시하고 Esc는 `pages::mods::escape`로 먼저 보낸다. 모드 확인창이 없을 때 설정과 설치 확인창 순으로 처리한다.
 - 새 엔진 상태 전체를 받으면 `s.installation_status(data)`로 설치 모델과 원본을 함께 갱신한다. 모드 응답은 Steam 정보가 없으므로 `pages/mods/actions.rs`의 `apply_list`처럼 모드 관련 필드만 바꾼 뒤 `s.sync_installation()`을 호출한다. 카탈로그는 선택한 버전으로 `pages::mods::from_catalog(s, &item, cx)`를 호출하고 목록 조회 결과는 `s.mods.set_catalog(items)`로 공유한다.
+
+### 온보딩과 모달 순서
+
+- `pages/onboarding/mod.rs`에서 `initialize`, `replay`와 단계 전환을 관리한다. 설정의 안내 다시 보기에서는 `pages::onboarding::replay(s, cx)`를 호출한다. 설치 수동 진행 콜백을 해제하고 동작 줄이기 설정을 다시 읽으며 기존 완료 기록을 유지한다.
+- `amm_models::onboarding`이 단계와 추천 경로를 정한다. `batch.rs`에서 추천 설치와 실패 후 재시도, `keys.rs`에서 단축키와 물리 키 입력, `media.rs`와 `motion.rs`에서 미리보기 수명과 애니메이션을 관리한다.
+- 업데이트 차단 창과 AppImage 안내가 키 입력을 먼저 처리한다. 모달이 없을 때만 온보딩으로 키를 전달한다. 모드 확인창이 열려 있으면 Esc를 해당 창에 보낸다. 표시 순서와 키 입력 순서를 함께 수정한다.
 
 ### 설정과 번역
 
@@ -139,6 +145,7 @@ rtk cargo fmt --all --check
 rtk cargo clippy --workspace --all-targets -- -D warnings
 rtk cargo test --workspace
 rtk bun run check:engine
+rtk bun run check:release
 ```
 
 플랫폼별로 `platform/window.rs`의 처리 범위가 다르다. macOS에서는 작업 영역, 최소·최대 크기와 줌 버튼을 AppKit에서 제어한다. Windows는 작업 영역과 프레임을 계산하고 최대화 스타일을 제거한다. Linux는 현재 디스플레이 크기와 GPUI 리사이즈에 의존하므로 패널을 제외한 작업 영역, 최대화 제어, 첫 표시 시점은 실제 데스크톱에서 확인해야 한다. 자세한 설계 근거와 미해결 사항은 [결정 기록](decisions.md)에 정리했다.
