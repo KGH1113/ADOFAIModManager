@@ -39,7 +39,7 @@ pub fn run() -> anyhow::Result<()> {
     // Must precede GPUI, including any startup update check or prompt.
     let runtime = tokio::runtime::Runtime::new()?;
     let prefs = Settings::load_or_import(&path, || {
-        if cfg!(debug_assertions) && std::env::var("AMM_PREVIEW").as_deref() == Ok("launch") {
+        if pages::installation::preview_enabled() {
             return true;
         }
         runtime.block_on(status::existing_installation())

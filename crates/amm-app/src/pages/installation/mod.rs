@@ -5,6 +5,9 @@ mod failure;
 mod flow;
 mod launch;
 mod preview;
+mod toast;
+pub use toast::has_status;
+pub(crate) use toast::status_bar;
 
 use crate::shell::Shell;
 use amm_models::{
@@ -36,6 +39,7 @@ pub struct State {
     launch_check: Option<Task<()>>,
     return_check: Option<Task<()>>,
     done_timer: Option<Task<()>>,
+    notice: Option<(&'static str, Task<()>)>,
     platform: Option<Platform>,
     previous_patch: bool,
 }
@@ -154,4 +158,22 @@ impl Shell {
         self.status = value;
         self.sync_installation();
     }
+}
+
+fn mono_font() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Menlo"
+    } else if cfg!(windows) {
+        "Consolas"
+    } else {
+        "DejaVu Sans Mono"
+    }
+}
+pub(crate) fn spinner(id: &'static str, sz: f32, color: u32) -> impl gpui::IntoElement {
+    use gpui::*;
+    crate::ui::icon("loading", sz, color).with_animation(
+        id,
+        Animation::new(Duration::from_millis(950)).repeat(),
+        |e, t| e.with_transformation(Transformation::rotate(radians(std::f32::consts::TAU * t))),
+    )
 }

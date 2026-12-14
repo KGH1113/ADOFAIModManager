@@ -273,7 +273,12 @@ fn account_row(
         .size(u(36.))
         .flex_shrink_0();
     if let Some(image) = a.avatar.as_deref().and_then(avatar) {
-        photo = photo.child(img(image).size_full().object_fit(ObjectFit::Cover));
+        photo = photo.child(
+            img(image)
+                .rounded_full()
+                .size_full()
+                .object_fit(ObjectFit::Cover),
+        );
     } else {
         photo = photo.child(heading(
             a.name().chars().take(1).collect::<String>().to_uppercase(),
@@ -407,7 +412,7 @@ fn option_line(label: String, value: String) -> Div {
             div()
                 .min_w_0()
                 .flex_1()
-                .font_family("monospace")
+                .font_family(super::mono_font())
                 .text_size(u(12.))
                 .child(value),
         )
@@ -566,7 +571,7 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
             div()
                 .flex_1()
                 .min_w_0()
-                .font_family("monospace")
+                .font_family(super::mono_font())
                 .text_size(u(12.))
                 .child(option.clone()),
         )

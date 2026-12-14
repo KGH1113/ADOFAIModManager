@@ -40,15 +40,18 @@ async fn request(backend: Arc<Runtime>, value: Value, elevated: bool) -> Result<
 
 pub(super) fn decode(result: Result<Value, String>) -> Result<(Value, Installation), Box<Failure>> {
     let raw = result.map_err(|e| Box::new(Failure::desktop(&e, timestamp())))?;
-    let dto = amm_models::engine::parse(raw.clone()).map_err(|e| {
-        Box::new(Failure::desktop(
+    use amm_models::engine::{ResponseError, parse_for};
+    let dto = parse_for("install", raw.clone(), timestamp()).map_err(|err| match err {
+        ResponseError::Failed(f) => f,
+        ResponseError::Schema(e) => Box::new(Failure::desktop(
             &format!("engine_invalid_response: {e}"),
             timestamp(),
-        ))
+        )),
+        ResponseError::MissingPayload => Box::new(Failure::desktop(
+            "engine_invalid_response: missing payload",
+            timestamp(),
+        )),
     })?;
-    if !dto.ok {
-        return Err(Box::new(Failure::engine(&dto, timestamp())));
-    }
     Ok((raw, dto.into()))
 }
 
@@ -82,6 +85,7 @@ impl Shell {
         state.previous_patch = game.patched();
         state.return_check = None;
         state.done_timer = None;
+        state.notice = None;
         if kind == Kind::Option
             && !launch_after
             && let Some(l) = &game.launch
@@ -168,7 +172,7 @@ impl Shell {
                 self.status["gameRunning"] = json!(true);
             }
             if let Some(key) = m.operations.notice.take() {
-                self.notify_user(key, "", cx);
+                self.umm_notice(key, cx);
             }
             return;
         };
@@ -276,7 +280,7 @@ impl Shell {
             |s, result, cx| {
                 let m = &mut s.installation.manager;
                 let next = m.quit_poll(result.ok().map(|(_, steam)| steam), now());
-                if next.is_none() && m.update.reserved {
+                if next.is_none() && m.waiting_for_quit() {
                     s.steam_quit_poll(cx);
                 } else {
                     s.umm_effect(next, cx);

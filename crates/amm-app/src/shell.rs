@@ -330,10 +330,14 @@ impl Render for Shell {
                 Page::Logs => pages::logs::render(self, window, cx),
             };
             root = root.child(
-                row()
-                    .size_full()
-                    .child(self.sidebar(cx))
-                    .child(column().h_full().flex_1().min_w_0().child(page)),
+                row().size_full().child(self.sidebar(cx)).child(
+                    column()
+                        .h_full()
+                        .flex_1()
+                        .min_w_0()
+                        .child(column().min_h_0().flex_1().child(page))
+                        .children(pages::installation::status_bar(self, cx)),
+                ),
             );
         }
         #[cfg(target_os = "macos")]

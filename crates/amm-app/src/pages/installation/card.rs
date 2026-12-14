@@ -239,7 +239,7 @@ pub(super) fn steps(s: &Shell, step: Step) -> Div {
                     } else if i == current {
                         (
                             "active",
-                            icon("loading", 20., BRAND_TEXT).into_any_element(),
+                            super::spinner("step-spinner", 20., BRAND_TEXT).into_any_element(),
                         )
                     } else {
                         (
@@ -337,11 +337,23 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         } else {
             Corner::TopRight
         };
+        // The deferred panel is outside the trigger's hitbox. Dismiss from the
+        // panel and exclude the trigger so a second press toggles exactly once.
+        let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::default()));
+        let target = bounds.clone();
+        let panel =
+            panel.on_mouse_down_out(cx.listener(move |s, event: &MouseDownEvent, _, cx| {
+                if !target.get().contains(&event.position) {
+                    s.installation.menu = false;
+                    cx.notify();
+                }
+            }));
         trigger = trigger
-            .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                s.installation.menu = false;
-                cx.notify();
-            }))
+            .child(
+                canvas(move |rect, _, _| bounds.set(rect), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
             .child(
                 div()
                     .absolute()
@@ -392,11 +404,15 @@ fn primary(s: &Shell, kind: Kind, cx: &mut Context<Shell>) -> Stateful<Div> {
         "install-primary",
         Variant::Primary,
         ButtonSize::Normal,
-        Some(if pending { "loading" } else { glyph }),
+        (!pending).then_some(glyph),
         s.t(key),
         enabled,
         cx.listener(move |s, _, _, cx| s.start_umm(Source::Page, kind, false, cx)),
     )
+    .when(pending, |el| {
+        el.flex_row_reverse()
+            .child(super::spinner("operation-spinner", 18., PRIMARY_TEXT))
+    })
 }
 pub fn update_button(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
     primary(s, Kind::Update, cx).into_any_element()
