@@ -17,6 +17,7 @@ url = "2"
 anyhow = "1"
 rust-embed = { version = "8", features = ["debug-embed"] }
 tempfile = "3"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [target."cfg(target_os = \"macos\")".dependencies]
 objc2 = "0.6"
