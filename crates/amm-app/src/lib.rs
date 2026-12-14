@@ -46,6 +46,7 @@ pub fn run() -> anyhow::Result<()> {
         runtime.block_on(status::existing_installation())
     });
     let locale = Locale::new(&prefs.language);
+    updates::prepare();
     let handle = runtime.handle().clone();
     let app = Application::new().with_assets(ui::Assets);
     let (tx, rx) = mpsc::channel();

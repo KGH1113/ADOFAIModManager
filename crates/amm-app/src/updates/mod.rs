@@ -26,6 +26,12 @@ struct Package {
     appimage: bool,
     recommended: Option<&'static str>,
 }
+// Resolve package ownership before GPUI starts, outside its event loop.
+static PACKAGE: std::sync::LazyLock<Package> = std::sync::LazyLock::new(package);
+
+pub(crate) fn prepare() {
+    std::sync::LazyLock::force(&PACKAGE);
+}
 
 #[cfg(target_os = "linux")]
 fn package() -> Package {
@@ -85,7 +91,7 @@ impl State {
         window: &mut Window,
         cx: &mut Context<Shell>,
     ) -> Self {
-        let package = package();
+        let package = &*PACKAGE;
         let controller = cx.new(|cx| {
             AppUpdates::new(
                 crate::app_version(),

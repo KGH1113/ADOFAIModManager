@@ -38,7 +38,14 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         },
     )
     .into_any_element();
-    let spacing = if s.compact { 14. } else { 21. };
+    let with_notes = s.updates.has_notes(cx);
+    let spacing = if s.compact && with_notes {
+        12.
+    } else if s.compact {
+        14.
+    } else {
+        21.
+    };
     let section = || {
         row()
             .w_full()
@@ -130,5 +137,12 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
             });
         },
     )
+    .when(with_notes, |e| {
+        // Keep the summary under the pointer while notes grow downwards.
+        let offset = (window.viewport_size().height / 2.
+            - window.rem_size() * (if s.compact { 245. } else { 290. } / 16.))
+            .max(px(0.));
+        e.items_start().pt(offset)
+    })
     .into_any_element()
 }

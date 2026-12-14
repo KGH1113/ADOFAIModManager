@@ -28,6 +28,9 @@ pub(super) struct Display<'a> {
 }
 
 impl State {
+    pub(crate) fn has_notes(&self, cx: &App) -> bool {
+        self.display(cx).notes.is_some()
+    }
     pub(super) fn display<'a>(&self, cx: &'a App) -> Display<'a> {
         let view = self.controller.read(cx).view();
         let mut display = Display {
@@ -139,7 +142,7 @@ fn notes(s: &Shell, text: &str, compact: bool, cx: &Context<Shell>) -> Div {
                 scroll_area("notes-body")
                     .w_full()
                     .h_auto()
-                    .max_h(u(if compact { 54. } else { 146. }))
+                    .max_h(u(if compact { 36. } else { 100. }))
                     .text_size(u(12.))
                     .line_height(u(18.))
                     .child(text.to_owned()),
@@ -147,7 +150,7 @@ fn notes(s: &Shell, text: &str, compact: bool, cx: &Context<Shell>) -> Div {
         })
 }
 
-pub(crate) fn blocking(s: &Shell, cx: &mut Context<Shell>) -> Div {
+pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> Div {
     let d = s.updates.display(cx);
     let body = column()
         .size_full()
@@ -156,32 +159,40 @@ pub(crate) fn blocking(s: &Shell, cx: &mut Context<Shell>) -> Div {
         .gap(u(14.));
     let body = if d.phase == Phase::Ready {
         let weak = cx.weak_entity();
-        body.child(dialog(
-            s.t(CONFIRM_TITLE_KEY),
-            s.t("common.close"),
-            column()
-                .gap(u(18.))
-                .child(muted(message(
-                    s,
-                    CONFIRM_DESCRIPTION_KEY,
-                    d.version.as_deref(),
-                )))
-                .when_some(d.admin, |e, key| {
-                    e.child(div().text_size(u(13.)).child(s.t(key)))
-                })
-                .when_some(d.notes, |e, n| e.child(notes(s, n, false, cx)))
-                .child(
-                    row()
-                        .justify_end()
-                        .gap(u(8.))
-                        .child(later(s, cx))
-                        .child(action(s, &d, true, cx)),
-                ),
-            false,
-            move |_, cx| {
-                let _ = weak.update(cx, |s, cx| s.updates.defer(cx));
-            },
-        ))
+        body.child(
+            dialog(
+                s.t(CONFIRM_TITLE_KEY),
+                s.t("common.close"),
+                column()
+                    .gap(u(18.))
+                    .child(muted(message(
+                        s,
+                        CONFIRM_DESCRIPTION_KEY,
+                        d.version.as_deref(),
+                    )))
+                    .when_some(d.admin, |e, key| {
+                        e.child(div().text_size(u(13.)).child(s.t(key)))
+                    })
+                    .when_some(d.notes, |e, n| e.child(notes(s, n, false, cx)))
+                    .child(
+                        row()
+                            .justify_end()
+                            .gap(u(8.))
+                            .child(later(s, cx))
+                            .child(action(s, &d, true, cx)),
+                    ),
+                false,
+                move |_, cx| {
+                    let _ = weak.update(cx, |s, cx| s.updates.defer(cx));
+                },
+            )
+            .when(d.notes.is_some(), |e| {
+                let top = (window.viewport_size().height / 2.
+                    - window.rem_size() * (if d.admin.is_some() { 125. } else { 105. } / 16.))
+                    .max(px(0.));
+                e.items_start().pt(top)
+            }),
+        )
     } else {
         body.child(img(LOGO.clone()).size(u(64.)))
             .child(heading(PRODUCT, 24.))
@@ -241,6 +252,7 @@ pub(crate) fn settings(s: &Shell, cx: &Context<Shell>) -> Div {
                 .child(
                     muted(message(s, "migration.settings", Some(LAST_APPIMAGE)))
                         .flex_1()
+                        .min_w_0()
                         .text_size(u(12.)),
                 )
                 .child(migration_link(s, true)),
@@ -252,7 +264,7 @@ pub(crate) fn settings(s: &Shell, cx: &Context<Shell>) -> Div {
                 .w_full()
                 .justify_between()
                 .gap(u(8.))
-                .child(status.flex_1())
+                .child(status.flex_1().min_w_0())
                 .child(action(s, &d, false, cx)),
         );
         body.when_some(d.notes, |e, n| e.child(notes(s, n, true, cx)))
@@ -312,7 +324,7 @@ pub(crate) fn migration(s: &Shell, cx: &Context<Shell>) -> Div {
                             .items_start()
                             .gap(u(8.))
                             .child(format!("{}.", i + 1))
-                            .child(div().flex_1().child(s.t(key)))
+                            .child(div().flex_1().min_w_0().child(s.t(key)))
                     }),
             )
             .child(
