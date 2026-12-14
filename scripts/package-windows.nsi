@@ -1,0 +1,224 @@
+Unicode true
+RequestExecutionLevel user
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!define PRODUCT "ADOFAI Mod Manager"
+!define EXE "adofai-mod-manager.exe"
+!define KEY "Software\kgh\${PRODUCT}"
+!define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
+!define CLASSES "Software\Classes"
+!define PROGID "UMM Mod Archive"
+!define MUI_ICON "${FILES}\AMM.ico"
+!define MUI_UNICON "${FILES}\AMM.ico"
+!define MUI_LANGDLL_REGISTRY_ROOT HKCU
+!define MUI_LANGDLL_REGISTRY_KEY "${KEY}"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
+
+Name "${PRODUCT}"
+OutFile "${OUTPUT}"
+InstallDir "$LOCALAPPDATA\${PRODUCT}"
+InstallDirRegKey HKCU "${KEY}" ""
+VIProductVersion "${VERSION}.0"
+VIAddVersionKey "ProductName" "${PRODUCT}"
+VIAddVersionKey "FileDescription" "${PRODUCT}"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "kgh"
+Var Passive
+Var Relaunch
+Var Arguments
+Var Stage
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipPassive
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "Korean"
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function SkipPassive
+  StrCmp $Passive 1 0 +2
+    Abort
+FunctionEnd
+
+Function .onInit
+  SetShellVarContext current
+  ${GetParameters} $0
+  ; Tauri puts /ARGS last. Keep its original quoting and never interpret
+  ; switches in forwarded file names as installer flags.
+  StrCpy $1 0
+  scan:
+    StrCpy $2 $0 5 $1
+    StrCmp $2 "" flags
+    StrCmp $2 "/ARGS" forward
+    IntOp $1 $1 + 1
+    Goto scan
+  forward:
+    IntOp $2 $1 + 5
+    StrCpy $Arguments $0 "" $2
+    StrCpy $0 $0 $1
+  flags:
+    ClearErrors
+    ${GetOptions} $0 "/P" $1
+    IfErrors +2
+      StrCpy $Passive 1
+    ClearErrors
+    ${GetOptions} $0 "/UPDATE" $1
+    IfErrors +2
+      StrCpy $Passive 1
+    ClearErrors
+    ${GetOptions} $0 "/R" $1
+    IfErrors +2
+      StrCpy $Relaunch 1
+    ClearErrors
+    ${If} $Passive == 1
+      SetAutoClose true
+      ReadRegStr $1 HKCU "${KEY}" "Installer Language"
+      StrCmp $1 "" +2
+        StrCpy $LANGUAGE $1
+    ${Else}
+      !insertmacro MUI_LANGDLL_DISPLAY
+    ${EndIf}
+FunctionEnd
+
+; The Tauri caller supplies no pid. Test the actual installed image for
+; write access, without closing any other user's process. Bound the wait.
+!macro waitForExit prefix
+Function ${prefix}WaitForExit
+  IfFileExists "$INSTDIR\${EXE}" 0 done
+  StrCpy $1 240
+  retry:
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\${EXE}", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p.r0'
+    StrCmp $0 -1 locked
+    System::Call 'kernel32::CloseHandle(p r0)'
+    Goto done
+  locked:
+    Sleep 250
+    IntOp $1 $1 - 1
+    IntCmp $1 0 0 retry retry
+    SetErrorLevel 32
+    Abort
+  done:
+FunctionEnd
+!macroend
+!insertmacro waitForExit ""
+!insertmacro waitForExit "un."
+
+!macro replace entry
+  IfFileExists "$INSTDIR\${entry}" 0 +3
+    Rename "$INSTDIR\${entry}" "$Stage\old\${entry}"
+    IfErrors rollback
+  Rename "$Stage\new\${entry}" "$INSTDIR\${entry}"
+  IfErrors rollback
+!macroend
+
+!macro restore entry
+  IfFileExists "$Stage\new\${entry}" +2 0
+    Rename "$INSTDIR\${entry}" "$Stage\new\${entry}"
+  IfFileExists "$Stage\old\${entry}" 0 +2
+    Rename "$Stage\old\${entry}" "$INSTDIR\${entry}"
+!macroend
+
+Section
+  SetOutPath "$INSTDIR"
+  GetTempFileName $Stage "$INSTDIR"
+  IfErrors failed
+  Delete "$Stage"
+  CreateDirectory "$Stage\old"
+  SetOutPath "$Stage\new"
+  IfErrors failed
+  File /r "${FILES}\*"
+  WriteUninstaller "$Stage\new\uninstall.exe"
+  SetOutPath "$INSTDIR"
+  IfErrors failed
+  Call WaitForExit
+  ClearErrors
+  !insertmacro replace "UMMPayload"
+  !insertmacro replace "ThirdPartyNotices"
+  !insertmacro replace "UMMInstallerEngine.exe"
+  !insertmacro replace "AMM.ico"
+  !insertmacro replace "uninstall.exe"
+  !insertmacro replace "${EXE}"
+
+  WriteRegStr HKCU "${KEY}" "" "$INSTDIR"
+  WriteRegStr HKCU "${KEY}" "Installer Language" "$LANGUAGE"
+  WriteRegStr HKCU "${UNINST}" "DisplayName" "${PRODUCT}"
+  WriteRegStr HKCU "${UNINST}" "MainBinaryName" "${EXE}"
+  WriteRegStr HKCU "${UNINST}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${UNINST}" "Publisher" "kgh"
+  WriteRegStr HKCU "${UNINST}" "InstallLocation" '"$INSTDIR"'
+  WriteRegStr HKCU "${UNINST}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\AMM.ico"
+  WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
+  WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
+  CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\AMM.ico"
+  IfErrors failed
+
+  ReadRegStr $0 HKCU "${CLASSES}\.zip" ""
+  ${If} $0 != "${PROGID}"
+    WriteRegStr HKCU "${CLASSES}\.zip" "${PROGID}_backup" "$0"
+  ${EndIf}
+  ClearErrors
+  WriteRegStr HKCU "${CLASSES}\.zip" "" "${PROGID}"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}" "" "ZIP File"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\DefaultIcon" "" "$INSTDIR\AMM.ico"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\shell" "" "open"
+  WriteRegStr HKCU "${CLASSES}\${PROGID}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
+  IfErrors failed
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  RMDir /r "$Stage"
+  ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+  WriteRegDWORD HKCU "${UNINST}" "EstimatedSize" $0
+  Goto done
+  rollback:
+    !insertmacro restore "${EXE}"
+    !insertmacro restore "uninstall.exe"
+    !insertmacro restore "AMM.ico"
+    !insertmacro restore "UMMInstallerEngine.exe"
+    !insertmacro restore "ThirdPartyNotices"
+    !insertmacro restore "UMMPayload"
+  failed:
+    SetErrorLevel 1
+    Abort
+  done:
+SectionEnd
+
+Function .onInstSuccess
+  ${If} $Relaunch == 1
+    Exec '"$INSTDIR\${EXE}" $Arguments'
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  SetShellVarContext current
+  !insertmacro MUI_UNGETLANGUAGE
+FunctionEnd
+
+Section "Uninstall"
+  Call un.WaitForExit
+  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  Delete "$INSTDIR\${EXE}"
+  Delete "$INSTDIR\UMMInstallerEngine.exe"
+  Delete "$INSTDIR\AMM.ico"
+  RMDir /r "$INSTDIR\UMMPayload"
+  RMDir /r "$INSTDIR\ThirdPartyNotices"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+  ReadRegStr $0 HKCU "${CLASSES}\.zip" ""
+  ${If} $0 == "${PROGID}"
+    ReadRegStr $1 HKCU "${CLASSES}\.zip" "${PROGID}_backup"
+    ${If} $1 == ""
+      DeleteRegValue HKCU "${CLASSES}\.zip" ""
+    ${Else}
+      WriteRegStr HKCU "${CLASSES}\.zip" "" "$1"
+    ${EndIf}
+  ${EndIf}
+  DeleteRegValue HKCU "${CLASSES}\.zip" "${PROGID}_backup"
+  DeleteRegKey HKCU "${CLASSES}\${PROGID}"
+  DeleteRegKey HKCU "${KEY}"
+  DeleteRegKey HKCU "${UNINST}"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+SectionEnd

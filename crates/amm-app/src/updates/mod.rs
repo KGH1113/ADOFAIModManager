@@ -38,19 +38,6 @@ fn legacy_appimage(installed: Option<LinuxPackage>, mounted: bool) -> bool {
     mounted && installed.is_none()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{LinuxPackage, legacy_appimage};
-    #[test]
-    fn only_unmarked_legacy_mounts_need_migration() {
-        assert!(legacy_appimage(None, true));
-        assert!(!legacy_appimage(None, false));
-        for package in [LinuxPackage::AppImage, LinuxPackage::Deb, LinuxPackage::Rpm] {
-            assert!(!legacy_appimage(Some(package), true));
-        }
-    }
-}
-
 #[cfg(target_os = "linux")]
 fn package() -> Package {
     let installed = LinuxPackage::detect();
@@ -233,4 +220,17 @@ fn act(s: &mut Shell, confirm: bool, cx: &mut Context<Shell>) {
             u.check(cx);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LinuxPackage, legacy_appimage};
+    #[test]
+    fn only_unmarked_legacy_mounts_need_migration() {
+        assert!(legacy_appimage(None, true));
+        assert!(!legacy_appimage(None, false));
+        for package in [LinuxPackage::AppImage, LinuxPackage::Deb, LinuxPackage::Rpm] {
+            assert!(!legacy_appimage(Some(package), true));
+        }
+    }
 }
