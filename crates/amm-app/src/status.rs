@@ -86,6 +86,7 @@ impl Shell {
     }
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.preview {
+            #[cfg(any(debug_assertions, test))]
             self.preview_installation(cx);
             cx.notify();
             return;

@@ -57,6 +57,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         if self.preview {
+            #[cfg(any(debug_assertions, test))]
             self.mock_launch(path, steam, after, cx);
             return;
         }

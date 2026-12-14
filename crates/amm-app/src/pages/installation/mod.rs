@@ -4,6 +4,7 @@ mod dialogs;
 mod failure;
 mod flow;
 mod launch;
+#[cfg(any(debug_assertions, test))]
 mod preview;
 #[cfg(test)]
 mod tests;
@@ -26,7 +27,13 @@ use std::time::Duration;
 pub use card::{compact_card, render, update_button};
 pub(crate) use dialogs::overlay;
 pub(crate) use flow::running;
+#[cfg(any(debug_assertions, test))]
 pub(crate) use preview::preview_enabled;
+
+#[cfg(not(any(debug_assertions, test)))]
+pub(crate) fn preview_enabled() -> bool {
+    false
+}
 
 #[derive(Default)]
 pub struct State {

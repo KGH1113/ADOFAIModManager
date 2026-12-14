@@ -183,6 +183,7 @@ impl Shell {
             return;
         };
         if self.preview {
+            #[cfg(any(debug_assertions, test))]
             self.mock_effect(effect, cx);
             return;
         }
@@ -351,6 +352,7 @@ impl Shell {
             return;
         };
         if self.preview {
+            #[cfg(any(debug_assertions, test))]
             self.mock_change(cx);
         } else if !self.operate(
             action.label(),
