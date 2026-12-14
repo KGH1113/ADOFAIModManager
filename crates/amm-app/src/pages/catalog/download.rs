@@ -5,7 +5,7 @@ use crate::pages::mods as imports;
 /// Mods owns downloads and tokens, including inspection and confirmation.
 fn active_id(s: &Shell) -> Option<&str> {
     #[cfg(debug_assertions)]
-    if s.catalog.preview && s.busy == Some("catalog.downloading") {
+    if s.preview && s.busy == Some("catalog.downloading") {
         return preview::downloading();
     }
     s.mods.download().map(|download| download.id.as_str())
@@ -13,7 +13,7 @@ fn active_id(s: &Shell) -> Option<&str> {
 
 fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
     #[cfg(debug_assertions)]
-    if s.catalog.preview {
+    if s.preview {
         s.busy = None;
         cx.notify();
         return;

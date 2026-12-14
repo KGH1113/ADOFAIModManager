@@ -152,7 +152,13 @@ fn card_view(
             .child(title.flex_1())
             .child(likes)
     };
-    let summary = markdown::summary(&m.description);
+    let summary = s
+        .catalog
+        .summaries
+        .get(&m.id)
+        .filter(|text| !text.is_empty())
+        .cloned()
+        .unwrap_or_else(|| s.t("catalog.noDescription"));
     let newer = installed
         .is_some_and(|i| mods::compare_versions(&m.version, &i.version).is_some_and(|o| o.is_gt()));
     let ver = if newer {
@@ -187,17 +193,13 @@ fn card_view(
         .p(u(16.))
         .child(header)
         .child(
-            muted(if summary.is_empty() {
-                s.t("catalog.noDescription")
-            } else {
-                summary
-            })
-            .mt(u(14.))
-            .text_size(u(12.))
-            .line_height(u(19.))
-            .h(u(57.))
-            .overflow_hidden()
-            .line_clamp(3),
+            muted(summary)
+                .mt(u(14.))
+                .text_size(u(12.))
+                .line_height(u(19.))
+                .h(u(57.))
+                .overflow_hidden()
+                .line_clamp(3),
         )
         .child(
             column()

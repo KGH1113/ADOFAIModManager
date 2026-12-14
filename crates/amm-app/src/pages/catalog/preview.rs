@@ -33,7 +33,6 @@ pub(super) fn downloading() -> Option<&'static str> {
 pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     let Some(p) = name() else { return };
     s.preview = true;
-    s.catalog.preview = true;
     s.page = crate::pages::Page::Catalog;
     s.status["launch"]["state"] = json!("set");
     s.status["detected"] = json!(p != "52-detail-missing");
@@ -50,18 +49,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
         s.catalog.list.failed = p == "52-list-error";
         return;
     }
-    let data=Recommendation::ALL.into_iter().enumerate().map(|(i,key)|{
-        let m=key.info();
-        let tag=if i==0{json!({"id":6,"name":"Dependency"})}else{json!({"id":2,"name":"Quality Of Life"})};
-        json!({"id":i+1,"name":m.name,"slug":m.slug,"description":m.name,"version":VERSIONS[i],"creatorUsername":"Preview",
-            "sourceUploadedAt":"2026-09-21T00:00:00Z","likes":3+i,"downloadCount":119+i*17,"tags":[tag],"isPinned":i<3})
-    }).collect();
-    s.catalog
-        .list
-        .finish(catalog::parse_list(serde_json::Value::Array(data)).map_err(|e| e.to_string()));
-    if let Some(items) = &s.catalog.list.data {
-        s.mods.set_catalog(items.clone());
-    }
+    list(s);
     if downloading().is_some() {
         s.busy = Some("catalog.downloading");
     }
@@ -90,6 +78,29 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
             ..Default::default()
         })
     }
+}
+
+pub(super) fn list(s: &mut Shell) {
+    let data = Recommendation::ALL
+        .into_iter()
+        .enumerate()
+        .map(|(i, key)| {
+            let m = key.info();
+            let tag = if i == 0 {
+                json!({"id":6,"name":"Dependency"})
+            } else {
+                json!({"id":2,"name":"Quality Of Life"})
+            };
+            json!({
+                "id":i+1, "name":m.name, "slug":m.slug, "description":m.name,
+                "version":VERSIONS[i], "creatorUsername":"Preview",
+                "sourceUploadedAt":"2026-09-21T00:00:00Z", "likes":3+i,
+                "downloadCount":119+i*17, "tags":[tag], "isPinned":i<3
+            })
+        })
+        .collect();
+    let items = catalog::parse_list(serde_json::Value::Array(data)).unwrap();
+    finish_list(s, Ok(Listing::new(items)));
 }
 
 pub(super) fn detail(s: &mut Shell, id: &str, p: &str) {

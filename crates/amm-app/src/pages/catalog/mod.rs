@@ -32,7 +32,7 @@ pub struct State {
     search: Option<Entity<search::Input>>,
     title: Option<FocusHandle>,
     return_id: Option<String>,
-    preview: bool,
+    summaries: HashMap<String, String>,
 }
 
 struct Query<T> {
@@ -85,8 +85,41 @@ async fn query<T, F: Future<Output = Result<T, String>>>(
     result
 }
 
+// Card text is independent of filters and language. Parse markdown once per
+// response, off the GPUI thread, instead of during every scroll or spinner frame.
+struct Listing {
+    items: Vec<CatalogMod>,
+    summaries: HashMap<String, String>,
+}
+
+impl Listing {
+    fn new(items: Vec<CatalogMod>) -> Self {
+        let summaries = items
+            .iter()
+            .map(|m| (m.id.clone(), markdown::summary(&m.description)))
+            .collect();
+        Self { items, summaries }
+    }
+}
+
+fn finish_list(s: &mut Shell, result: Result<Listing, String>) {
+    let items = result.map(|Listing { items, summaries }| {
+        s.catalog.summaries = summaries;
+        s.catalog.images.prune(&items);
+        s.mods.set_catalog(items.clone());
+        s.catalog
+            .details
+            .retain(|key, _| items.iter().any(|m| &m.id == key));
+        if s.catalog.browser.selected(&items).is_none() {
+            s.catalog.browser.select(None);
+        }
+        items
+    });
+    s.catalog.list.finish(items);
+}
+
 pub(crate) fn enter(s: &mut Shell, cx: &mut Context<Shell>) {
-    if !s.catalog.preview && s.catalog.list.stale() {
+    if s.catalog.list.stale() {
         refresh(s, cx);
     }
     if let Some(id) = s.catalog.browser.selected_id.clone() {
@@ -95,37 +128,33 @@ pub(crate) fn enter(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 fn refresh(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.catalog.preview || s.catalog.list.task.is_some() {
+    if s.catalog.list.task.is_some() {
         return;
     }
     s.catalog.list.failed = false;
     s.catalog.browser.refresh();
     s.catalog.scroll.set_offset(Point::default());
+    #[cfg(debug_assertions)]
+    if s.preview {
+        preview::list(s);
+        cx.notify();
+        return;
+    }
     s.catalog.list.task = Some(s.read_async(
         cx,
         query(|| async {
-            catalog::parse_list(amm_core::downloads::catalog().await?).map_err(|e| e.to_string())
+            catalog::parse_list(amm_core::downloads::catalog().await?)
+                .map(Listing::new)
+                .map_err(|e| e.to_string())
         }),
-        |s, result, _| {
-            if let Ok(items) = &result {
-                s.catalog.images.prune(items);
-                s.mods.set_catalog(items.clone());
-                s.catalog
-                    .details
-                    .retain(|key, _| items.iter().any(|m| &m.id == key));
-                if s.catalog.browser.selected(items).is_none() {
-                    s.catalog.browser.select(None);
-                }
-            }
-            s.catalog.list.finish(result);
-        },
+        |s, result, _| finish_list(s, result),
     ));
     cx.notify()
 }
 
 fn load_detail(s: &mut Shell, id: String, force: bool, cx: &mut Context<Shell>) {
     #[cfg(debug_assertions)]
-    if s.catalog.preview {
+    if s.preview {
         preview::detail(s, &id, "51-detail");
         cx.notify();
         return;
@@ -170,8 +199,7 @@ fn date(s: &Shell, t: i64) -> String {
     if t <= 0 {
         return "—".into();
     }
-    let ms = if t < 1_000_000_000_000 { t * 1000 } else { t };
-    let Some(ts) = chrono::DateTime::from_timestamp_millis(ms) else {
+    let Some(ts) = chrono::DateTime::from_timestamp_millis(t) else {
         return "—".into();
     };
     ts.with_timezone(&chrono::Local)
@@ -270,4 +298,55 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .child(main)
         .children(download::progress(s, cx))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Listing, Query, catalog, query};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn refresh_retains_the_last_good_list_until_a_new_response_arrives() {
+        let mut list = Query::default();
+        assert!(list.stale());
+        list.finish(Ok("first"));
+        assert!(!list.stale());
+        list.fetched = Some(Instant::now() - Duration::from_secs(300));
+        assert!(list.stale());
+        list.finish(Err("offline".into()));
+        assert!(list.failed && list.stale());
+        assert_eq!(list.data, Some("first"));
+        list.finish(Ok("second"));
+        assert!(!list.failed && !list.stale());
+        assert_eq!(list.data, Some("second"));
+    }
+
+    #[tokio::test]
+    async fn failed_request_retries_once_and_stops_on_success() {
+        let mut calls = 0;
+        let result = query(|| {
+            calls += 1;
+            std::future::ready(if calls == 1 {
+                Err("offline".into())
+            } else {
+                Ok(calls)
+            })
+        })
+        .await;
+        assert_eq!(result, Ok(2));
+        assert_eq!(calls, 2);
+    }
+
+    #[test]
+    fn card_summary_follows_the_slug_without_overwriting_the_detail_markdown() {
+        let items = catalog::parse_list(serde_json::json!([
+            {"id":1,"slug":"A","name":"Example","description":"**A**"},
+            {"id":2,"slug":"B","name":"Example","description":"[B](https://example.org)"}
+        ]))
+        .unwrap();
+        let listing = Listing::new(items);
+        assert_eq!(listing.summaries["A"], "A");
+        assert_eq!(listing.summaries["B"], "B");
+        assert_eq!(listing.items[0].description, "**A**");
+    }
 }
