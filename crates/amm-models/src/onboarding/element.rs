@@ -119,3 +119,29 @@ impl SavedKeys {
         ElementKeys { style, layouts }
     }
 }
+
+impl super::keys::Board for ElementKeys {
+    fn style(&self) -> KeyViewerStyle {
+        self.style
+    }
+    fn select_style(&mut self, style: KeyViewerStyle) {
+        self.style = style;
+    }
+    fn guide(&self, index: usize) -> Option<SlotGuide> {
+        guide(self.style, index)
+    }
+    fn assign(&mut self, index: usize, code: &str, _platform: crate::Platform) -> Option<String> {
+        let name = key_name(code)?;
+        *self.layouts.get_mut(&self.style)?.get_mut(index)? = name.into();
+        Some(key_label(name).into())
+    }
+}
+impl super::keys::KeyEditor<ElementKeys> {
+    /// 손 키만 바꿀 때 발 탭은 그대로 둔다.
+    pub fn save_hand(&mut self) -> Option<(&'static str, Vec<String>)> {
+        self.submit();
+        let style = self.draft.style;
+        let keys = self.draft.layouts.get(&style)?;
+        complete(style, keys).then(|| (tab(style), keys.clone()))
+    }
+}

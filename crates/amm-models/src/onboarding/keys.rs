@@ -328,18 +328,42 @@ pub fn layout(style: KeyViewerStyle) -> Layout {
     }
 }
 
+/// JRP와 ElementNote가 공유하는 물리 키 입력 및 손가락 안내.
+pub trait Board: Clone + PartialEq {
+    fn style(&self) -> KeyViewerStyle;
+    fn select_style(&mut self, style: KeyViewerStyle);
+    fn guide(&self, index: usize) -> Option<SlotGuide>;
+    fn assign(&mut self, index: usize, code: &str, platform: Platform) -> Option<String>;
+}
+impl Board for KeyBindings {
+    fn style(&self) -> KeyViewerStyle {
+        self.style
+    }
+    fn select_style(&mut self, style: KeyViewerStyle) {
+        self.style = style;
+    }
+    fn guide(&self, index: usize) -> Option<SlotGuide> {
+        slot_guide(self.style, index)
+    }
+    fn assign(&mut self, index: usize, code: &str, platform: Platform) -> Option<String> {
+        let key = to_unity_key(code, platform)?;
+        *self.layouts[self.style].get_mut(index)? = key;
+        Some(key_label(key))
+    }
+}
+
 /// 화면을 나갔다 돌아올 때 저장된 키가 바뀌지 않은 경우에만 초안을 재사용한다.
 #[derive(Clone, Debug)]
-pub struct KeyEditor {
-    base: KeyBindings,
-    pub draft: KeyBindings,
+pub struct KeyEditor<B = KeyBindings> {
+    base: B,
+    pub draft: B,
     active: Option<usize>,
     pub hovered: Option<usize>,
     pub message: Option<(&'static str, Option<String>)>,
     pub save_failed: bool,
 }
-impl KeyEditor {
-    pub fn open(initial: KeyBindings, previous: Option<&Self>) -> Self {
+impl<B: Board> KeyEditor<B> {
+    pub fn open(initial: B, previous: Option<&Self>) -> Self {
         let draft = previous
             .filter(|p| p.base == initial)
             .map_or_else(|| initial.clone(), |p| p.draft.clone());
@@ -353,20 +377,20 @@ impl KeyEditor {
         }
     }
     pub fn style(&mut self, style: KeyViewerStyle) {
-        self.draft.style = style;
+        self.draft.select_style(style);
         self.cancel();
         self.hovered = None;
         self.save_failed = false;
     }
     pub fn select(&mut self, slot: usize) {
-        self.active = (slot < self.draft.style as usize).then_some(slot);
+        self.active = (slot < self.draft.style() as usize).then_some(slot);
         self.message = None;
     }
     pub fn active(&self) -> Option<SlotGuide> {
-        slot_guide(self.draft.style, self.active?)
+        self.draft.guide(self.active?)
     }
     pub fn highlight(&self) -> Option<SlotGuide> {
-        slot_guide(self.draft.style, self.hovered?)
+        self.draft.guide(self.hovered?)
     }
     pub fn cancel(&mut self) {
         self.active = None;
@@ -381,21 +405,32 @@ impl KeyEditor {
             self.cancel();
             return;
         }
-        let Some(key) = to_unity_key(code, platform) else {
+        let Some(label) = self.draft.assign(slot, code, platform) else {
             self.message = Some(("onboarding.keys.unsupported", None));
             return;
         };
-        self.draft.layouts[self.draft.style][slot] = key;
         self.active = None;
-        self.message = Some(("onboarding.keys.assigned", Some(key_label(key))));
+        self.message = Some(("onboarding.keys.assigned", Some(label)));
         self.save_failed = false;
     }
-    pub fn save_request(&mut self, path: &str) -> Option<Value> {
+    pub(super) fn submit(&mut self) {
         self.active = None;
         self.save_failed = false;
+    }
+}
+impl KeyEditor<KeyBindings> {
+    pub fn save_request(&mut self, path: &str) -> Option<Value> {
+        self.submit();
         let style = self.draft.style;
         let keys = &self.draft.layouts[style];
-        complete(style,keys).then(||json!({"action":"savejrpkeys","gamePath":path,"keyBindings":keys,"keyViewerStyle":style}))
+        complete(style, keys).then(|| {
+            json!({
+                "action": "savejrpkeys",
+                "gamePath": path,
+                "keyBindings": keys,
+                "keyViewerStyle": style
+            })
+        })
     }
 }
 

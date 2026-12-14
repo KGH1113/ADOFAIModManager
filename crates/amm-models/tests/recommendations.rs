@@ -437,3 +437,26 @@ fn session_state_does_not_cross_game_paths_or_skip_a_failed_configuration_in_a_b
     assert!(r.single(Tuf));
     assert_eq!(r.setup.len(), 3);
 }
+
+#[test]
+fn offers_element_only_on_supported_platforms_unless_already_installed() {
+    use amm_models::{Platform::*, onboarding::recommendations::ElementAction::*};
+    let mut r = Run::default();
+    assert_eq!(
+        r.flow.element_action(r.game(), Linux, false),
+        (Unsupported, false)
+    );
+    assert_eq!(
+        r.flow.element_action(r.game(), Macos, false),
+        (Install, true)
+    );
+    assert!(r.single(Element));
+    assert_eq!(
+        r.flow.element_action(r.game(), Linux, false),
+        (Continue, true)
+    );
+    assert_eq!(
+        r.flow.element_action(r.game(), Windows, true),
+        (Continue, false)
+    );
+}

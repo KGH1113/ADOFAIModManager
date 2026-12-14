@@ -2,7 +2,9 @@
 pub mod alpha;
 pub mod element;
 pub mod hand;
+pub mod intro;
 pub mod keys;
+pub mod recommendations;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -262,4 +264,12 @@ impl Recommendation {
         })
     }
 }
-pub mod recommendations;
+impl State {
+    /// 알파 설치를 확인한 직후에도 가이드를 떠나기 전까지 진행 위치를 유지한다.
+    pub fn progress(self, alpha_installed: bool, jrp_installed: bool) -> (Option<usize>, usize) {
+        let steps = self
+            .route()
+            .steps(alpha_installed && self.step != Step::Alpha, jrp_installed);
+        (steps.iter().position(|s| *s == self.step), steps.len())
+    }
+}

@@ -347,3 +347,47 @@ impl Flow {
         Effect::Finished(success)
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElementAction {
+    Unsupported,
+    Continue,
+    Retry,
+    Install,
+}
+impl ElementAction {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Unsupported => "onboarding.element.unsupported",
+            Self::Continue => "onboarding.continue",
+            Self::Retry => "onboarding.retry",
+            Self::Install => "onboarding.element.installAndContinue",
+        }
+    }
+}
+impl Flow {
+    /// 설치가 필요한 Linux에서는 Element를 제공하지 않는다. 기존 설치는 그대로 진행한다.
+    pub fn element_action(
+        &self,
+        game: &Installation,
+        platform: crate::Platform,
+        locked: bool,
+    ) -> (ElementAction, bool) {
+        use ElementAction::*;
+        let retry = self.failed == Some(Key::Element);
+        let ready = installed(game, Key::Element).is_some() && !retry;
+        let action = if ready {
+            Continue
+        } else if platform == crate::Platform::Linux {
+            Unsupported
+        } else if retry {
+            Retry
+        } else {
+            Install
+        };
+        (
+            action,
+            !locked && action != Unsupported && (ready || (game.installed && !game.game_running)),
+        )
+    }
+}

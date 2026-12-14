@@ -175,10 +175,57 @@ fn installs_element_alone_on_the_all_in_one_route_and_leaves_the_effect_remover_
         walk(at(Route), &[Choose(R::Element), Next]).step,
         ElementKeys
     );
+    use amm_models::{
+        Platform,
+        onboarding::{
+            element::SavedKeys,
+            keys::{KeyEditor, KeyViewerStyle::*},
+        },
+    };
+    let mut saved = SavedKeys::default();
+    let (tab, keys, foot) = saved.seed().unwrap();
+    assert_eq!(foot, "foot-0k");
+    saved.tab = Some(tab.into());
+    saved.layouts.insert(tab.into(), keys);
+    let mut e = KeyEditor::open(saved.merged(), None);
+    e.select(8);
+    assert_eq!(e.active().unwrap().label, "leftThumb");
+    e.capture("KeyV", false, Platform::Macos);
+    e.style(Key16);
+    assert_eq!(e.draft.layouts[&Key16].len(), 16);
+    e.style(Key10);
+    let (tab, keys) = e.save_hand().unwrap();
+    assert_eq!(tab, "hand-10k");
+    assert_eq!(
+        keys,
+        [
+            "TAB",
+            "1",
+            "2",
+            "E",
+            "P",
+            "EQUALS",
+            "BACKSPACE",
+            "BACKSLASH",
+            "V",
+            "21"
+        ]
+    );
+    saved.layouts.insert(tab.into(), keys);
+    let e = KeyEditor::open(saved.merged(), Some(&e));
+    assert_eq!(e.draft.layouts[&Key10][8], "V");
+    assert_eq!(walk(at(ElementKeys), &[Next, Back]).step, ElementKeys);
     assert!(!R::Element.more(true).contains(&Mod::Effects));
 }
 #[test]
 fn offers_to_continue_without_alpha_until_a_completed_alpha_update_is_detected() {
+    let mut g = amm_models::installation::Installation::from(
+        amm_models::engine::parse(serde_json::json!({"ok":true,"detected":true})).unwrap(),
+    );
+    assert!(!ready(Some(&g), false));
+    g.alpha_installed = true;
+    assert!(ready(Some(&g), false) && !ready(Some(&g), true));
+    assert_eq!(at(Alpha).progress(true, false).0, Some(2));
     assert_eq!(walk(at(Experience), &[New]).step, Alpha);
     assert_eq!(walk(at(Alpha), &[Next]).step, Installation);
 }
