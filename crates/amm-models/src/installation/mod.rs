@@ -171,3 +171,8 @@ pub fn describe_update(current: Option<&str>, next: Option<&str>) -> String {
         n.into()
     }
 }
+mod manager;
+pub use manager::*;
+pub mod launch;
+pub mod overview;
+pub mod umm;
