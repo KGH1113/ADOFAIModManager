@@ -38,12 +38,16 @@ fn legacy_appimage(installed: Option<LinuxPackage>, mounted: bool) -> bool {
     mounted && installed.is_none()
 }
 
-#[test]
-fn only_unmarked_legacy_mounts_need_migration() {
-    assert!(legacy_appimage(None, true));
-    assert!(!legacy_appimage(None, false));
-    for package in [LinuxPackage::AppImage, LinuxPackage::Deb, LinuxPackage::Rpm] {
-        assert!(!legacy_appimage(Some(package), true));
+#[cfg(test)]
+mod tests {
+    use super::{LinuxPackage, legacy_appimage};
+    #[test]
+    fn only_unmarked_legacy_mounts_need_migration() {
+        assert!(legacy_appimage(None, true));
+        assert!(!legacy_appimage(None, false));
+        for package in [LinuxPackage::AppImage, LinuxPackage::Deb, LinuxPackage::Rpm] {
+            assert!(!legacy_appimage(Some(package), true));
+        }
     }
 }
 
