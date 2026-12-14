@@ -4,6 +4,7 @@
 use serde_json::Value;
 use std::path::Path;
 
+mod leveldb;
 mod webkit;
 mod webview2;
 
@@ -60,13 +61,23 @@ pub struct SteamAccount {
 /// This performs blocking I/O. Call it off the UI thread on first run.
 pub fn read() -> Option<LegacyData> {
     if cfg!(target_os = "macos") {
-        let root = dirs::home_dir()?.join("Library/WebKit").join(IDENTIFIER);
+        let root = std::env::home_dir()?
+            .join("Library/WebKit")
+            .join(IDENTIFIER);
         webkit::read(&root.join("WebsiteData"))
     } else if cfg!(target_os = "windows") {
-        let root = dirs::data_local_dir()?.join(IDENTIFIER);
+        let root = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+        if !root.is_absolute() {
+            return None;
+        }
+        let root = root.join(IDENTIFIER);
         webview2::read(&root.join("EBWebView/Default/Local Storage/leveldb"))
     } else if cfg!(target_os = "linux") {
-        webkit::read(&dirs::data_local_dir()?.join(IDENTIFIER))
+        let root = std::env::var_os("XDG_DATA_HOME")
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| std::env::home_dir().map(|home| home.join(".local/share")))?;
+        webkit::read(&root.join(IDENTIFIER))
     } else {
         None
     }
