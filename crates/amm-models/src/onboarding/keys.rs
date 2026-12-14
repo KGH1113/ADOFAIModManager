@@ -398,3 +398,9 @@ impl KeyEditor {
         complete(style,keys).then(||json!({"action":"savejrpkeys","gamePath":path,"keyBindings":keys,"keyViewerStyle":style}))
     }
 }
+
+/// 단축키 미리보기의 60fps 기준 누름 구간. 입력 대기 중에는 모두 해제한다.
+pub fn shortcut_pressed(seconds: f64, listening: bool, modifier: bool) -> bool {
+    let start = if modifier { 160. } else { 177. };
+    !listening && (start / 60. ..201. / 60.).contains(&seconds)
+}

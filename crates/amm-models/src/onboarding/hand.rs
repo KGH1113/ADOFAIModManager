@@ -100,7 +100,7 @@ static RIG: LazyLock<Rig> = LazyLock::new(|| {
         *j = rest(*j)
     }
     let mut vertices = Vec::new();
-    for (i, p) in g.positions.chunks_exact(3).enumerate() {
+    for (i, p) in g.positions.as_chunks::<3>().0.iter().enumerate() {
         let position = canonical(from_fn(|n| p[n] / g.position_scale));
         let n = &g.normals[i * 3..];
         let normal = unit([-n[2], n[1], n[0]]);
@@ -362,7 +362,7 @@ pub fn pose(values: &[f64], highlights: &[f64], accent: Vector) -> Pose {
     let eye = add(VIEW.target, scale(VIEW.camera, VIEW.distance));
     let projected: Vec<_> = skin.positions.iter().copied().map(project).collect();
     let mut faces = vec![];
-    for (id, tri) in RIG.indices.chunks_exact(3).enumerate() {
+    for (id, tri) in RIG.indices.as_chunks::<3>().0.iter().enumerate() {
         let [a, b, c] = [tri[0], tri[1], tri[2]];
         let sum = |vs: &[Vector]| add(add(vs[a], vs[b]), vs[c]);
         let normal = unit(sum(&skin.normals));
