@@ -63,8 +63,7 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
-        let preview =
-            cfg!(debug_assertions) && std::env::var("AMM_PREVIEW").as_deref() == Ok("launch");
+        let preview = pages::installation::preview_enabled();
         let mut shell = Self {
             prefs,
             locale,
@@ -109,7 +108,7 @@ impl Shell {
                 Timer::after(Duration::from_secs(2)).await;
                 if this
                     .update_in(cx, |s, w, cx| {
-                        if w.is_window_active() || s.launch.in_progress() {
+                        if w.is_window_active() || s.launch_pending() {
                             s.poll(cx);
                         }
                     })
@@ -145,6 +144,7 @@ impl Shell {
         self.busy.is_some() || self.pending_import
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.installation.navigating();
         self.page = page;
         self.launch.popover = false;
         cx.notify();
@@ -264,13 +264,21 @@ impl Shell {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke.key;
         let m = event.keystroke.modifiers;
+        if !self.settings_open && self.installation.modal() {
+            if key == "escape" {
+                self.installation.escape(self.busy.is_some());
+                cx.notify();
+            }
+            return;
+        }
         if key == "escape" {
+            self.installation.escape(self.busy.is_some());
             self.settings_open = false;
             self.launch.dismiss();
             cx.notify();
         } else if (m.platform || m.control) && !m.alt && !m.shift {
             match key.as_str() {
-                "," => {
+                "," if !self.launch.confirm => {
                     self.settings_open = true;
                     cx.notify();
                 }
@@ -293,6 +301,7 @@ impl Shell {
 }
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.installation_tick(window, cx);
         let mut root = div()
             .id("root")
             .track_focus(&self.focus)
@@ -321,10 +330,14 @@ impl Render for Shell {
                 Page::Logs => pages::logs::render(self, window, cx),
             };
             root = root.child(
-                row()
-                    .size_full()
-                    .child(self.sidebar(cx))
-                    .child(column().h_full().flex_1().min_w_0().child(page)),
+                row().size_full().child(self.sidebar(cx)).child(
+                    column()
+                        .h_full()
+                        .flex_1()
+                        .min_w_0()
+                        .child(column().min_h_0().flex_1().child(page))
+                        .children(pages::installation::status_bar(self, cx)),
+                ),
             );
         }
         #[cfg(target_os = "macos")]
@@ -341,12 +354,10 @@ impl Render for Shell {
                     }),
             );
         }
-        if self.launch.popover {
+        if self.launch.popover && self.option_warning() {
             root = root.child(self.launch_note(cx));
         }
-        if self.launch.confirm {
-            root = root.child(self.launch_confirmation(cx));
-        }
+        root = root.children(pages::installation::overlay(self, window, cx));
         if self.settings_open {
             root = root.child(pages::settings::render(self, window, cx));
         }
