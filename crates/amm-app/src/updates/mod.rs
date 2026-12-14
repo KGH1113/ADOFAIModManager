@@ -84,6 +84,10 @@ fn route() -> Option<std::net::IpAddr> {
 }
 
 impl State {
+    pub(crate) fn running(&self, cx: &App) -> String {
+        self.controller.read(cx).view().running.to_string()
+    }
+
     pub(crate) fn new(
         backend: Arc<Runtime>,
         prefs: &Settings,
@@ -174,7 +178,8 @@ impl State {
         self.notes_open = false;
         self.preview = match self.preview.as_deref() {
             Some("62-download") => Some("63-downloading".into()),
-            Some("62-ready" | "62-notes" | "62-linux") => Some("63-ready".into()),
+            Some("62-ready" | "62-notes") => Some("63-ready".into()),
+            Some("62-linux") => Some("63-linux".into()),
             _ => None,
         };
         self.controller.update(cx, AppUpdates::defer);

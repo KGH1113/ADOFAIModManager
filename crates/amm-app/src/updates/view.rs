@@ -50,7 +50,7 @@ impl State {
                 "62-installing" => (Phase::Installing, "updates.installing"),
                 "62-error" | "63-check-error" => (Phase::Error, "updates.error"),
                 "63-retry" => (Phase::Ready, "updates.error"),
-                "62-ready" | "62-linux" | "62-notes" | "63-ready" | "63-settings" => {
+                "62-ready" | "62-linux" | "62-notes" | "63-ready" | "63-settings" | "63-linux" => {
                     (Phase::Ready, "updates.ready")
                 }
                 "61-unchecked" => (Phase::Idle, "updates.hint"),
@@ -239,7 +239,14 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
 
 pub(crate) fn settings(s: &Shell, cx: &Context<Shell>) -> Div {
     let d = s.updates.display(cx);
-    let status = muted(message(s, d.status, d.version.as_deref())).text_size(u(12.));
+    let mut status = message(s, d.status, d.version.as_deref());
+    if d.phase == Phase::Ready
+        && (super::PACKAGE.installed.is_some() || s.updates.preview.as_deref() == Some("63-linux"))
+    {
+        status.push('\n');
+        status.push_str(&s.t("updates.confirmAdmin"));
+    }
+    let status = muted(status).text_size(u(12.)).line_height(u(18.));
     let mut body = column()
         .w_full()
         .items_start()

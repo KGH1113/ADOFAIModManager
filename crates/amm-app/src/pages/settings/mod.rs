@@ -1,5 +1,5 @@
 use crate::{
-    PRODUCT, app_version,
+    PRODUCT,
     shell::Shell,
     ui::{theme::*, *},
     updates,
@@ -120,7 +120,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .child(
                     section()
                         .child(PRODUCT)
-                        .child(muted(app_version().to_string()).text_size(u(12.))),
+                        .child(muted(s.updates.running(cx)).text_size(u(12.))),
                 )
                 .child(muted(s.t("settings.aboutHint")).text_size(u(12.))),
         )
