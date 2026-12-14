@@ -24,19 +24,20 @@ internal static class PayloadChecks
 
     private static void CheckUpgrades(Action<bool, string> check)
     {
-        var payload = new BundledPayload(new(0, 33, 5, 0), new(2, 4, 3, 0));
+        var payload = new BundledPayload(new(0, 34, 2, 0), new(2, 4, 3, 0));
         InstallStatus Installed(string? manager, string? harmony, bool installed = true) =>
             new() { ManagerInstalled = installed, ManagerVersion = manager, HarmonyVersion = harmony };
 
         check(payload.Upgrades(Installed("0.32.5.0", "2.3.6.0")), "UMM 0.32.5 from earlier AMM versions needs an update");
         check(payload.Upgrades(Installed("0.33.3.0", "2.3.6.0")), "UMM 0.33.3 from the official installer needs an update");
-        check(!payload.Upgrades(Installed("0.33.5.0", "2.4.3.0")), "The bundled versions need no update");
-        check(!payload.Upgrades(Installed("0.34.0.0", "2.4.4.0")), "A newer UMM and Harmony are never downgraded by the prompt");
-        check(payload.Upgrades(Installed("0.33.5.0", "2.3.6.0")), "UMM 0.33.5 with an older Harmony swapped in needs an update");
-        check(payload.Upgrades(Installed("0.33.5.0", null)), "A missing Harmony needs an update");
+        check(payload.Upgrades(Installed("0.33.5.0", "2.4.3.0")), "UMM 0.33.5 from AMM 0.3.0 and 0.3.1 needs an update");
+        check(!payload.Upgrades(Installed("0.34.2.0", "2.4.3.0")), "The bundled versions need no update");
+        check(!payload.Upgrades(Installed("0.35.0.0", "2.4.4.0")), "A newer UMM and Harmony are never downgraded by the prompt");
+        check(payload.Upgrades(Installed("0.34.2.0", "2.3.6.0")), "UMM 0.34.2 with an older Harmony swapped in needs an update");
+        check(payload.Upgrades(Installed("0.34.2.0", null)), "A missing Harmony needs an update");
         check(payload.Upgrades(Installed("unreadable", "2.4.3.0")), "An unreadable UnityModManager.dll needs an update");
         check(!payload.Upgrades(Installed(null, null, installed: false)), "A game without UMM gets the install action instead");
-        check(!new BundledPayload(new(0, 33, 5, 0), null).Upgrades(Installed("0.32.5.0", "2.3.6.0")),
+        check(!new BundledPayload(new(0, 34, 2, 0), null).Upgrades(Installed("0.32.5.0", "2.3.6.0")),
             "No update is offered when the app's own payload is incomplete");
     }
 

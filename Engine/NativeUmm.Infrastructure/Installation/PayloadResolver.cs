@@ -9,7 +9,7 @@ namespace NativeUmm.Infrastructure.Installation;
 
 internal static class PayloadResolver
 {
-    // UnityModManager 0.33.5 is built against Harmony 2.4.3. Harmony 2.3 builds lack the
+    // UnityModManager 0.34.2 is built against Harmony 2.4.3. Harmony 2.3 builds lack the
     // MethodCreator internals that 2.4-era mods patch, and Harmony 3 is a new major ABI.
     private static readonly Version MinimumHarmonyVersion = new(2, 4, 3, 0);
 

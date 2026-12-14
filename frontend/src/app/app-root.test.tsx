@@ -218,7 +218,7 @@ describe("desktop user journeys", () => {
     const user = userEvent.setup();
     const toast = await screen.findByRole("status", { name: "UMM update" });
     expect(within(toast).getByText("A UMM update is available")).toBeTruthy();
-    expect(within(toast).getByText("0.32.5 → 0.33.5")).toBeTruthy();
+    expect(within(toast).getByText("0.32.5 → 0.34.2")).toBeTruthy();
     await user.click(within(toast).getByRole("button", { name: "Update" }));
     await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update", { elevated: false }));
     expect(await screen.findByText("UMM is up to date")).toBeTruthy();
@@ -235,7 +235,7 @@ describe("desktop user journeys", () => {
     act(() => usePreferences.setState({ page: "install" }));
     await waitFor(() => expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull());
     expect(await screen.findByRole("heading", { name: "UMM needs an update." })).toBeTruthy();
-    expect(screen.getByText(/New version 0\.33\.5/)).toBeTruthy();
+    expect(screen.getByText(/New version 0\.34\.2/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Update UMM" }));
     await waitFor(() => expect(execute).toHaveBeenCalledWith(path, "update", { elevated: false }));
     await screen.findByRole("button", { name: "Reinstall" });
@@ -645,7 +645,7 @@ describe("desktop user journeys", () => {
         "/Preview/ADanceOfFireAndIce.app/Contents/Resources/Data/Managed/UnityModManager/0Harmony.dll",
       ),
     ).toBeTruthy();
-    expect(within(dialog).getByText("UMM update 0.32.5 → 0.33.5")).toBeTruthy();
+    expect(within(dialog).getByText("UMM update 0.32.5 → 0.34.2")).toBeTruthy();
     expect(within(dialog).getByText(/^AMM 0\.2\.1 · macOS aarch64 · /)).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Open game folder" }));
     expect(reveal).toHaveBeenCalledWith("/Preview");

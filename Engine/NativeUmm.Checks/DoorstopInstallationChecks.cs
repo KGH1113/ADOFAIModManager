@@ -372,8 +372,8 @@ internal static class DoorstopInstallationChecks
             "run.sh keeps Doorstop off while an older assembly patch still starts UMM");
 
         var bundled = PayloadChecks.Bundled();
-        check(installer.ReadStatus(game) is { ManagerVersion: "0.33.5.0", HarmonyVersion: "2.4.3.0" } fresh && !bundled.Upgrades(fresh),
-            "A fresh install reads UMM 0.33.5 with Harmony 2.4.3 and Doorstop, and needs no UMM update");
+        check(installer.ReadStatus(game) is { ManagerVersion: "0.34.2.0", HarmonyVersion: "2.4.3.0" } fresh && !bundled.Upgrades(fresh),
+            "A fresh install reads UMM 0.34.2 with Harmony 2.4.3 and Doorstop, and needs no UMM update");
         File.Copy(PayloadChecks.FakeHarmony(Path.Combine(root, "left-harmony"), "abi-2.3", new(2, 3, 6, 0)),
             Path.Combine(game.ManagerPath, "0Harmony.dll"), overwrite: true);
         check(bundled.Upgrades(installer.ReadStatus(game)),
