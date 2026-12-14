@@ -1,9 +1,9 @@
 use crate::LinuxPackage;
 use gpui::{App, AsyncApp};
 use gpui_updater::{
-    Artifact, CancelToken, CodeSigning, DriverEvent, DriverEvents, EngineConfig, Error,
-    HttpOptions, Release, Result, StaticManifestSource, UpdateDriver, UpdateEngine, Verification,
-    Version, VersionBinding, verify,
+    CancelToken, CodeSigning, DriverEvent, DriverEvents, EngineConfig, Error, HttpOptions, Release,
+    Result, StaticManifestSource, UpdateDriver, UpdateEngine, Verification, Version,
+    VersionBinding, verify,
 };
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -126,7 +126,10 @@ struct Job {
     channel: Channel,
     engine: UpdateEngine<StaticManifestSource>,
     cancel: CancelToken,
-    verified: OnceLock<Artifact>,
+    #[cfg(windows)]
+    verified: OnceLock<std::path::PathBuf>,
+    #[cfg(not(windows))]
+    verified: OnceLock<gpui_updater::Artifact>,
     _dir: tempfile::TempDir,
 }
 
@@ -136,6 +139,8 @@ impl Job {
             downloaded: 0,
             total: Some(release.asset.size),
         });
+        #[cfg(windows)]
+        let _guard = crate::windows::begin_download(self._dir.path())?;
         let mut last = Instant::now();
         let artifact =
             self.engine
@@ -145,6 +150,8 @@ impl Job {
                         last = Instant::now();
                     }
                 })?;
+        #[cfg(windows)]
+        let artifact = crate::windows::stage_verified(self._dir.path(), artifact.path())?;
         self.verified
             .set(artifact)
             .map_err(|_| Error::Install("duplicate download".into()))?;
@@ -156,10 +163,11 @@ impl Job {
             .verified
             .get()
             .ok_or_else(|| Error::Install("no verified download".into()))?;
+        let file: &std::path::Path = artifact.as_ref();
         // A deferred download may have sat on disk for hours. Recheck the
         // digest from the signed manifest immediately before use.
         verify::verify_sha256(
-            artifact.path(),
+            file,
             release
                 .sha256
                 .as_deref()
@@ -174,10 +182,10 @@ impl Job {
             LinuxPackage::AppImage => {
                 self.engine.install(artifact)?;
             }
-            package => crate::linux::install(package, artifact.path())?,
+            package => crate::linux::install(package, file)?,
         }
         #[cfg(target_os = "windows")]
-        crate::windows::handoff(self._dir.path(), artifact.path(), |installer| {
+        crate::windows::handoff(self._dir.path(), file, |installer| {
             std::process::Command::new(installer)
                 .args(["/P", "/UPDATE", "/R"])
                 .spawn()
@@ -282,6 +290,12 @@ impl UpdateDriver for Driver {
 
     fn cancel(&mut self) {
         self.job.cancel.cancel();
+        // A stalled body read can outlive GPUI shutdown. Unlink the partial
+        // immediately as well as letting the engine observe cancellation.
+        #[cfg(windows)]
+        if self.job.verified.get().is_none() {
+            crate::windows::remove_partial(self.job._dir.path());
+        }
     }
 
     fn relaunch(&mut self) {

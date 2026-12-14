@@ -165,6 +165,39 @@ class Fixture {
     Assert-Equal ([IO.File]::ReadAllText("$dest\UMMPayload\payload.dll")) 'new' 'subsequent update'
     Assert-Equal @(Get-ChildItem $dest -Force -Filter '*.tmp*').Count 0 'stage after retry'
     Write-Output 'Passed locked engine rollback, staging cleanup and retry'
+
+    $old = "$root\updates\amm-nsis-hFpbQV2MgQSo2SqW"
+    $partial = "$root\updates\amm-nsis-1234567890abcdef"
+    $ready = "$root\updates\amm-nsis-0123456789abcdef"
+    $active = "$root\updates\amm-nsis-A123456789abcdef"
+    $other = "$root\updates\amm-nsis-unrelated"
+    $junction = "$root\updates\amm-nsis-abcdefghijklmnop"
+    $name = 'ADOFAI.Mod.Manager_0.4.1_x64-setup.exe'
+    foreach ($stage in $old, $partial, $active, $other) {
+        New-Item -ItemType Directory -Path "$stage\download" -Force | Out-Null
+        [IO.File]::WriteAllText("$stage\download\$name", 'partial')
+    }
+    New-Item -ItemType Directory -Path "$ready\download", $junction -Force | Out-Null
+    New-Item -ItemType Junction -Path "$junction\download" -Target "$other\download" | Out-Null
+    [IO.File]::WriteAllText("$ready\verified-setup.exe", 'verified')
+    [IO.File]::WriteAllText("$ready\download\unrelated.exe", 'unrelated')
+    [IO.File]::WriteAllText("$partial\download.lock", 'stale')
+    $lock = [IO.File]::Open("$active\download.lock", 'CreateNew', 'Write', 'None')
+    try {
+        Invoke-Setup "$dest\uninstall.exe" '/S'
+        for ($i = 0; $i -lt 100 -and (Test-Path $uninstall); $i++) { Start-Sleep -Milliseconds 100 }
+        Assert-Equal (Test-Path $uninstall) $false 'uninstall completion'
+        Assert-Equal (Test-Path $old) $false 'legacy interrupted transfer'
+        Assert-Equal (Test-Path $partial) $false 'interrupted transfer with released lock'
+        Assert-Equal (Test-Path "$active\download\$name") $true 'active transfer'
+        Assert-Equal (Test-Path "$other\download\$name") $true 'unrelated transfer and junction'
+        Assert-Equal (Test-Path "$ready\download\unrelated.exe") $true 'unrelated file'
+        Assert-Equal ([IO.File]::ReadAllText("$ready\verified-setup.exe")) 'verified' 'pending consent'
+    } finally {
+        $lock.Dispose()
+        [IO.Directory]::Delete("$junction\download")
+    }
+    Write-Output 'Passed interrupted download cleanup and consent protection'
 } finally {
     if (Test-Path $base) { Remove-Item -Recurse -Force $base }
     if (Test-Path $root) { Remove-Item -Recurse -Force $root }

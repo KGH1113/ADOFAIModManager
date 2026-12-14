@@ -17,6 +17,7 @@ SetCompressor /SOLID lzma
   !define MENU "${TEST_ROOT}\Menu.lnk"
   !define DESKTOP_LINK "${TEST_ROOT}\Desktop.lnk"
   !define DEFAULT_DIR "${TEST_ROOT}\Default"
+  !define UPDATE_TEMP "${TEST_ROOT}\updates"
 !else
 !define KEY "Software\kgh\${PRODUCT}"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
@@ -24,6 +25,7 @@ SetCompressor /SOLID lzma
 !define MENU "$SMPROGRAMS\${PRODUCT}.lnk"
 !define DESKTOP_LINK "$DESKTOP\${PRODUCT}.lnk"
 !define DEFAULT_DIR "$LOCALAPPDATA\${PRODUCT}"
+!define UPDATE_TEMP "$TEMP"
 !endif
 !define PROGID "UMM Mod Archive"
 !define MUI_ICON "${FILES}\AMM.ico"
@@ -275,8 +277,64 @@ Function un.DeleteOwnedShortcut
   done:
 FunctionEnd
 
+; Match the Rust updater's private staging names. Only download\ contains
+; incomplete bodies. A verified installer awaiting consent is outside it.
+; Never recurse into Temp or follow directory junctions/reparse points.
+Function un.CleanPartialDownloads
+  FindFirst $0 $1 "${UPDATE_TEMP}\amm-nsis-????????????????"
+  stage:
+    StrCmp $1 "" done
+    StrLen $3 $1
+    StrCmp $3 25 0 nextStage
+    StrCpy $3 $1 "" 9
+    System::Call 'shlwapi::StrSpnW(w r3, w "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") i.r4'
+    StrCmp $4 16 0 nextStage
+    StrCpy $2 "${UPDATE_TEMP}\$1"
+    System::Call 'kernel32::GetFileAttributesW(w r2) i.r3'
+    IntOp $3 $3 & 0x410
+    StrCmp $3 16 0 nextStage
+
+    ; Live transfers hold this file without delete sharing. Pre-W6
+    ; installers left no marker and can be reclaimed after WaitForExit.
+    IfFileExists "$2\download.lock" 0 inspect
+    ClearErrors
+    Delete "$2\download.lock"
+    IfErrors nextStage
+  inspect:
+    System::Call 'kernel32::GetFileAttributesW(w "$2\download") i.r3'
+    IntOp $3 $3 & 0x410
+    StrCmp $3 16 0 emptyStage
+    FindFirst $4 $5 "$2\download\ADOFAI.Mod.Manager_*_x64-setup.exe"
+  file:
+    StrCmp $5 "" endFiles
+    StrCpy $6 $5 -14
+    StrCpy $6 $6 "" 19
+    StrLen $7 $6
+    System::Call 'shlwapi::StrSpnW(w r6, w "0123456789.") i.r8'
+    StrCmp $7 $8 0 nextFile
+    System::Call 'kernel32::GetFileAttributesW(w "$2\download\$5") i.r3'
+    IntOp $3 $3 & 0x410
+    StrCmp $3 0 0 nextFile
+    Delete "$2\download\$5"
+  nextFile:
+    FindNext $4 $5
+    Goto file
+  endFiles:
+    FindClose $4
+    RMDir "$2\download"
+  emptyStage:
+    RMDir "$2"
+  nextStage:
+    FindNext $0 $1
+    Goto stage
+  done:
+    FindClose $0
+    ClearErrors
+FunctionEnd
+
 Section "Uninstall"
   Call un.WaitForExit
+  Call un.CleanPartialDownloads
   Push "${MENU}"
   Call un.DeleteOwnedShortcut
   Push "${DESKTOP_LINK}"
