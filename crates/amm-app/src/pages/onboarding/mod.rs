@@ -194,9 +194,9 @@ fn finish(s: &mut Shell, cx: &mut Context<Shell>) {
     );
 }
 
-fn platform(s: &Shell) -> Platform {
+fn platform(_shell: &Shell) -> Platform {
     #[cfg(debug_assertions)]
-    if let Some(p) = s.onboarding.preview_platform {
+    if let Some(p) = _shell.onboarding.preview_platform {
         return p;
     }
     if cfg!(target_os = "macos") {
