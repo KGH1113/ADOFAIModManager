@@ -1,5 +1,7 @@
 //! The shell provides preferences, UI activity and connectivity. AppUpdates owns
 //! all deadlines, periodic checks, verification and the native install guard.
+mod notes;
+mod settings;
 mod view;
 use crate::shell::Shell;
 use amm_core::{
@@ -8,8 +10,9 @@ use amm_core::{
 };
 use amm_update::{AppUpdates, Busy, LinuxPackage, Phase};
 use gpui::{prelude::*, *};
+pub(crate) use settings::{Control, activate_control, controls, settings};
 use std::{net::UdpSocket, sync::Arc, time::Duration};
-pub(crate) use view::{banner, blocking, migration, settings};
+pub(crate) use view::{banner, blocking, migration};
 
 pub(crate) struct State {
     controller: Entity<AppUpdates>,

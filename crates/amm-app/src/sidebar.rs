@@ -36,24 +36,7 @@ impl Shell {
             let selected = page == self.page;
             let fg = if selected { PRIMARY_TEXT } else { MUTED };
             bar = bar.child(
-                row()
-                    .id(("nav", idx))
-                    .cursor_pointer()
-                    .h(u(40.))
-                    .gap(u(10.))
-                    .px(u(12.))
-                    .rounded(u(CONTROL_RADIUS))
-                    .text_color(rgb(fg))
-                    .when_else(
-                        selected,
-                        |e| e.bg(rgb(PRIMARY)).font_weight(FontWeight::SEMIBOLD),
-                        |e| {
-                            e.hover(|s| s.bg(rgb(ACCENT)).text_color(rgb(FOREGROUND)))
-                                .font_weight(FontWeight::MEDIUM)
-                        },
-                    )
-                    .child(icon(glyph, 19., fg))
-                    .child(self.t(label))
+                sidebar_item(("nav", idx), selected, icon(glyph, 19., fg), self.t(label))
                     .on_click(cx.listener(move |s, _, _, cx| s.navigate(page, cx))),
             );
         }

@@ -347,26 +347,10 @@ fn mod_row(
     let enabled = can_change(s);
     let ink = if item.enabled { FOREGROUND } else { MUTED };
     let toggle = item.clone();
-    let checkbox = row()
-        .id(("toggle-mod", i))
-        .flex_shrink_0()
-        .size(u(16.))
-        .justify_center()
-        .rounded(u(2.))
+    let checkbox = checkbox(("toggle-mod", i), item.enabled, enabled)
         .tooltip(tooltip(
             s.locale.format("mods.enable", &[("name", &item.name)]),
         ))
-        .when_else(
-            item.enabled,
-            |e| {
-                e.bg(rgb(if enabled { PRIMARY } else { MUTED })).child(icon(
-                    "check",
-                    15.,
-                    PRIMARY_TEXT,
-                ))
-            },
-            |e| e.bg(rgb(0x3b3b3b)).border_1().border_color(rgb(0x858585)),
-        )
         .when_else(
             enabled,
             |e| {

@@ -8,8 +8,9 @@ use amm_update::{CONFIRM_DESCRIPTION_KEY, CONFIRM_TITLE_KEY, LATER_KEY, NOTES_KE
 use gpui::{prelude::*, *};
 use std::sync::{Arc, LazyLock};
 
-const LAST_APPIMAGE: &str = "0.2.6";
-const DOWNLOAD_PAGE: &str = "https://github.com/KGH1113/ADOFAIModManager/releases/latest";
+pub(super) const LAST_APPIMAGE: &str = "0.2.6";
+pub(super) const DOWNLOAD_PAGE: &str =
+    "https://github.com/KGH1113/ADOFAIModManager/releases/latest";
 static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
@@ -19,65 +20,85 @@ static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
 
 pub(super) struct Display<'a> {
     pub(super) phase: Phase,
-    status: &'static str,
+    pub(super) status: &'static str,
     action: &'static str,
-    enabled: bool,
+    pub(super) enabled: bool,
+    pub(super) progress: Option<(u64, Option<u64>)>,
     admin: Option<&'static str>,
-    version: Option<String>,
-    notes: Option<&'a str>,
+    pub(super) version: Option<String>,
+    pub(super) notes: Option<&'a str>,
 }
 
 impl State {
-    pub(crate) fn has_notes(&self, cx: &App) -> bool {
-        self.display(cx).notes.is_some()
-    }
     pub(super) fn display<'a>(&self, cx: &'a App) -> Display<'a> {
         let view = self.controller.read(cx).view();
-        let mut display = Display {
+        #[cfg(debug_assertions)]
+        if let Some(p) = self.preview.as_deref() {
+            return Display::fixture(p, &view.language, view.busy != Default::default());
+        }
+        Display {
             phase: view.phase,
             status: view.status_key(),
             action: view.action_key(),
             enabled: view.can_restart() || view.can_check(),
+            progress: view.progress,
             admin: view.admin_warning_key(),
             version: view.available.as_ref().map(ToString::to_string),
             notes: view.notes.as_deref().filter(|s| !s.trim().is_empty()),
-        };
-        // Screenshot fixtures only. They have no installer and make no feed requests.
-        if let Some(p) = self.preview.as_deref() {
-            let (phase, status) = match p {
-                "62-hold" | "61-checking" => (Phase::Checking, "updates.checking"),
-                "62-download" | "63-downloading" => (Phase::Downloading, "updates.downloading"),
-                "62-installing" => (Phase::Installing, "updates.installing"),
-                "62-error" | "63-check-error" => (Phase::Error, "updates.error"),
-                "63-retry" => (Phase::Ready, "updates.error"),
-                "62-ready" | "62-linux" | "62-notes" | "63-ready" | "63-settings" | "63-linux" => {
-                    (Phase::Ready, "updates.ready")
-                }
-                "61-unchecked" => (Phase::Idle, "updates.hint"),
-                _ => (Phase::Idle, "updates.current"),
-            };
-            display.phase = phase;
-            display.status = status;
-            display.action = match phase {
-                Phase::Ready => "updates.restart",
-                Phase::Error => "updates.retry",
-                _ => "updates.check",
-            };
-            display.enabled = matches!(phase, Phase::Ready | Phase::Idle | Phase::Error)
-                && view.busy == Default::default();
-            if matches!(phase, Phase::Ready | Phase::Downloading | Phase::Installing)
-                || p == "62-error"
-            {
-                display.version = Some("0.3.3".into());
-                display.notes = Some("ADOFAI Mod Manager v0.3.3 · Preview");
-            }
-            display.admin = (p == "62-linux").then_some("updates.confirmAdmin");
         }
-        display
     }
 }
 
-fn message(s: &Shell, key: &str, version: Option<&str>) -> String {
+// Offline screens use the same status card, key bindings and lock rules.
+#[cfg(any(test, debug_assertions))]
+impl Display<'static> {
+    pub(super) fn fixture(scene: &str, language: &str, busy: bool) -> Self {
+        let (phase, status) = match scene {
+            "62-hold" | "61-checking" => (Phase::Checking, "updates.checking"),
+            "62-download" | "63-downloading" | "61-download" | "61-unknown" | "61-notes" => {
+                (Phase::Downloading, "updates.downloading")
+            }
+            "62-installing" | "61-installing" => (Phase::Installing, "updates.installing"),
+            "62-error" | "63-check-error" | "61-error" => (Phase::Error, "updates.error"),
+            "63-retry" | "61-retry" => (Phase::Ready, "updates.error"),
+            "62-ready" | "62-linux" | "62-notes" | "63-ready" | "63-settings" | "63-linux"
+            | "61-ready" | "61-locked" | "61-linux" | "61-empty" => (Phase::Ready, "updates.ready"),
+            "61-unchecked" => (Phase::Idle, "updates.hint"),
+            _ => (Phase::Idle, "updates.current"),
+        };
+        let available = matches!(phase, Phase::Downloading | Phase::Ready | Phase::Installing)
+            || scene == "62-error";
+        let action = match phase {
+            Phase::Ready => "updates.restart",
+            Phase::Error => "updates.retry",
+            _ => "updates.check",
+        };
+        const KO: &str = "- Tauri 대신 네이티브 GPUI로 다시 만들었어요.\n- Linux AppImage를 다시 지원해요.\n- 업데이트 창이 저장한 언어로 표시돼요.";
+        const EN: &str = "- Native **GPUI** interface\n- Linux AppImage support\n- Update dialogs use your saved language.";
+        static LONG_KO: LazyLock<String> = LazyLock::new(|| format!("{KO}\n").repeat(8));
+        static LONG_EN: LazyLock<String> = LazyLock::new(|| format!("{EN}\n").repeat(8));
+        let notes = match (scene, language) {
+            ("61-notes", "ko") => LONG_KO.as_str(),
+            ("61-notes", _) => LONG_EN.as_str(),
+            (_, "ko") => KO,
+            _ => EN,
+        };
+        Self {
+            phase,
+            status,
+            action,
+            enabled: (matches!(phase, Phase::Idle | Phase::Error) && scene != "61-disabled")
+                || (phase == Phase::Ready && !busy && scene != "61-locked"),
+            progress: (phase == Phase::Downloading)
+                .then_some((42, (scene != "61-unknown").then_some(100))),
+            version: available.then(|| "0.3.3".into()),
+            admin: (scene == "62-linux").then_some("updates.confirmAdmin"),
+            notes: (available && scene != "61-empty").then_some(notes),
+        }
+    }
+}
+
+pub(super) fn message(s: &Shell, key: &str, version: Option<&str>) -> String {
     s.locale
         .format(key, &[("version", version.unwrap_or_default())])
 }
@@ -119,7 +140,7 @@ fn action(s: &Shell, d: &Display, confirm: bool, cx: &Context<Shell>) -> Statefu
     )
 }
 
-fn notes(s: &Shell, text: &str, compact: bool, cx: &Context<Shell>) -> Div {
+fn notes(s: &Shell, text: &str, cx: &Context<Shell>) -> Div {
     let open = s.updates.notes_open;
     column()
         .w_full()
@@ -142,10 +163,10 @@ fn notes(s: &Shell, text: &str, compact: bool, cx: &Context<Shell>) -> Div {
                 scroll_area("notes-body")
                     .w_full()
                     .h_auto()
-                    .max_h(u(if compact { 36. } else { 100. }))
+                    .max_h(u(100.))
                     .text_size(u(12.))
                     .line_height(u(18.))
-                    .child(text.to_owned()),
+                    .child(super::notes::render(text)),
             )
         })
 }
@@ -173,7 +194,7 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
                     .when_some(d.admin, |e, key| {
                         e.child(div().text_size(u(13.)).child(s.t(key)))
                     })
-                    .when_some(d.notes, |e, n| e.child(notes(s, n, false, cx)))
+                    .when_some(d.notes, |e, n| e.child(notes(s, n, cx)))
                     .child(
                         row()
                             .justify_end()
@@ -225,6 +246,12 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
             .gap(u(10.))
             .child(
                 muted(message(s, d.status, Some(version)))
+                    .id("open-update-settings")
+                    .cursor_pointer()
+                    .hover(|style| style.text_color(rgb(FOREGROUND)))
+                    .on_click(
+                        cx.listener(|s, _, _, cx| crate::pages::settings::open_updates(s, cx)),
+                    )
                     .text_size(u(12.))
                     .min_w_0()
                     .truncate(),
@@ -233,52 +260,7 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
     )
 }
 
-pub(crate) fn settings(s: &Shell, cx: &Context<Shell>) -> Div {
-    let d = s.updates.display(cx);
-    let mut status = message(s, d.status, d.version.as_deref());
-    if d.phase == Phase::Ready
-        && (super::PACKAGE.installed.is_some() || s.updates.preview.as_deref() == Some("63-linux"))
-    {
-        status.push('\n');
-        status.push_str(&s.t("updates.confirmAdmin"));
-    }
-    let status = muted(status).text_size(u(12.)).line_height(u(18.));
-    let mut body = column()
-        .w_full()
-        .items_start()
-        .gap(u(if s.compact { 8. } else { 12. }));
-    if s.updates.appimage {
-        body = body.child(
-            row()
-                .w_full()
-                .gap(u(12.))
-                .child(
-                    muted(message(s, "migration.settings", Some(LAST_APPIMAGE)))
-                        .flex_1()
-                        .min_w_0()
-                        .text_size(u(12.)),
-                )
-                .child(migration_link(s, true)),
-        );
-    }
-    if s.compact && (d.notes.is_some() || s.updates.appimage) {
-        body = body.child(
-            row()
-                .w_full()
-                .justify_between()
-                .gap(u(8.))
-                .child(status.flex_1().min_w_0())
-                .child(action(s, &d, false, cx)),
-        );
-        body.when_some(d.notes, |e, n| e.child(notes(s, n, true, cx)))
-    } else {
-        body.child(status)
-            .when_some(d.notes, |e, n| e.child(notes(s, n, false, cx)))
-            .child(action(s, &d, false, cx))
-    }
-}
-
-fn migration_link(s: &Shell, small: bool) -> Stateful<Div> {
+pub(super) fn migration_link(s: &Shell, small: bool) -> Stateful<Div> {
     button(
         "migration-link",
         if small {

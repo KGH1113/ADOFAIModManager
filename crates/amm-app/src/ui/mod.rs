@@ -70,6 +70,56 @@ pub fn card() -> Div {
 pub fn scroll_area(id: impl Into<ElementId>) -> Stateful<Div> {
     div().id(id).min_h_0().size_full().overflow_y_scroll()
 }
+
+pub(crate) fn sidebar_item(
+    id: impl Into<ElementId>,
+    selected: bool,
+    glyph: Svg,
+    label: impl IntoElement,
+) -> Stateful<Div> {
+    row()
+        .id(id)
+        .cursor_pointer()
+        .h(u(40.))
+        .gap(u(10.))
+        .px(u(12.))
+        .rounded(u(CONTROL_RADIUS))
+        .when_else(
+            selected,
+            |e| {
+                e.bg(rgb(PRIMARY))
+                    .text_color(rgb(PRIMARY_TEXT))
+                    .font_weight(FontWeight::SEMIBOLD)
+            },
+            |e| {
+                e.text_color(rgb(MUTED))
+                    .hover(|s| s.bg(rgb(ACCENT)).text_color(rgb(FOREGROUND)))
+                    .font_weight(FontWeight::MEDIUM)
+            },
+        )
+        .child(glyph)
+        .child(label)
+}
+
+pub(crate) fn checkbox(id: impl Into<ElementId>, checked: bool, enabled: bool) -> Stateful<Div> {
+    row()
+        .id(id)
+        .flex_shrink_0()
+        .size(u(16.))
+        .justify_center()
+        .rounded(u(2.))
+        .when_else(
+            checked,
+            |e| {
+                e.bg(rgb(if enabled { PRIMARY } else { MUTED })).child(icon(
+                    "check",
+                    15.,
+                    PRIMARY_TEXT,
+                ))
+            },
+            |e| e.bg(rgb(0x3b3b3b)).border_1().border_color(rgb(0x858585)),
+        )
+}
 pub fn page_header(eyebrow: &'static str, title: String, subtitle: String, compact: bool) -> Div {
     row()
         .justify_between()
@@ -326,9 +376,42 @@ pub fn select(
     cx: &mut App,
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
+    select_with_focus(
+        id,
+        labels,
+        selected,
+        SelectLayout::Standard(width),
+        window,
+        cx,
+        on_change,
+    )
+    .0
+}
+
+pub(crate) enum SelectLayout {
+    Standard(f32),
+    Dialog,
+}
+
+/// Dialogs with their own tab order can move focus to the same catalog selector.
+pub(crate) fn select_with_focus(
+    id: &'static str,
+    labels: Vec<String>,
+    selected: usize,
+    layout: SelectLayout,
+    window: &mut Window,
+    cx: &mut App,
+    on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> (Stateful<Div>, FocusHandle) {
     let open = window.use_keyed_state(id, cx, |_, _| false);
     let keyboard = window.use_keyed_state((id, 0_usize), cx, |_, cx| (cx.focus_handle(), selected));
     let (focus, cursor) = keyboard.read(cx).clone();
+    let handle = focus.clone();
+    let dialog = matches!(layout, SelectLayout::Dialog);
+    let (width, menu_width) = match layout {
+        SelectLayout::Standard(width) => (width, width),
+        SelectLayout::Dialog => (180., 200.),
+    };
     let len = labels.len();
     let change = Rc::new(on_change);
     let choose = change.clone();
@@ -352,8 +435,25 @@ pub fn select(
         .border_color(rgba(INPUT))
         .rounded(u(10.))
         .cursor_pointer()
-        .child(div().min_w_0().truncate().child(value))
-        .child(icon("down", 16., MUTED))
+        .when(dialog, |e| {
+            e.flex_shrink_0()
+                .h(u(40.))
+                .pl(u(14.))
+                .bg(rgb(CARD))
+                .text_size(u(14.))
+                .when(active, |e| e.border_color(rgba(0x7ccf0099)))
+        })
+        .child(
+            div()
+                .min_w_0()
+                .when_else(
+                    dialog,
+                    |e| e.flex_1().line_height(u(16.)).whitespace_normal(),
+                    |e| e.truncate(),
+                )
+                .child(value),
+        )
+        .child(icon("down", if dialog { 14. } else { 16. }, MUTED))
         .on_key_down(move |event, w, cx| {
             let key = event.keystroke.key.as_str();
             match key {
@@ -379,13 +479,17 @@ pub fn select(
                         cx.notify()
                     });
                 }
-                "escape" if active => menu.update(cx, |v, cx| {
-                    *v = false;
-                    cx.notify()
-                }),
+                "escape" | "tab" if active && (key == "escape" || dialog) => {
+                    menu.update(cx, |v, cx| {
+                        *v = false;
+                        cx.notify()
+                    })
+                }
                 _ => return,
             }
-            cx.stop_propagation();
+            if key != "tab" {
+                cx.stop_propagation();
+            }
         })
         .on_click(move |_, w, cx| {
             w.focus(&focus);
@@ -409,10 +513,29 @@ pub fn select(
                     .rounded(u(6.))
                     .px(u(8.))
                     .h(u(32.))
+                    .when(dialog, |e| {
+                        e.h(u(34.))
+                            .px(u(10.))
+                            .rounded(u(8.))
+                            .text_size(u(13.5))
+                            .text_color(rgb(if selected { FOREGROUND } else { 0xe5e5e5 }))
+                            .when(selected, |e| e.font_weight(FontWeight::MEDIUM))
+                    })
                     .when(cursor == idx, |e| e.bg(rgb(ACCENT)))
                     .hover(|s| s.bg(rgb(ACCENT)))
-                    .child(div().min_w_0().truncate().child(label))
-                    .when(selected, |e| e.child(icon("check", 16., PRIMARY)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .when_else(
+                                dialog,
+                                |e| e.flex_1().line_height(u(16.)).whitespace_normal(),
+                                |e| e.truncate(),
+                            )
+                            .child(label),
+                    )
+                    .when(selected, |e| {
+                        e.child(icon("check", if dialog { 13. } else { 16. }, PRIMARY))
+                    })
                     .on_click(move |_, w, cx| {
                         cx.stop_propagation();
                         open.update(cx, |value, cx| {
@@ -425,7 +548,10 @@ pub fn select(
         );
         let panel = popover()
             .p(u(5.))
-            .w(u(width))
+            .w(u(menu_width))
+            .when(dialog, |e| {
+                e.p(u(4.)).bg(rgb(0x1f1f1f)).border_color(rgba(0xffffff1f))
+            })
             .child(options)
             .on_mouse_down_out(move |_, _, cx| {
                 close.update(cx, |v, cx| {
@@ -436,10 +562,10 @@ pub fn select(
         trigger = trigger.child(
             div()
                 .absolute()
-                .left_0()
-                .top(u(43.))
+                .left(u(width - menu_width))
+                .top(u(if dialog { 45. } else { 43. }))
                 .child(deferred(anchored().snap_to_window().child(panel)).with_priority(2)),
         );
     }
-    trigger
+    (trigger, handle)
 }
