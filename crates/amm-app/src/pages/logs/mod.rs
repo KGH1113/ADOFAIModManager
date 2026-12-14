@@ -18,6 +18,26 @@ pub struct State {
 }
 
 impl State {
+    #[cfg(debug_assertions)]
+    pub(crate) fn preview(&mut self, state: &str) {
+        if state == "missing" {
+            return;
+        }
+        self.game_path = Some("/Preview/ADanceOfFireAndIce.app".into());
+        if state == "umm" {
+            self.source = LogSource::Umm;
+        }
+        match state {
+            "hold" => self.task = Some(Task::ready(())),
+            "error" => self.result = Some(Err("operation.failed".into())),
+            _ => self.result = Some(Ok(GameLog {
+                exists: state != "empty",
+                path: Some("/Preview/Log.txt".into()),
+                text: "[Preview] Game started\n[Preview] Unity Mod Manager loaded\n[Preview] No errors".into(),
+            })),
+        }
+    }
+
     pub(crate) fn invalidate(&mut self) {
         *self = Self {
             source: self.source,
@@ -103,8 +123,10 @@ fn copy(s: &mut Shell, cx: &mut Context<Shell>) {
 
 fn output(s: &Shell, data: &GameLog, cx: &mut Context<Shell>) -> AnyElement {
     let handle = s.logs.scroll.clone();
-    let mut view = div()
+    let view = div()
         .id("log-output")
+        .flex()
+        .items_start()
         .flex_1()
         .min_h_0()
         .min_w_0()
@@ -148,11 +170,10 @@ fn output(s: &Shell, data: &GameLog, cx: &mut Context<Shell>) -> AnyElement {
         .text_size(u(12.))
         .line_height(u(21.6))
         .whitespace_nowrap();
-    // GPUI measures each unwrapped line independently so long lines scroll in both axes.
-    for line in data.text.lines() {
-        view = view.child(div().h(u(21.6)).w_auto().child(line.to_owned()));
-    }
-    view.into_any_element()
+    // Keep the text's intrinsic width. Block rows would report only the viewport
+    // width to ScrollHandle and clip long lines without a horizontal range.
+    view.child(div().flex_none().child(data.text.replace("\r\n", "\n")))
+        .into_any_element()
 }
 
 pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
@@ -199,6 +220,7 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
         }),
         s.compact,
     )
+    .when(s.compact, |e| e.pt(u(32.)).pb(u(10.)))
     .child(picker);
     let data = log(s);
     let actions = row()
@@ -304,7 +326,7 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::LogSource;
     use amm_core::engine::{Action, EngineRequest};
     #[test]
     fn log_queries_require_game_and_use_both_protocol_actions() {
