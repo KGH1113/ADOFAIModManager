@@ -7,6 +7,8 @@ rust-version.workspace = true
 [dependencies]
 amm-core = { path = "../amm-core" }
 amm-models = { path = "../amm-models" }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 gpui.workspace = true
 gpui-updater.workspace = true
 tokio.workspace = true
