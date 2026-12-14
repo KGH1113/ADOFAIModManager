@@ -792,3 +792,84 @@ fn difficulty(
                 .child(context),
         )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Control, Difficulty, Intro, Link, Mode, Navigation, Slide, Special, Transition, rating,
+    };
+    use gpui::AssetSource;
+    fn assert_emblem(d: &Difficulty) {
+        let file = format!("onboarding/tuf-difficulties/{}.png", d.icon());
+        assert!(crate::ui::Assets.load(&file).unwrap().is_some(), "{file}");
+    }
+    #[test]
+    fn locked_links_keyboard_ownership_and_final_chevron() {
+        for link in [Link::Home, Link::Community, Link::Resources] {
+            assert!(link.url(true).is_none());
+            assert!(link.url(false).unwrap().starts_with("https://"));
+        }
+        let mut intro = Intro::default();
+        for slide in [
+            Slide::Home,
+            Slide::Levels,
+            Slide::Difficulty,
+            Slide::Scores,
+            Slide::Community,
+        ] {
+            assert_eq!(intro.slide(), slide);
+            assert_eq!(
+                intro.navigate(Navigation::Next, true, false),
+                Transition::Stay
+            );
+            assert_eq!(
+                intro.navigate(Navigation::Right, false, true),
+                Transition::Stay
+            );
+            if slide != Slide::Community {
+                assert_eq!(
+                    intro.navigate(Navigation::Right, false, false),
+                    Transition::Move {
+                        focus_heading: true
+                    }
+                );
+            }
+        }
+        assert_eq!(
+            intro.navigate(Navigation::Next, false, false),
+            Transition::Continue
+        );
+    }
+    #[test]
+    fn all_ratings_resolve_to_bundled_icons_and_match_the_slider() {
+        let mut d = Difficulty::default();
+        for mode in [Mode::Main, Mode::Quantum] {
+            d.change(Control::Mode(mode), false);
+            let (min, max) = d.slider().unwrap();
+            for &tier in d.tiers() {
+                d.change(Control::Tier(tier), false);
+                for value in min..=max {
+                    d.change(Control::Value(value), false);
+                    assert_eq!(rating(&d), value);
+                    assert_emblem(&d);
+                    assert!(d.range().is_some());
+                }
+                d.change(Control::Value(min), true);
+                assert_eq!(rating(&d), max);
+            }
+        }
+        d.change(Control::Mode(Mode::Other), false);
+        assert!(d.slider().is_none());
+        for special in [
+            Special::P0,
+            Special::Qq,
+            Special::Unranked,
+            Special::Censored,
+            Special::Impossible,
+        ] {
+            d.change(Control::Special(special), false);
+            assert_emblem(&d);
+            assert!(d.range().is_none());
+        }
+    }
+}

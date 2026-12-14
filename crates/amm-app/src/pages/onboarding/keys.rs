@@ -380,7 +380,7 @@ pub(crate) fn modifiers(
     cx: &mut Context<Shell>,
 ) {
     if !s.onboarding_open
-        || s.settings_open
+        || s.modal_open()
         || s.locked()
         || s.onboarding.keys.selected.is_none()
         || s.status["gameRunning"] == true
@@ -1051,4 +1051,149 @@ pub(super) fn render(
         .child(hands::render(s, hand_h, b.active, b.hover, w))
         .child(actions(s, g, &b, cx))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(target_os = "macos")]
+    use super::physical_key;
+    use super::{
+        Action, BoardView, Editor, EngineRequest, KeyBindings, KeyEditor, Platform, STYLES, Step,
+        Style, UmmShortcut, binding, code, element, hand_area, key_size,
+    };
+    const JRP: Step = Step::KeyBindings;
+    fn editor() -> Editor {
+        Editor {
+            jrp: Some(KeyEditor::open(
+                KeyBindings {
+                    style: Style::Key10,
+                    layouts: Default::default(),
+                },
+                None,
+            )),
+            note: Some(KeyEditor::open(
+                element::SavedKeys::default().merged(),
+                None,
+            )),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn highlight_is_independent_of_capture_and_blur_cancels_both() {
+        let mut e = editor();
+        e.jrp.as_mut().unwrap().hovered = Some(6);
+        e.select(JRP, 0);
+        let view = BoardView::new(&e, false).unwrap();
+        assert_eq!(view.hover, binding::slot_guide(Style::Key10, 6));
+        assert_eq!(view.active, binding::slot_guide(Style::Key10, 0));
+        e.select(JRP, 3);
+        e.bind(JRP, "F19", Platform::Macos);
+        assert_eq!(e.selected, Some(3));
+        assert_eq!(
+            BoardView::new(&e, false).unwrap().message,
+            Some(("onboarding.keys.unsupported", None))
+        );
+        e.bind(JRP, "Escape", Platform::Macos);
+        assert!(e.selected.is_none());
+        e.select(JRP, 2);
+        e.blur();
+        let view = BoardView::new(&e, false).unwrap();
+        assert!(view.hover.is_none() && view.active.is_none() && e.selected.is_none());
+    }
+
+    #[test]
+    fn styles_keep_drafts_and_retry_duplicate_key_assignments() {
+        let mut e = editor();
+        assert_eq!(STYLES.map(|s| s as u8), [4, 8, 10, 12, 16]);
+        e.choose(JRP, Style::Key4);
+        e.select(JRP, 0);
+        e.bind(JRP, &code("e"), Platform::Macos);
+        e.select(JRP, 1);
+        e.choose(JRP, Style::Key8);
+        assert!(e.selected.is_none());
+        e.choose(JRP, Style::Key4);
+        let j = e.jrp.as_mut().unwrap();
+        let first = j.save_request("/fixture").unwrap();
+        assert_eq!(first["keyViewerStyle"], 4);
+        assert_eq!(first["keyBindings"], serde_json::json!([101, 101, 112, 61]));
+        j.save_failed = true;
+        assert!(BoardView::new(&e, false).unwrap().failed);
+        let next = e.jrp.as_mut().unwrap().save_request("/fixture").unwrap();
+        assert_eq!(first, next);
+        let request: EngineRequest = serde_json::from_value(next).unwrap();
+        assert!(matches!(request.action, Action::Savejrpkeys));
+        assert_eq!(request.key_viewer_style, Some(4));
+    }
+
+    #[test]
+    fn element_note_keeps_native_names_and_uses_its_own_finger_order() {
+        let mut e = editor();
+        e.choose(Step::ElementKeys, Style::Key16);
+        e.select(Step::ElementKeys, 8);
+        assert_eq!(
+            BoardView::new(&e, true).unwrap().active,
+            binding::slot_guide(Style::Key16, 12)
+        );
+        e.bind(Step::ElementKeys, &code("a"), Platform::Windows);
+        let (tab, names) = e.note.as_mut().unwrap().save_hand().unwrap();
+        assert_eq!(tab, "hand-16k");
+        assert_eq!(names[8], element::key_name("KeyA").unwrap());
+        assert_eq!(e.jrp.unwrap().draft.layouts, Default::default());
+    }
+
+    #[test]
+    fn key_sizes_respect_window_and_hand_bounds() {
+        assert_eq!(hand_area(560.), 140.);
+        for style in STYLES {
+            for layout in [binding::layout(style), element::layout(style)] {
+                let size = key_size(900., 560., 149., &layout);
+                assert!((52.0..=72.).contains(&size));
+                assert!(key_size(900., 560., 36., &layout) <= 36.);
+                assert!(key_size(1800., 1200., 400., &layout) <= 72.);
+            }
+        }
+    }
+
+    #[test]
+    fn gpui_names_and_shortcut_requests_round_trip() {
+        for (input, expected) in [
+            ("f10", "F10"),
+            ("1", "Digit1"),
+            ("!", "Digit1"),
+            ("a", "KeyA"),
+            ("right", "ArrowRight"),
+            ("?", "Slash"),
+            ("numpad3", "Numpad3"),
+        ] {
+            assert_eq!(code(input), expected);
+        }
+        let modifiers = binding::Modifiers {
+            ctrl: true,
+            shift: true,
+            alt: false,
+            meta: false,
+        };
+        let k = UmmShortcut::capture(&code("k"), modifiers).unwrap();
+        let request: EngineRequest = serde_json::from_value(k.save_request("/fixture")).unwrap();
+        assert_eq!(request.shortcut_modifiers, Some(3));
+        assert_eq!(request.shortcut_key.as_deref(), Some("K"));
+        assert!(matches!(request.action, Action::Saveummshortcut));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn appkit_positions_are_layout_independent() {
+        for (vk, expected) in [
+            (0, "KeyA"),
+            (0x1e, "BracketRight"),
+            (0x28, "KeyK"),
+            (0x2a, "Backslash"),
+            (0x4c, "NumpadEnter"),
+            (0x5c, "Numpad9"),
+        ] {
+            assert_eq!(physical_key(vk).as_deref(), Some(expected));
+        }
+        assert_eq!(physical_key(0x35), None);
+    }
 }
