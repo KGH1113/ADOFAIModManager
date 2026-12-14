@@ -88,9 +88,9 @@ pub(super) fn mock_snapshot(name: &str) -> Value {
         || name.starts_with("30-")
         || matches!(name, "launch" | "28-skipped" | "33-option");
     if name == "long-path" {
+        let library = "Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice";
         data["status"]["appPath"] = json!(format!(
-            "/Preview/{}/ADanceOfFireAndIce.app",
-            "Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice/".repeat(2)
+            "/Preview/{library}/{library}/ADanceOfFireAndIce.app"
         ));
     }
     data["status"]["managerInstalled"] = json!(!uninstalled);

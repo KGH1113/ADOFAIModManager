@@ -237,6 +237,10 @@ pub(super) fn label(text: String) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
 }
 
+pub(super) fn bundle_mods_path(app: &str) -> String {
+    format!("{}/Mods", app.trim_end_matches('/'))
+}
+
 fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let game = s.mods.game.as_ref()?;
     let mods = &game.app_mods;
@@ -283,7 +287,7 @@ fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<An
                     .flex_shrink_0(),
                 )
         }));
-    let from = format!("{}/Mods", game.game_path.as_deref().unwrap_or_default());
+    let from = bundle_mods_path(game.game_path.as_deref().unwrap_or_default());
     let to = game.mods_path.as_deref().unwrap_or_default();
     let mut paths = column()
         .mt(u(16.))

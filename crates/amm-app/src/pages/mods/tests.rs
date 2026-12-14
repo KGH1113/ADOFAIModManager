@@ -11,6 +11,17 @@ use amm_models::{
 };
 use serde_json::{Value, json};
 
+#[test]
+fn bundle_mods_path_has_one_separator_after_the_app() {
+    for suffix in ["", "/", "//"] {
+        let app = format!("/Games/A Dance of Fire and Ice/ADanceOfFireAndIce.app{suffix}");
+        assert_eq!(
+            super::dialogs::bundle_mods_path(&app),
+            "/Games/A Dance of Fire and Ice/ADanceOfFireAndIce.app/Mods"
+        );
+    }
+}
+
 fn game(path: &str) -> Value {
     json!({
         "ok": true, "detected": true, "status":{"appPath":path},
