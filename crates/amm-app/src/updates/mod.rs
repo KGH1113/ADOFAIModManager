@@ -33,34 +33,21 @@ pub(crate) fn prepare() {
     std::sync::LazyLock::force(&PACKAGE);
 }
 
+#[cfg(any(target_os = "linux", test))]
+fn legacy_appimage(installed: Option<LinuxPackage>, mounted: bool) -> bool {
+    mounted && installed.is_none()
+}
+
 #[cfg(target_os = "linux")]
 fn package() -> Package {
-    // A distro recommendation alone does not establish ownership of this executable.
-    if std::env::var_os("APPIMAGE").is_some() {
-        return Package {
-            appimage: true,
-            recommended: amm_core::linux_package::recommended(),
-            installed: None,
-        };
-    }
-    let installed = std::env::current_exe().ok().and_then(|exe| {
-        [
-            ("/usr/bin/dpkg-query", "-S", LinuxPackage::Deb),
-            ("/usr/bin/rpm", "-qf", LinuxPackage::Rpm),
-        ]
-        .into_iter()
-        .find_map(|(cmd, flag, package)| {
-            std::process::Command::new(cmd)
-                .arg(flag)
-                .arg(&exe)
-                .output()
-                .is_ok_and(|out| out.status.success())
-                .then_some(package)
-        })
-    });
+    let installed = LinuxPackage::detect();
+    let appimage = legacy_appimage(installed, LinuxPackage::mounted_appimage());
     Package {
         installed,
-        ..Default::default()
+        appimage,
+        recommended: appimage
+            .then(amm_core::linux_package::recommended)
+            .flatten(),
     }
 }
 #[cfg(not(target_os = "linux"))]
@@ -233,4 +220,17 @@ fn act(s: &mut Shell, confirm: bool, cx: &mut Context<Shell>) {
             u.check(cx);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LinuxPackage, legacy_appimage};
+    #[test]
+    fn only_unmarked_legacy_mounts_need_migration() {
+        assert!(legacy_appimage(None, true));
+        assert!(!legacy_appimage(None, false));
+        for package in [LinuxPackage::AppImage, LinuxPackage::Deb, LinuxPackage::Rpm] {
+            assert!(!legacy_appimage(Some(package), true));
+        }
+    }
 }

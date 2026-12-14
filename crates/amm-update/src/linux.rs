@@ -1,14 +1,72 @@
-//! Package manager prototype. The package has already passed the engine's
+//! Linux package detection and installation. The package has already passed the engine's
 //! signature, version, size and checksum checks before this runs.
 use super::LinuxPackage;
 use gpui_updater::{Error, Result};
 use std::path::Path;
 use std::process::Command;
 
+impl LinuxPackage {
+    fn from_marker(marker: &str) -> Option<Self> {
+        match marker.trim() {
+            "deb" => Some(Self::Deb),
+            "rpm" => Some(Self::Rpm),
+            "appimage" => Some(Self::AppImage),
+            _ => None,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn mounted_appimage() -> bool {
+        // The updater validates APPIMAGE and checks the executable is inside APPDIR.
+        matches!((gpui_updater::current_install_root(), std::env::current_exe()),
+            (Ok(root), Ok(exe)) if root != exe)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn detect() -> Option<Self> {
+        let exe = std::env::current_exe().ok()?;
+        let marker = exe
+            .parent()?
+            .join("../lib/ADOFAI Mod Manager/install-format");
+        if let Ok(value) = std::fs::read_to_string(marker) {
+            return Self::from_marker(&value);
+        }
+        if Self::mounted_appimage() {
+            // Old Tauri images predate the marker and use the migration screen.
+            return None;
+        }
+        [
+            ("/usr/bin/dpkg-query", "-S", Self::Deb),
+            ("/usr/bin/rpm", "-qf", Self::Rpm),
+        ]
+        .into_iter()
+        .find_map(|(cmd, flag, package)| {
+            Command::new(cmd)
+                .arg(flag)
+                .arg(&exe)
+                .output()
+                .is_ok_and(|out| out.status.success())
+                .then_some(package)
+        })
+    }
+}
+
+#[test]
+fn package_markers_are_explicit() {
+    assert_eq!(LinuxPackage::from_marker("deb\n"), Some(LinuxPackage::Deb));
+    assert_eq!(LinuxPackage::from_marker("rpm"), Some(LinuxPackage::Rpm));
+    assert_eq!(
+        LinuxPackage::from_marker("appimage"),
+        Some(LinuxPackage::AppImage)
+    );
+    assert_eq!(LinuxPackage::from_marker("unknown"), None);
+}
+
 fn installer(package: LinuxPackage) -> (&'static str, &'static str) {
     match package {
         LinuxPackage::Deb => ("/usr/bin/dpkg", "-i"),
         LinuxPackage::Rpm => ("/usr/bin/rpm", "-U"),
+        LinuxPackage::AppImage => unreachable!("AppImage uses the native updater"),
     }
 }
 

@@ -6,17 +6,15 @@ import {
   assembleRelease,
   createGpuiManifest,
   createManifest,
-  LAST_APPIMAGE_VERSION,
-  linuxBundles,
   selectArtifacts,
   validateVersions,
 } from "./prepare-update-release.mjs";
-import { verifyGpuiManifest, verifyManifest } from "./verify-update-release.mjs";
+import { verifyDraft, verifyGpuiManifest, verifyManifest } from "./verify-update-release.mjs";
 
 const files = [
   "update-aarch64-apple-darwin/macos/ADOFAI Mod Manager.app.tar.gz",
   "update-x86_64-apple-darwin/macos/ADOFAI Mod Manager.app.tar.gz",
-  "update-x86_64-pc-windows-msvc/nsis/manager.exe",
+  "update-x86_64-pc-windows-msvc/nsis/manager-setup.exe",
   "update-x86_64-unknown-linux-gnu/appimage/manager.AppImage",
   "update-x86_64-unknown-linux-gnu/deb/manager_amd64.deb",
   "update-x86_64-unknown-linux-gnu/rpm/manager.x86_64.rpm",
@@ -44,7 +42,7 @@ describe("update release manifest", () => {
         url: isDraft ? url.replace("/v0.3.0/", "/untagged-test/") : url,
       }));
       const release = { tagName: "v0.3.0", isDraft, assets };
-      expect(verifyManifest(manifest, release)).toBe(5);
+      expect(verifyManifest(manifest, release)).toBe(6);
       expect(() => verifyManifest(manifest, { ...release, assets: assets.slice(1) })).toThrow();
       expect(() => verifyManifest(manifest, { ...release, tagName: "v0.4.0" })).toThrow();
     }
@@ -57,7 +55,7 @@ describe("update release manifest", () => {
       files,
       () => `${signature}\n`,
     );
-    expect(Object.keys(manifest.platforms)).toHaveLength(5);
+    expect(Object.keys(manifest.platforms)).toHaveLength(6);
     expect(manifest.platforms["darwin-aarch64"]).toEqual({
       signature,
       url: "https://github.com/KGH1113/ADOFAIModManager/releases/download/v0.3.0/ADOFAI.Mod.Manager_aarch64.app.tar.gz",
@@ -89,29 +87,28 @@ describe("update release manifest", () => {
       ),
     ).toThrow("linux-x86_64-rpm");
   });
-  it("ships the AppImage under the plain Linux key only through the last AppImage release", () => {
-    const last = LAST_APPIMAGE_VERSION;
-    const signed = signatureWithComment(`timestamp:1\tfile:manager\tversion:${last}`);
-    expect(assetsOf(createManifest(last, `v${last}`, "a/b", files, () => signed))).toMatchObject({
-      "linux-x86_64": "manager.AppImage",
-      "linux-x86_64-deb": "manager_amd64.deb",
-    });
-    expect(() =>
-      createManifest(
-        last,
-        `v${last}`,
-        "a/b",
-        files.filter((path) => !path.includes("/appimage/")),
-        () => signed,
-      ),
-    ).toThrow("linux-x86_64");
-    // A later plain key would let AppImage installs overwrite themselves with a package.
-    expect(
-      assetsOf(createManifest("0.3.0", "v0.3.0", "a/b", files, () => signature)),
-    ).not.toHaveProperty("linux-x86_64");
-    expect(linuxBundles(last)).toBe("appimage,deb,rpm");
-    expect(linuxBundles("0.2.7")).toBe("deb,rpm");
-    expect(linuxBundles("0.10.0")).toBe("deb,rpm");
+  it("requires all three stamped Linux keys and never a plain Linux fallback", () => {
+    const manifest = createManifest("0.3.0", "v0.3.0", "a/b", files, () => signature);
+    expect(assetsOf(manifest)["linux-x86_64-appimage"]).toBe("manager.AppImage");
+    expect(manifest.platforms).not.toHaveProperty("linux-x86_64");
+    for (const format of ["appimage", "rpm", "deb"]) {
+      expect(() => selectArtifacts(files.filter((path) => !path.includes(`/${format}/`)))).toThrow(
+        `linux-x86_64-${format}`,
+      );
+    }
+    manifest.platforms["linux-x86_64"] = manifest.platforms["linux-x86_64-appimage"];
+    expect(() => verifyManifest(manifest, { tagName: "v0.3.0" })).toThrow("platform");
+    delete manifest.platforms["linux-x86_64"];
+    manifest.platforms["linux-x86_64-deb"] = manifest.platforms["linux-x86_64-appimage"];
+    const assets = Object.values(manifest.platforms).map(({ url }) => ({
+      name: url.split("/").at(-1),
+      url,
+      state: "uploaded",
+      size: 1,
+    }));
+    expect(() => verifyManifest(manifest, { tagName: "v0.3.0", assets })).toThrow(
+      "Incorrect format",
+    );
   });
   it("rejects partial releases, duplicate artifacts, empty signatures and mismatched tags", () => {
     expect(() =>
@@ -190,6 +187,7 @@ describe("GPUI and bridge release", () => {
       ["windows", "x86_64", "nsis"],
       ["linux", "x86_64", "deb"],
       ["linux", "x86_64", "rpm"],
+      ["linux", "x86_64", "appimage"],
     ]);
     expect(manifest.assets[0]).toMatchObject({
       name: "AMM_aarch64.dmg",
@@ -201,8 +199,10 @@ describe("GPUI and bridge release", () => {
   });
   it("refuses bare Windows executables and misplaced architecture suffixes", () => {
     const replace = (from, to) => gpuiFiles.map((path) => path.replace(from, to));
-    expect(() => gpui(replace("nsis/manager.exe", "adofai-mod-manager.exe"))).toThrow("NSIS");
-    expect(gpui(replace("nsis/manager.exe", "AMM_x64-setup.exe")).assets[2].format).toBe("nsis");
+    expect(() => gpui(replace("nsis/manager-setup.exe", "adofai-mod-manager.exe"))).toThrow("NSIS");
+    expect(gpui(replace("nsis/manager-setup.exe", "AMM_x64-setup.exe")).assets[2].format).toBe(
+      "nsis",
+    );
     expect(() => gpui(replace("AMM_aarch64.dmg", "AMM_x64.dmg"))).toThrow("architecture");
   });
   it("fails closed on missing, empty, duplicate or wrongly signed packages", () => {
@@ -231,7 +231,7 @@ describe("GPUI and bridge release", () => {
       expect(latest.platforms["darwin-aarch64"].url).toEndWith("/AMM_aarch64.app.tar.gz");
       expect(latest.platforms["windows-x86_64"].url).toBe(manifest.assets[2].url);
       expect(latest.platforms["linux-x86_64"]).toBeUndefined();
-      expect(readdirSync(output)).toHaveLength(9);
+      expect(readdirSync(output)).toHaveLength(10);
       const assets = readdirSync(output).map((name) => ({
         name,
         state: "uploaded",
@@ -239,10 +239,21 @@ describe("GPUI and bridge release", () => {
         url: `https://github.com/owner/repo/releases/download/untagged-test/${name}`,
       }));
       const release = { tagName: "v0.3.0", isDraft: true, assets };
-      expect(verifyManifest(latest, release)).toBe(5);
+      expect(verifyManifest(latest, release)).toBe(6);
       expect(() => verifyGpuiManifest(manifest, release)).toThrow("gpui.json.minisig");
       assets.push({ name: "gpui.json.minisig", size: 100, state: "uploaded" });
-      expect(verifyGpuiManifest(manifest, release)).toBe(5);
+      expect(() => verifyGpuiManifest(manifest, release)).toThrow("latest.json.minisig");
+      assets.push({ name: "latest.json.minisig", size: 100, state: "uploaded" });
+      expect(verifyGpuiManifest(manifest, release)).toBe(6);
+      expect(verifyDraft(latest, manifest, release)).toEqual({ legacyCount: 6, gpuiCount: 6 });
+      expect(() => verifyDraft(latest, manifest, { ...release, isDraft: false })).toThrow("draft");
+      expect(() => verifyDraft(latest, { ...manifest, notes: "different" }, release)).toThrow(
+        "notes",
+      );
+      const mismatched = structuredClone(latest);
+      mismatched.platforms["linux-x86_64-appimage"].signature =
+        signatureWithComment("version:0.3.0");
+      expect(() => verifyDraft(mismatched, manifest, release)).toThrow("Inconsistent");
       expect(() =>
         verifyGpuiManifest({ ...manifest, assets: manifest.assets.slice(1) }, release),
       ).toThrow("Missing GPUI");
@@ -252,4 +263,21 @@ describe("GPUI and bridge release", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+it("allows only guarded draft creation and verification in release CI", () => {
+  const workflow = readFileSync(".github/workflows/release.yml", "utf8");
+  expect(workflow).toContain(
+    "github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && inputs.create_draft",
+  );
+  const calls = workflow
+    .split(/\r?\n/)
+    .filter((line) => line.includes("gh release "))
+    .map((line) => line.trim());
+  expect(calls).toEqual([
+    'gh release create "$RELEASE_TAG" release-assets/* --verify-tag --draft --title "$RELEASE_TAG" --notes-file release-notes.md',
+    'gh release view "$RELEASE_TAG" --json tagName,isDraft,assets > uploaded-release.json',
+  ]);
+  expect(workflow).toContain("jq -e '.isDraft == true'");
+  expect(workflow).not.toContain("--draft=false");
+  expect(workflow).not.toContain("test-updates");
 });
