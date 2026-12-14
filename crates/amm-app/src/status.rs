@@ -57,7 +57,7 @@ impl Shell {
     }
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.preview {
-            self.status = json!({"ok":true,"detected":true,"status":{"appPath":"/Preview/ADanceOfFireAndIce.app","managerInstalled":true,"managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"none"},"launch":{"steamFound":true,"required":true,"state":"missing","steamRunning":true}});
+            self.preview_installation(cx);
             cx.notify();
             return;
         }
@@ -95,10 +95,10 @@ impl Shell {
                             && (data["detected"] != true
                                 || !data["status"]["appPath"].is_string()) =>
                     {
-                        s.status_error = Some("invalid_game".into());
+                        s.notify_user("error.invalid_game", "onboarding.game.chooseHint", cx);
                     }
                     Ok(data) => {
-                        s.status = data;
+                        s.installation_status(data);
                         if chosen.is_some() {
                             s.prefs.game_path = s.game_path().map(str::to_string);
                             s.save_preferences(cx);
@@ -118,22 +118,26 @@ impl Shell {
             return;
         }
         self.polling = true;
-        self.read_async(cx, amm_core::engine::running(), |s, result, cx| {
-            s.polling = false;
-            let Ok((game, steam)) = result else {
-                s.check_launch_timeout(cx);
-                return;
-            };
-            let quit = s.status["gameRunning"] == true && !game;
-            s.status["gameRunning"] = json!(game);
-            if s.status["launch"].is_object() {
-                s.status["launch"]["steamRunning"] = json!(steam);
-            }
-            s.update_launch_state(game, steam, cx);
-            if quit && s.status_task.is_none() && !s.locked() {
-                s.refresh(cx);
-            }
-        })
+        self.read_async(
+            cx,
+            crate::pages::installation::running(),
+            |s, result, cx| {
+                s.polling = false;
+                let Ok((game, steam)) = result else {
+                    s.check_launch_timeout(cx);
+                    return;
+                };
+                let quit = s.status["gameRunning"] == true && !game;
+                s.status["gameRunning"] = json!(game);
+                if s.status["launch"].is_object() {
+                    s.status["launch"]["steamRunning"] = json!(steam);
+                }
+                s.update_launch_state(game, steam, cx);
+                if quit && s.status_task.is_none() && !s.locked() {
+                    s.refresh(cx);
+                }
+            },
+        )
         .detach();
     }
 }
