@@ -100,11 +100,28 @@ impl Panel {
     pub(super) fn render(self, s: &Shell, cx: &mut Context<Shell>) -> Div {
         let compact = self.wide && s.compact;
         let locked = s.busy.is_some();
+        // Growing the details region must not move the toggle under the pointer.
+        let top = s.installation.dialog_top.clone();
+        let anchored = s.installation.details && top.get() > px(0.);
         let panel = column()
             .occlude()
             .relative()
             .w(u(if compact { 680. } else { 560. }))
-            .max_h(relative(0.94))
+            .max_h(relative(if anchored { 1.0 } else { 0.94 }))
+            .when(
+                s.installation.manager.update.details_open && !s.installation.details,
+                |e| {
+                    let top = top.clone();
+                    e.child(
+                        canvas(
+                            move |bounds, _, _| top.set(bounds.origin.y),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
+                },
+            )
             .gap(u(if compact { 14. } else { 21. }))
             .rounded(u(18.))
             .bg(rgb(POPOVER))
@@ -158,6 +175,7 @@ impl Panel {
             .occlude()
             .justify_center()
             .bg(rgba(0x000000a6))
+            .when(anchored, |e| e.items_start().pt(top.get()).pb(u(16.)))
             .when(!locked, |e| {
                 e.child(
                     div()
@@ -241,18 +259,23 @@ fn no_option(s: &Shell, cx: &mut Context<Shell>) -> Div {
     .render(s, cx)
 }
 
-fn avatar(uri: &str) -> Option<Arc<Image>> {
+pub(super) fn avatar(uri: &str) -> Option<Arc<Image>> {
     let (prefix, data) = uri.split_once(',')?;
     let format = match prefix {
         "data:image/png;base64" => ImageFormat::Png,
         "data:image/jpeg;base64" => ImageFormat::Jpeg,
         _ => return None,
     };
-    if data.len() > 700_000 {
+    if data.len() > (512usize * 1024).div_ceil(3) * 4 {
         return None;
     }
     let bytes = STANDARD.decode(data).ok()?;
-    if !bytes.starts_with(b"\x89PNG") && !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+    let magic: &[u8] = if format == ImageFormat::Png {
+        b"\x89PNG\r\n\x1a\n"
+    } else {
+        &[0xff, 0xd8, 0xff]
+    };
+    if bytes.len() > 512 * 1024 || !bytes.starts_with(magic) {
         return None;
     }
     Some(Arc::new(Image::from_bytes(format, bytes)))

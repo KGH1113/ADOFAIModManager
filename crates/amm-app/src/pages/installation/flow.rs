@@ -5,6 +5,7 @@ use amm_core::{
 };
 use amm_models::{
     Platform,
+    engine::{ResponseError, parse_for},
     installation::{
         Action, Code, Command, Failure, Installation, Operation,
         umm::{Dialog, Effect, Kind, STEAM_CHECK_MS, STEAM_POLL_MS, Source},
@@ -29,19 +30,23 @@ async fn request(backend: Arc<Runtime>, value: Value, elevated: bool) -> Result<
     let req: EngineRequest = serde_json::from_value(value).map_err(|e| e.to_string())?;
     if elevated {
         // Only an explicit administrator retry of an install may enter the UAC bridge.
-        #[cfg(windows)]
-        if matches!(req.action, engine::Action::Install) && req.download_token.is_none() {
-            return amm_core::engine_request_elevated(&backend, req).await;
+        if !matches!(req.action, engine::Action::Install) || req.download_token.is_some() {
+            return Err("elevation_unsupported: install".into());
         }
-        return Err("elevation_unsupported: install".into());
+        #[cfg(windows)]
+        return amm_core::engine_request_elevated(&backend, req).await;
+        #[cfg(not(windows))]
+        return Err("elevation_unsupported: platform".into());
     }
     amm_core::engine_request(&backend, req).await
 }
 
-pub(super) fn decode(result: Result<Value, String>) -> Result<(Value, Installation), Box<Failure>> {
+pub(super) fn decode(
+    action: &str,
+    result: Result<Value, String>,
+) -> Result<(Value, Installation), Box<Failure>> {
     let raw = result.map_err(|e| Box::new(Failure::desktop(&e, timestamp())))?;
-    use amm_models::engine::{ResponseError, parse_for};
-    let dto = parse_for("install", raw.clone(), timestamp()).map_err(|err| match err {
+    let dto = parse_for(action, raw.clone(), timestamp()).map_err(|err| match err {
         ResponseError::Failed(f) => f,
         ResponseError::Schema(e) => Box::new(Failure::desktop(
             &format!("engine_invalid_response: {e}"),
@@ -110,6 +115,7 @@ impl Shell {
             return;
         }
         state.details = false;
+        state.dialog_top.set(gpui::px(0.));
         state.copied = false;
         let effect = match answer {
             Answer::Quit if m.update.dialog == Some(Dialog::Quit) => m.quit_steam(),
@@ -197,7 +203,7 @@ impl Shell {
                     cx,
                     request(self.backend.clone(), value, false),
                     |s, result, cx| {
-                        let loaded = decode(result)
+                        let loaded = decode("status", result)
                             .ok()
                             .filter(|(_, g)| g.detected && g.game_path.as_deref() == s.game_path())
                             .map(|(raw, g)| {
@@ -260,7 +266,12 @@ impl Shell {
     }
 
     pub(super) fn umm_finished(&mut self, result: Result<Value, String>, cx: &mut Context<Self>) {
-        let game = decode(result).map(|(raw, g)| {
+        let action = if self.installation.manager.update.kind == Kind::Option {
+            "setlaunchoption"
+        } else {
+            "install"
+        };
+        let game = decode(action, result).map(|(raw, g)| {
             self.status_task = None;
             self.status_error = None;
             self.status = raw;
@@ -356,9 +367,13 @@ impl Shell {
         result: Result<Value, String>,
         cx: &mut Context<Self>,
     ) {
-        self.installation.confirm = None;
+        let action = if self.installation.confirm.take() == Some(Action::Restore) {
+            "restore"
+        } else {
+            "remove"
+        };
         let m = &mut self.installation.manager;
-        match decode(result) {
+        match decode(action, result) {
             Ok((mut raw, game)) => {
                 if game.launch.is_none() && self.status["launch"].is_object() {
                     raw["launch"] = self.status["launch"].clone();

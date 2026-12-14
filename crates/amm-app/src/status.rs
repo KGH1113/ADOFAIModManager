@@ -29,13 +29,23 @@ fn has_umm(response: Value) -> bool {
 }
 
 async fn status(runtime: Arc<Runtime>, prefs: Settings) -> Result<Value, String> {
+    let mut retries = amm_models::installation::STATUS_QUERY.retries;
+    loop {
+        match load_status(&runtime, &prefs).await {
+            Err(_) if retries > 0 => retries -= 1,
+            result => return result,
+        }
+    }
+}
+
+async fn load_status(runtime: &Runtime, prefs: &Settings) -> Result<Value, String> {
     let mut req = EngineRequest::only(Action::Status);
     req.game_path = prefs.game_path.clone();
     req.account_id = prefs
         .account_for(req.game_path.as_deref())
         .map(str::to_string);
     let autoselect = req.account_id.is_none();
-    let mut result = engine_request(&runtime, req).await?;
+    let mut result = engine_request(runtime, req).await?;
     if autoselect
         && let Some(path) = result["status"]["appPath"].as_str()
         && let Some(id) = prefs.account_for(Some(path))
@@ -44,7 +54,7 @@ async fn status(runtime: Arc<Runtime>, prefs: Settings) -> Result<Value, String>
         let mut chosen = EngineRequest::only(Action::Status);
         chosen.game_path = Some(path.into());
         chosen.account_id = Some(id.into());
-        result = engine_request(&runtime, chosen).await?;
+        result = engine_request(runtime, chosen).await?;
     }
     if result["ok"] != true && result["detected"] != false {
         return Err(format!(
@@ -112,16 +122,19 @@ impl Shell {
                     Ok(data)
                         if chosen.is_some()
                             && (data["detected"] != true
-                                || !data["status"]["appPath"].is_string()) =>
+                                || data["status"]["appPath"]
+                                    .as_str()
+                                    .is_none_or(str::is_empty)) =>
                     {
                         s.notify_user("error.invalid_game", "onboarding.game.chooseHint", cx);
                     }
                     Ok(data) => {
-                        s.installation_status(data);
                         if chosen.is_some() {
-                            s.prefs.game_path = s.game_path().map(str::to_string);
+                            s.prefs.game_path =
+                                data["status"]["appPath"].as_str().map(str::to_string);
                             s.save_preferences(cx);
                         }
+                        s.installation_status(data);
                     }
                     Err(e) => {
                         eprintln!("Engine status: {e}");
