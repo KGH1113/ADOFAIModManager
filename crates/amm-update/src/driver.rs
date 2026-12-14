@@ -1,0 +1,331 @@
+use crate::LinuxPackage;
+use gpui::{App, AsyncApp};
+use gpui_updater::{
+    Artifact, CancelToken, CodeSigning, DriverEvent, DriverEvents, EngineConfig, Error,
+    HttpOptions, Release, Result, StaticManifestSource, UpdateDriver, UpdateEngine, Verification,
+    Version, VersionBinding, verify,
+};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+
+pub const MANIFEST_URL: &str =
+    "https://github.com/KGH1113/ADOFAIModManager/releases/latest/download/gpui.json";
+pub const PUBLIC_KEY: &str = "RWTHl3u3FjNwYY2/zmmB1fc5ds9TBMb4wLW2K6G3i9IMkq3neqj+B0RR";
+
+#[derive(Clone)]
+pub(super) struct Channel {
+    url: String,
+    key: String,
+    format: &'static str,
+    linux: Option<LinuxPackage>,
+}
+
+fn format_for(os: &str, arch: &str, linux: Option<LinuxPackage>) -> Option<&'static str> {
+    match (os, arch, linux) {
+        ("macos", "aarch64" | "x86_64", _) => Some("dmg"),
+        ("windows", "x86_64", _) => Some("nsis"),
+        ("linux", "x86_64", Some(LinuxPackage::Deb)) => Some("deb"),
+        ("linux", "x86_64", Some(LinuxPackage::Rpm)) => Some("rpm"),
+        _ => None,
+    }
+}
+
+#[cfg(any(feature = "test-updates", test))]
+fn is_loopback(url: &str) -> bool {
+    url.strip_prefix("http://")
+        .and_then(|url| url.split_once('/'))
+        .and_then(|(authority, _)| authority.parse::<std::net::SocketAddr>().ok())
+        .is_some_and(|addr| addr.ip().is_loopback())
+}
+
+impl Channel {
+    pub(super) fn needs_admin(&self) -> bool {
+        matches!(self.format, "deb" | "rpm") && self.linux.is_some()
+    }
+    pub(super) fn for_build(linux: Option<LinuxPackage>) -> Option<Self> {
+        let format = format_for(std::env::consts::OS, std::env::consts::ARCH, linux)?;
+        #[cfg(feature = "test-updates")]
+        {
+            let url = std::env::var("AMM_UPDATE_MANIFEST_URL").ok()?;
+            let key = std::env::var("AMM_UPDATE_PUBKEY").ok()?;
+            (is_loopback(&url) && !key.is_empty() && key != PUBLIC_KEY).then_some(Self {
+                url,
+                key,
+                format,
+                linux,
+            })
+        }
+        #[cfg(not(feature = "test-updates"))]
+        (!cfg!(debug_assertions)).then(|| Self {
+            url: MANIFEST_URL.into(),
+            key: PUBLIC_KEY.into(),
+            format,
+            linux,
+        })
+    }
+
+    fn engine(
+        &self,
+        version: Version,
+        dir: &tempfile::TempDir,
+    ) -> UpdateEngine<StaticManifestSource> {
+        let http = if cfg!(feature = "test-updates") {
+            HttpOptions::new().no_proxy()
+        } else {
+            HttpOptions::new()
+        };
+        let source = StaticManifestSource::new(&self.url)
+            .http(http.clone())
+            .os(std::env::consts::OS)
+            .arch(std::env::consts::ARCH)
+            .format(self.format)
+            .minisign_public_key(&self.key);
+        let config = EngineConfig::new(version)
+            .http(http)
+            .download_dir(dir.path().join("download"))
+            .minisign_public_key(&self.key)
+            .verification(Verification::Strict)
+            .version_binding(VersionBinding::Required)
+            .code_signing(if cfg!(target_os = "macos") {
+                CodeSigning::Off
+            } else {
+                CodeSigning::MatchInstalled
+            });
+        // The package manager (or NSIS), not the app, writes to the final
+        // destination. Probe write access only to our private staging area.
+        let config = if cfg!(target_os = "linux") {
+            config.install_root(dir.path().join("package"))
+        } else {
+            config
+        };
+        UpdateEngine::new(source, config)
+    }
+
+    fn validate(&self, release: &Release) -> Result<()> {
+        let suffix = if self.format == "nsis" {
+            "exe"
+        } else {
+            self.format
+        };
+        if !release.asset.name.ends_with(&format!(".{suffix}"))
+            || release.asset.size == 0
+            || release.signature.is_none()
+        {
+            return Err(Error::Parse("invalid update asset metadata".into()));
+        }
+        #[cfg(feature = "test-updates")]
+        if !is_loopback(&release.asset.url) {
+            return Err(Error::InsecureUrl(release.asset.url.clone()));
+        }
+        Ok(())
+    }
+}
+
+struct Job {
+    channel: Channel,
+    engine: UpdateEngine<StaticManifestSource>,
+    cancel: CancelToken,
+    verified: OnceLock<Artifact>,
+    _dir: tempfile::TempDir,
+}
+
+impl Job {
+    fn download(&self, release: Release, events: &DriverEvents) -> Result<DriverEvent> {
+        events.emit(DriverEvent::Downloading {
+            downloaded: 0,
+            total: Some(release.asset.size),
+        });
+        let mut last = Instant::now();
+        let artifact =
+            self.engine
+                .download_cancellable(&release, &self.cancel, |downloaded, total| {
+                    if last.elapsed() >= Duration::from_millis(100) {
+                        events.emit(DriverEvent::Downloading { downloaded, total });
+                        last = Instant::now();
+                    }
+                })?;
+        self.verified
+            .set(artifact)
+            .map_err(|_| Error::Install("duplicate download".into()))?;
+        Ok(DriverEvent::Found(release))
+    }
+
+    fn install(&self, release: &Release) -> Result<DriverEvent> {
+        let artifact = self
+            .verified
+            .get()
+            .ok_or_else(|| Error::Install("no verified download".into()))?;
+        // A deferred download may have sat on disk for hours. Recheck the
+        // digest from the signed manifest immediately before use.
+        verify::verify_sha256(
+            artifact.path(),
+            release
+                .sha256
+                .as_deref()
+                .ok_or_else(|| Error::VerificationRequired("missing sha256".into()))?,
+        )?;
+        #[cfg(target_os = "linux")]
+        crate::linux::install(
+            self.channel
+                .linux
+                .ok_or(Error::UnsupportedPlatform("linux"))?,
+            artifact.path(),
+        )?;
+        #[cfg(target_os = "windows")]
+        std::process::Command::new(artifact.path())
+            .args(["/P", "/UPDATE", "/R"])
+            .spawn()?;
+        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+        self.engine.install(artifact)?;
+        Ok(DriverEvent::ReadyToRelaunch(release.version.clone()))
+    }
+}
+
+/// One driver per attempt. Dropping a timed-out attempt disconnects its
+/// event receiver, even if a blocking metadata request finishes later.
+pub(super) struct Driver {
+    app: AsyncApp,
+    job: Arc<Job>,
+    events: Option<DriverEvents>,
+    release: Option<Release>,
+    restart_path: std::path::PathBuf,
+}
+
+impl Driver {
+    pub(super) fn new(channel: Channel, version: Version, cx: &App) -> Result<Self> {
+        let restart_path = gpui_updater::current_install_root()?;
+        if cfg!(target_os = "macos") && !restart_path.extension().is_some_and(|ext| ext == "app") {
+            return Err(Error::Location("expected a macOS app bundle".into()));
+        }
+        let dir = tempfile::tempdir()?;
+        let engine = channel.engine(version, &dir);
+        Ok(Self {
+            app: cx.to_async(),
+            job: Arc::new(Job {
+                channel,
+                engine,
+                cancel: CancelToken::new(),
+                verified: OnceLock::new(),
+                _dir: dir,
+            }),
+            events: None,
+            release: None,
+            restart_path,
+        })
+    }
+
+    fn run(&self, work: impl FnOnce(&Job, &DriverEvents) -> Result<DriverEvent> + Send + 'static) {
+        let job = self.job.clone();
+        let events = self
+            .events
+            .clone()
+            .expect("Updater starts its driver before use");
+        self.app
+            .background_executor()
+            .spawn(async move {
+                let event =
+                    work(&job, &events).unwrap_or_else(|error| DriverEvent::Failed(error.into()));
+                if !job.cancel.is_cancelled() {
+                    events.emit(event);
+                }
+            })
+            .detach();
+    }
+
+    pub(super) fn download(&mut self, release: Release) {
+        self.release = Some(release.clone());
+        self.run(move |job, events| job.download(release, events));
+    }
+}
+
+impl UpdateDriver for Driver {
+    fn start(&mut self, events: DriverEvents) {
+        self.events = Some(events);
+    }
+
+    fn check(&mut self) {
+        self.run(|job, events| {
+            events.emit(DriverEvent::Checking);
+            match job.engine.check()? {
+                Some(release) => {
+                    job.channel.validate(&release)?;
+                    Ok(DriverEvent::Found(release))
+                }
+                None => Ok(DriverEvent::UpToDate),
+            }
+        });
+    }
+
+    fn install(&mut self) {
+        if let Some(release) = self.release.clone() {
+            self.run(move |job, events| {
+                events.emit(DriverEvent::Installing);
+                job.install(&release)
+            });
+        }
+    }
+
+    fn cancel(&mut self) {
+        self.job.cancel.cancel();
+    }
+
+    fn relaunch(&mut self) {
+        let path = self.restart_path.clone();
+        self.app
+            .spawn(async move |app| {
+                let _ = app.update(|cx| {
+                    if cfg!(target_os = "windows") {
+                        // NSIS /R relaunches after it has replaced all resources.
+                        cx.quit();
+                    } else {
+                        cx.set_restart_path(path);
+                        cx.restart();
+                    }
+                });
+            })
+            .detach();
+    }
+}
+
+impl Drop for Driver {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn supports_only_shipped_bundles() {
+        assert_eq!(format_for("macos", "aarch64", None), Some("dmg"));
+        assert_eq!(format_for("macos", "x86_64", None), Some("dmg"));
+        assert_eq!(format_for("windows", "x86_64", None), Some("nsis"));
+        assert_eq!(
+            format_for("linux", "x86_64", Some(LinuxPackage::Deb)),
+            Some("deb")
+        );
+        assert_eq!(
+            format_for("linux", "x86_64", Some(LinuxPackage::Rpm)),
+            Some("rpm")
+        );
+        assert_eq!(format_for("linux", "x86_64", None), None);
+        assert_eq!(
+            format_for("linux", "aarch64", Some(LinuxPackage::Deb)),
+            None
+        );
+    }
+
+    #[test]
+    fn test_channel_is_local_only() {
+        assert!(is_loopback("http://127.0.0.1:1234/gpui.json"));
+        assert!(!is_loopback("http://127.0.0.1:42@example.org/feed"));
+        assert!(!is_loopback(MANIFEST_URL));
+    }
+
+    #[cfg(all(debug_assertions, not(feature = "test-updates")))]
+    #[test]
+    fn debug_never_contacts_production() {
+        assert!(Channel::for_build(Some(LinuxPackage::Deb)).is_none());
+    }
+}
