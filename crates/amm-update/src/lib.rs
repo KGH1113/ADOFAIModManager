@@ -29,6 +29,8 @@ pub struct AppUpdates {
     channel: Option<Channel>,
     updater: Option<Entity<Updater>>,
     observation: Option<Subscription>,
+    #[cfg(windows)]
+    _quit: Subscription,
     deadline: Option<(Instant, Task<()>)>,
     periodic: Option<Task<()>>,
 }
@@ -70,6 +72,15 @@ impl AppUpdates {
             channel,
             updater: None,
             observation: None,
+            #[cfg(windows)]
+            _quit: cx.on_app_quit(|this, cx| {
+                if this.view().phase == Phase::Downloading
+                    && let Some(updater) = &this.updater
+                {
+                    updater.update(cx, |updater, cx| updater.cancel(cx));
+                }
+                std::future::ready(())
+            }),
             deadline: None,
             periodic: None,
         };
