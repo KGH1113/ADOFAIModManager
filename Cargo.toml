@@ -26,4 +26,6 @@ strip = false
 
 # Restore the rolling read timeout with ureq 3.6. See docs/gpui-rewrite/decisions.md.
 [patch.crates-io]
+# Linux input fixes for GPUI 0.2.2. See docs/gpui-rewrite/decisions.md.
+gpui = { path = "vendor/gpui" }
 gpui-updater-core = { path = "vendor/gpui-updater-core" }

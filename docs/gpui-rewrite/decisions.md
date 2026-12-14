@@ -14,6 +14,16 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 직접 추가하는 Rust 의존성은 MIT 또는 Apache-2.0을 선택할 수 있는 패키지로 제한한다. Zed의 GPL `ui`, `theme`, `markdown`은 사용하지 않는다. `rtk cargo tree -p amm-core --depth 1 --format '{p} {l}'` 및 `adofai-mod-manager`의 같은 명령으로 확인한다. 전이 의존성에는 `cbindgen`, `option-ext` 등 다른 라이선스도 포함된다. 따라서 전체 의존성에 두 라이선스만 존재한다는 보장은 할 수 없다. 배포 전 각 대상의 전이 의존성과 포함 자산의 고지 조건을 검토해야 한다.
 
+### Linux 창과 입력 처리
+
+2026-12-15에 [GPUI 0.2.2](../../vendor/gpui)를 루트 `[patch.crates-io]`로 연결했다. crates.io 원본 SHA-256은 `979b45cfa6ec723b6f42330915a1b3769b930d02b2d505f9697f8ca602bee707`이다. 원본의 Apache-2.0 라이선스, README, 빌드 스크립트, 리소스와 라이브러리 소스를 유지하고 배포에 쓰지 않는 예제와 별도 테스트 대상은 제외했다. 앱과 업데이터에서 같은 GPUI를 사용한다.
+
+- **0.2.2 유지**. 로컬 소스 관리 비용이 생기지만 기존 플랫폼 API와 macOS 오프스크린 캡처를 유지할 수 있다. Wayland에서 키맵을 받기 전에 오는 보조 키·일반 키 이벤트만 건너뛴다. 키맵을 받은 뒤에는 기존 코드로 처리한다. 가상 키보드가 사라진 뒤에도 이 순서가 가능하다. [Zed 이슈 64660](https://github.com/zed-industries/zed/issues/64660)
+- **0.3 계열 전환 보류**. [gpui-pre 0.3.16](https://crates.io/crates/gpui-pre/0.3.16)과 [gpui-updater-pre 0.4.4](https://crates.io/crates/gpui-updater-pre/0.4.4)를 비교했다. 플랫폼이 별도 패키지로 분리돼 창 생성과 캡처 도구를 함께 이식해야 한다. [gpui-pre-linux 0.3.16](https://crates.io/crates/gpui-pre-linux/0.3.16)에도 `Modifiers`와 `Key`에서 키맵을 곧바로 꺼내는 문제가 남아 있다.
+- **마지막 창 닫기**. [Zed의 수정](https://github.com/zed-industries/zed/commit/d9ad6aff67e47de43abb270d22de75dd950f1b48)은 X11 상태를 빌린 범위 밖에서 닫기 콜백을 호출한다. AMM은 Linux에서 다음 이벤트 루프 차례에 열린 창이 없는지 다시 확인한 뒤 종료한다. 같은 이벤트 안에 실행될 수 있는 `App::defer`는 피한다.
+
+수정판으로 옮길 때는 루트의 GPUI 패치 줄과 `vendor/gpui/`를 제거하고 잠금 파일을 갱신한다. `cargo tree -i gpui`로 버전이 하나인지 확인하고 X11 닫기·첫 화면·2배 드롭, Wayland 가상 키보드 분리, macOS 오프스크린 캡처를 다시 확인한다. 업데이터 본문 읽기 제한 패치는 별도로 관리한다.
+
 ## 데이터와 운영체제 경계
 
 `amm-core`는 UI에서 독립적으로 테스트할 수 있게 엔진 실행, TUF API, 모드 다운로드, Element Note, 설정, 번역, 링크 정책과 창 크기 계산을 담당한다. `amm-app`은 네이티브 창, 파일 대화상자, 파일 열기 이벤트, 렌더링과 사용자 동작을 담당한다. Tokio는 프로세스 및 네트워크 I/O에 사용하며 GPUI의 엔티티 변경은 주 스레드에서 처리한다.
