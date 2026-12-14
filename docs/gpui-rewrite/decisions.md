@@ -39,9 +39,9 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 ## 앱 업데이트 통합 기준
 
-로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. [업데이트 크레이트](../../crates/amm-update/src/lib.rs)는 워크스페이스에 포함했다. 셸에는 버전 표기와 작업 잠금이 연결되어 있고 업데이트 UI 연결은 [배포 및 통합 가이드](distribution.md)를 따른다.
+로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. [업데이트 크레이트](../../crates/amm-update/src/lib.rs)는 워크스페이스에 포함했다. 셸은 설정 로드 후 `AppUpdates`를 만들고 시작 대화상자, 설정과 실행 중 알림에서 같은 상태를 사용한다. 패키지별 동작은 [배포 및 통합 가이드](distribution.md)에 정리했다.
 
 1. `StaticManifestSource`의 스키마 v1을 사용한다. 기존 Tauri가 받는 `latest.json`을 보존하고 GPUI용 `gpui.json`과 서명 `gpui.json.minisig`를 별도 자산으로 사용한다. 일반 배포는 HTTPS, 로컬 검증은 루프백과 일회용 키로 제한한다. 디버그 빌드 기본값은 검사 끔이다.
 2. 기존 minisign 공개 키로 `Verification::Strict`를 적용하고 배포 자산에 크기, SHA-256, 서명을 포함한다. GPUI용 자산은 신뢰된 주석에 `version:X.Y.Z`를 넣고 `VersionBinding::Required`로 버전이 빠지거나 일치하지 않으면 거부한다. 매니페스트 서명은 필수다. 정기 재서명 운영이 정해지기 전까지 만료 시각은 생략한다. 임시 ad-hoc 빌드에는 `CodeSigning::Off`를 쓸 수 있으며 배포 서명 정책은 플랫폼별로 확인한다.
 3. 사용자 동의 전 다운로드가 필요한 흐름에서는 `UpdateEngine::download_cancellable`이 반환하는 검증된 `Artifact`를 보관하고 동의 및 잠금 확인 후 설치한다. 사용자 정의 절차는 `UpdateDriver`로 분리한다. 재시작 시 새 경로를 GPUI에 전달한다. 시작 검사 10초, 다운로드 5분, 실행 중 30분 주기와 포커스·네트워크 복구 검사는 앱이 관리한다.
-4. macOS DMG, Windows의 엔진과 페이로드 동시 교체, Linux deb/rpm 패키지 권한 처리는 배포 작업에서 검증한다. 기존 0.3.x 사용자에게 전달할 첫 브리지 배포의 설치 경로와 서명 호환성을 먼저 확인한다. 이번 기반 작업에서 실제 업데이트를 게시하거나 설치하지 않았다.
+4. macOS DMG, Windows의 엔진과 페이로드 동시 교체, Linux deb/rpm 패키지 권한 처리는 배포 작업에서 검증한다. 기존 0.3.x 사용자에게 전달할 첫 브리지 배포의 설치 경로와 서명 호환성을 먼저 확인한다. macOS arm64에서는 일회용 키와 루프백 서버로 테스트 앱의 교체와 재실행을 검증했다. 외부 배포는 하지 않았다.
