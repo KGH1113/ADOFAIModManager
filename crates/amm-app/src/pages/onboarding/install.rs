@@ -12,7 +12,7 @@ pub(super) fn update(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
     installation::update_button(s, cx)
 }
 
-fn notice(g: &Installation, update: &UmmUpdate, platform: Platform) -> &'static str {
+pub(super) fn notice(g: &Installation, update: &UmmUpdate, platform: Platform) -> &'static str {
     if let Some(step) = update.step {
         return match step {
             InstallStep::Quit => "onboarding.install.progress.quit",
@@ -150,7 +150,6 @@ pub(super) fn render(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    s.installation.on_manual_continue = Some(continue_installation);
     let state = &s.installation.manager.update;
     s.onboarding.manual_seen |= state.dialog == Some(Dialog::Manual);
     let key = notice(g, state, platform(s));

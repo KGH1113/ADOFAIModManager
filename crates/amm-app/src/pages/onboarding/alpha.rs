@@ -7,7 +7,7 @@ pub(super) struct Guide {
     pub copied: bool,
     previous: Option<(usize, Instant)>,
     scroll: ScrollHandle,
-    poll: Option<Task<()>>,
+    pub(super) poll: Option<Task<()>>,
 }
 pub(super) fn check(s: &mut Shell, cx: &mut Context<Shell>) {
     if !s.preview && !s.locked() && s.status_task.is_none() {

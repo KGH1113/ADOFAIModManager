@@ -191,7 +191,7 @@ fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
         "onboarding.recommend.setupDetails",
         &[("name", Mod::Tuf.info().name)],
     );
-    let mut trigger = icon_button(
+    let trigger = icon_button(
         "tuf-info",
         "info",
         hint,
@@ -203,26 +203,31 @@ fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
     )
     .size(u(28.))
     .relative();
+    let mut group = div().relative().size(u(28.)).child(trigger);
     if s.onboarding.details {
         let panel = popover()
             .w(u(340.))
             .p(u(16.))
             .text_size(u(13.))
             .text_color(rgb(FOREGROUND))
-            .child(s.t("onboarding.recommend.tuf.note"))
-            .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                s.onboarding.details = false;
-                cx.notify()
-            }));
-        trigger = trigger.child(
+            .whitespace_normal()
+            .font_weight(FontWeight::NORMAL)
+            .child(div().w_full().child(s.t("onboarding.recommend.tuf.note")));
+        group = group.child(
             div()
                 .absolute()
-                .left(u(-110.))
-                .top(u(35.))
+                .left_0()
+                .top_0()
+                .pt(u(35.))
+                .w(u(340.))
+                .on_mouse_down_out(cx.listener(|s, _, _, cx| {
+                    s.onboarding.details = false;
+                    cx.notify()
+                }))
                 .child(deferred(panel).with_priority(2)),
         );
     }
-    trigger
+    group
 }
 fn tuf(
     s: &mut Shell,
@@ -249,7 +254,8 @@ fn tuf(
         } else {
             s.onboarding
                 .transition
-                .map_or(1., |(_, at)| ease(progress(at, 200.)))
+                .as_ref()
+                .map_or(1., |old| ease(progress(old.at, 200.)))
         };
         options = options.child(
             column()

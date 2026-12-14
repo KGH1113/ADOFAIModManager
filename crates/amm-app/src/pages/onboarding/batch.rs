@@ -36,7 +36,7 @@ pub(super) async fn engine(
     let raw = amm_core::engine_request(runtime, request).await?;
     parse_reply(name.as_str().unwrap_or_default(), raw)
 }
-fn parse_reply(action: &str, raw: serde_json::Value) -> Result<EngineResponse, String> {
+pub(super) fn parse_reply(action: &str, raw: serde_json::Value) -> Result<EngineResponse, String> {
     let code = raw["errorCode"]
         .as_str()
         .or_else(|| raw["error"].as_str())

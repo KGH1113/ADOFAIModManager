@@ -12,6 +12,8 @@ mod media;
 #[cfg(debug_assertions)]
 mod preview;
 mod recommendations;
+#[cfg(test)]
+mod tests;
 mod tour;
 mod tuf;
 
@@ -33,7 +35,7 @@ use std::time::{Duration, Instant};
 pub struct State {
     flow: model::State,
     language: bool,
-    transition: Option<(model::State, Instant)>,
+    transition: Option<Box<Outgoing>>,
     alpha: alpha::Guide,
     keys: keys::Editor,
     tour: tour::Tour,
@@ -45,6 +47,27 @@ pub struct State {
     clips: media::Clips,
     #[cfg(debug_assertions)]
     preview_platform: Option<Platform>,
+}
+
+// The outgoing layer retains visual state for 220 ms, but never owns a
+// running poll, key listener or installation operation.
+struct Outgoing {
+    flow: model::State,
+    alpha: alpha::Guide,
+    tour: tour::Tour,
+    tuf: tuf::Slides,
+    manual_seen: bool,
+    at: Instant,
+}
+impl Outgoing {
+    fn swap_view(&mut self, active: &mut State) {
+        use std::mem::swap;
+        swap(&mut self.flow, &mut active.flow);
+        swap(&mut self.alpha, &mut active.alpha);
+        swap(&mut self.tour, &mut active.tour);
+        swap(&mut self.tuf, &mut active.tuf);
+        swap(&mut self.manual_seen, &mut active.manual_seen);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -208,7 +231,15 @@ fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
         return;
     }
     let state = &mut s.onboarding;
-    state.transition = Some((old, Instant::now()));
+    state.alpha.poll = None;
+    state.transition = Some(Box::new(Outgoing {
+        flow: old,
+        alpha: std::mem::take(&mut state.alpha),
+        tour: std::mem::take(&mut state.tour),
+        tuf: std::mem::take(&mut state.tuf),
+        manual_seen: std::mem::take(&mut state.manual_seen),
+        at: Instant::now(),
+    }));
     state.flow = new;
     s.installation.on_manual_continue = if new.step == Step::Installation {
         Some(continue_installation)
@@ -217,12 +248,8 @@ fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
     };
     state.language = false;
     state.details = false;
-    state.manual_seen = false;
-    state.alpha = Default::default();
     state.keys.blur();
     state.keys.read = None;
-    state.tuf = Default::default();
-    state.tour = Default::default();
     match new.step {
         Step::Alpha => alpha::watch(s, cx),
         Step::ModSettings | Step::KeyBindings | Step::ElementKeys => keys::load(s, cx),
@@ -243,7 +270,7 @@ pub(crate) fn key_down(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> bool {
-    if !s.onboarding_open || s.settings_open {
+    if !s.onboarding_open || s.modal_open() {
         return false;
     }
     if s.onboarding.batch.error.is_some() {
@@ -397,10 +424,10 @@ fn footer(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
             cx.listener(move |s, _, _, cx| send(s, ev, cx)),
         ));
     }
-    let (prev, t) = s.onboarding.transition.map_or((idx, 1.), |(old, time)| {
+    let (prev, t) = s.onboarding.transition.as_ref().map_or((idx, 1.), |old| {
         (
-            old.progress(g.alpha_installed, present(g, Mod::Jrp)).0,
-            progress(time, 180.),
+            old.flow.progress(g.alpha_installed, present(g, Mod::Jrp)).0,
+            progress(old.at, 180.),
         )
     });
     row()
@@ -441,6 +468,28 @@ fn ease(t: f32) -> f32 {
     bezier(t, [0., 0., 0.58, 1.])
 }
 
+fn scene(
+    s: &mut Shell,
+    g: &Installation,
+    area: Area,
+    window: &mut Window,
+    cx: &mut Context<Shell>,
+) -> AnyElement {
+    match s.onboarding.flow.step {
+        Step::Welcome => scenes::welcome(s, area, cx),
+        Step::Experience => scenes::experience(s, area, cx),
+        Step::Alpha => alpha::render(s, g, area, window, cx),
+        Step::Installation => install::render(s, g, area, window, cx),
+        Step::Ready => scenes::ready(s, g, area, cx),
+        Step::Route => scenes::route(s, g, area, cx),
+        Step::Element => tour::render(s, g, area, window, cx),
+        Step::ModSettings => keys::shortcut(s, g, area, window, cx),
+        Step::ElementKeys | Step::KeyBindings => keys::render(s, g, area, window, cx),
+        Step::TufIntro => tuf::render(s, area, window, cx),
+        _ => recommendations::render(s, g, area, window, cx),
+    }
+}
+
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let size = window.viewport_size();
     let area = Area::new(
@@ -449,41 +498,55 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     );
     let g = game(s);
     let step = s.onboarding.flow.step;
-    let mut opacity = 1.;
-    let mut offset = 0.;
-    if let Some((old, time)) = s.onboarding.transition {
-        let t = progress(time, if s.onboarding.reduced { 100. } else { 220. });
+    let pad = if s.compact { 8. } else { 12. };
+    let mut incoming = column()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .py(u(pad))
+        .items_center()
+        .justify_center();
+    let mut stage = column().relative().flex_1().min_h_0();
+    if let Some(mut old) = s.onboarding.transition.take() {
+        let t = progress(old.at, if s.onboarding.reduced { 100. } else { 220. });
         if t < 1. {
-            opacity = ease(t);
-            if !s.onboarding.reduced {
-                offset = (1. - opacity)
-                    * if old.step as usize > step as usize {
-                        -12.
-                    } else {
-                        12.
-                    }
-            }
+            let opacity = ease(t);
+            let direction = if s.onboarding.reduced {
+                0.
+            } else if old.flow.step as usize > step as usize {
+                -1.
+            } else {
+                1.
+            };
+            old.swap_view(&mut s.onboarding);
+            let departing = scene(s, &g, area, window, cx);
+            old.swap_view(&mut s.onboarding);
+            stage = stage.child(
+                column()
+                    .id("outgoing")
+                    .absolute()
+                    .size_full()
+                    .py(u(pad))
+                    .items_center()
+                    .justify_center()
+                    .left(u(-8. * direction * opacity))
+                    .opacity(1. - opacity)
+                    .child(departing)
+                    .child(div().absolute().inset_0().occlude()),
+            );
+            incoming = incoming
+                .left(u(12. * direction * (1. - opacity)))
+                .opacity(opacity);
+            s.onboarding.transition = Some(old);
             window.request_animation_frame();
-        } else {
-            s.onboarding.transition = None
         }
     }
-    s.onboarding
-        .clips
-        .retain(step, s.onboarding.tour.active, window, cx);
-    let body = match step {
-        Step::Welcome => scenes::welcome(s, area, cx),
-        Step::Experience => scenes::experience(s, area, cx),
-        Step::Alpha => alpha::render(s, &g, area, window, cx),
-        Step::Installation => install::render(s, &g, area, window, cx),
-        Step::Ready => scenes::ready(s, &g, area, cx),
-        Step::Route => scenes::route(s, &g, area, cx),
-        Step::Element => tour::render(s, &g, area, window, cx),
-        Step::ModSettings => keys::shortcut(s, &g, area, window, cx),
-        Step::ElementKeys | Step::KeyBindings => keys::render(s, &g, area, window, cx),
-        Step::TufIntro => tuf::render(s, area, window, cx),
-        _ => recommendations::render(s, &g, area, window, cx),
-    };
+    if s.onboarding.transition.is_none() {
+        s.onboarding
+            .clips
+            .retain(step, s.onboarding.tour.active, window, cx);
+    }
+    let body = scene(s, &g, area, window, cx);
     column()
         .id("onboarding")
         .size_full()
@@ -501,18 +564,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .pb(u(if s.compact { 0. } else { 20. }))
                 .child(language(s, cx)),
         )
-        .child(
-            column()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .py(u(if s.compact { 8. } else { 12. }))
-                .items_center()
-                .justify_center()
-                .left(u(offset))
-                .opacity(opacity)
-                .child(body),
-        )
+        .child(stage.child(incoming.child(body)))
         .child(footer(s, &g, cx))
         .children(batch::error_dialog(s, cx))
         .into_any_element()

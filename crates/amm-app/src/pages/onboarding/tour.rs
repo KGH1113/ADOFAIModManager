@@ -100,6 +100,9 @@ pub(super) fn comparison(s: &Shell, width: f32, height: f32, cx: &Context<Shell>
             .top_0()
             .w(u(width))
             .h(u(height))
+            .when(s.onboarding.flow.step == Step::Effects, |el| {
+                el.rounded(u(12.))
+            })
             .object_fit(ObjectFit::Cover);
         div()
             .absolute()
@@ -206,15 +209,10 @@ pub(super) fn render(
         frame.child(comparison(s, media_w, media_h, cx))
     } else {
         let clip = media::clip(s, CLIPS[i], w, cx).0;
-        frame.child(
-            clip.relative()
-                .w(u(media_w))
-                .h(u(media_h))
-                .when(i == 3, |e| {
-                    e.child(tag(s.t("elementTour.input.off")).left(u(10.)))
-                        .child(tag(s.t("elementTour.input.on")).left(u(media_w / 2. + 10.)))
-                }),
-        )
+        frame.child(clip.relative().size_full().when(i == 3, |e| {
+            e.child(tag(s.t("elementTour.input.off")).left(u(10.)))
+                .child(tag(s.t("elementTour.input.on")).left(u(media_w / 2. + 10.)))
+        }))
     };
     let caption = column()
         .border_t_1()
@@ -271,6 +269,7 @@ pub(super) fn render(
                 .child(
                     column()
                         .flex_1()
+                        .min_w_0()
                         .gap(u(if compact { 1. } else { 3. }))
                         .child(
                             heading(s.t(&format!("elementTour.{key}.label")), 14.)
@@ -302,12 +301,16 @@ pub(super) fn render(
         .justify_between()
         .gap(u(22.))
         .child(
-            column().flex_1().child(heading("Element", a.title)).child(
-                muted(s.t("elementTour.lead"))
-                    .mt(u(if compact { 4. } else { 7. }))
-                    .text_size(u(if compact { 13. } else { 14. }))
-                    .max_w(u(650.)),
-            ),
+            column()
+                .flex_1()
+                .min_w_0()
+                .child(heading("Element", a.title))
+                .child(
+                    muted(s.t("elementTour.lead"))
+                        .mt(u(if compact { 4. } else { 7. }))
+                        .text_size(u(if compact { 13. } else { 14. }))
+                        .max_w(u(650.)),
+                ),
         )
         .child(recommendations::element_button(s, g, cx).mt(u(3.)));
     let status = if disabled && !g.game_running && s.onboarding.batch.flow.active.is_none() {
@@ -320,7 +323,7 @@ pub(super) fn render(
             column()
                 .mx_auto()
                 .w(u(width))
-                .min_h(u(a.h))
+                .h(u(a.h))
                 .pt(u(4.))
                 .pb(u(8.))
                 .child(header)
@@ -333,13 +336,13 @@ pub(super) fn render(
                 .child(
                     row()
                         .gap(u(gap))
-                        .flex_grow()
+                        .flex_1()
                         .min_h(u(265.))
                         .child(
                             column()
                                 .flex_1()
                                 .h_full()
-                                .min_h(u(frame_h + if compact { 58. } else { 79. }))
+                                .min_h(u(265.))
                                 .rounded(u(14.))
                                 .border_1()
                                 .border_color(rgba(BORDER))
