@@ -384,6 +384,7 @@ pub(crate) fn modifiers(
 ) {
     if !s.onboarding_open
         || s.modal_open()
+        || s.updates.blocking(cx)
         || s.locked()
         || s.onboarding.keys.selected.is_none()
         || s.status["gameRunning"] == true

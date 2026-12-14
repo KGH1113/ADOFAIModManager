@@ -501,6 +501,15 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     );
     let g = game(s);
     let step = s.onboarding.flow.step;
+    // Settings reopens the guide by replacing its state with Default.
+    // A manual installation callback from the prior visit must not survive.
+    if step == Step::Welcome {
+        s.installation.on_manual_continue = None;
+        s.onboarding.reduced = reduce_motion();
+    }
+    if s.modal_open() || s.updates.blocking(cx) {
+        s.onboarding.keys.blur();
+    }
     let pad = if s.compact { 8. } else { 12. };
     let mut incoming = column()
         .relative()
