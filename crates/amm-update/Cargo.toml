@@ -1,16 +1,16 @@
 [package]
 name = "amm-update"
-version = "0.3.2"
-edition = "2024"
-rust-version = "1.98"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 publish = false
 
 [features]
 test-updates = []
 
 [dependencies]
-gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
-gpui-updater = "=0.4.4"
+gpui.workspace = true
+gpui-updater.workspace = true
 tempfile = "3"
 
 [[example]]
