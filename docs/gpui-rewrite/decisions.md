@@ -8,7 +8,7 @@
 
 GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"`로 고정했다. 이 조합은 프리릴리스 패키지 별칭 없이 앱과 업데이트 엔티티가 같은 `App`, `Context`, `Entity`를 사용한다. macOS에서 빌드 시 Metal 컴파일러를 실행할 수 없는 환경에서도 빌드할 수 있게 GPUI의 `runtime_shaders` 기능을 사용한다. 첫 실행 시 셰이더 컴파일 비용이 있으므로 릴리스 빌드에서도 시작 시간을 확인한다.
 
-`rtk cargo tree -i gpui`에서 앱과 `gpui-updater`가 모두 `gpui v0.2.2`를 가리켰다. `rtk cargo tree -d`에 GPUI 중복이 없으며 루트 `Cargo.lock`에 `gpui` 항목이 하나다. 각 크레이트를 병합할 때 이 검사를 반복한다. Linux의 `xattr 0.2.3` 호환성을 위해 `rtk cargo update -p libc --precise 0.2.189`를 적용했고 잠금 파일을 함께 커밋했다.
+`rtk cargo tree -i gpui`에서 앱과 `amm-update`, `gpui-updater`가 모두 `gpui v0.2.2`를 가리켰다. `rtk cargo tree -d`에 GPUI 중복이 없으며 루트 `Cargo.lock`에 `gpui` 항목이 하나다. 버전과 기능은 루트 워크스페이스의 공통 의존성에서 관리한다. Linux의 `xattr 0.2.3` 호환성을 위해 `rtk cargo update -p libc --precise 0.2.189`를 적용했고 잠금 파일을 함께 커밋했다.
 
 별도 컴포넌트 크레이트 도입은 보류한다. 기존 CSS와 공통 컴포넌트를 옮기는 데 필요한 버튼, 카드, 대화상자, 선택 목록, 팝오버, 툴팁, 토스트, 스크롤 영역, 아이콘을 `amm-app/src/ui`에서 GPUI 기본 요소로 구성했다. `gpui-component`를 추후 검토할 때도 동일한 GPUI로 해석되는지와 라이선스를 먼저 확인한다.
 
@@ -18,10 +18,10 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 `amm-core`는 UI에서 독립적으로 테스트할 수 있게 엔진 실행, TUF API, 모드 다운로드, Element Note, 설정, 번역, 링크 정책과 창 크기 계산을 담당한다. `amm-app`은 네이티브 창, 파일 대화상자, 파일 열기 이벤트, 렌더링과 사용자 동작을 담당한다. Tokio는 프로세스 및 네트워크 I/O에 사용하며 GPUI의 엔티티 변경은 주 스레드에서 처리한다.
 
-- `UMMInstallerEngine`을 앱 실행 파일 옆에 둔다. 개발 빌드에서는 `UMMPayload`도 옆에 두고 macOS 패키지에서는 `Contents/Resources`도 탐색한다. `scripts/prepare-desktop.mjs`에서 엔진의 최소 macOS 버전이 Apple Silicon 14 또는 Intel 12를 초과하는지와 Harmony 페이로드를 검사한다.
+- `UMMInstallerEngine`을 앱 실행 파일 옆에 둔다. 개발 빌드에서는 `UMMPayload`도 옆에 두고 macOS 패키지에서는 `Contents/Resources`도 탐색한다. `scripts/prepare-desktop.mjs`와 `scripts/package-macos.mjs`가 공유하는 [엔진 빌드 모듈](../../scripts/desktop-engine.mjs)에서 엔진의 최소 macOS 버전이 Apple Silicon 14 또는 Intel 12를 초과하는지와 Harmony 페이로드를 검사한다.
 - TUF 목록, 상세, 이미지 요청에는 `reqwest 0.12`와 rustls를 사용한다. `amm_core::downloads::image`는 HTTPS를 검증하고 본문 크기를 8 MiB로 제한한다. 요청 제한 시간은 15초이고 일시적 오류는 최대 3회 시도한다. 카탈로그 화면은 받은 바이트를 GPUI 이미지로 디코딩하고 캐시한다. 압축 파일의 크기 제한과 별도로 이미지의 디코딩 크기와 캐시 용량도 화면 구현 시 제한한다. 마크다운 링크는 공통 HTTPS 검증을 거친다.
 - ZIP 다운로드는 임시 파일을 소유하는 토큰으로 관리한다. 확인 대기와 엔진 실행은 서로 다른 상태다. 앱 교체 전에는 확인 대기를 검사하고 `Runtime::try_update`로 실행 중인 엔진 요청과 다운로드가 없는지도 확인한다.
-- 설정은 운영체제 설정 디렉터리 아래 앱 식별자별 JSON 한 파일로 저장한다. 첫 창 이전에 동기적으로 읽어 사용자 언어가 시작 업데이트 창에도 적용되게 한다. 기존 웹뷰 저장소는 별도 `amm-legacy`를 통합할 때 새 파일이 없는 경우에만 가져오도록 한다. 현재는 새 파일이 없으면 기본값을 쓴다.
+- 설정은 운영체제 설정 디렉터리 아래 앱 식별자별 JSON 한 파일로 저장한다. 첫 창 이전에 동기적으로 읽어 사용자 언어가 시작 업데이트 창에도 적용되게 한다. 새 파일이 없을 때만 `amm-legacy`로 기존 설정과 Steam 계정을 읽는다. 설정을 복구하지 못하면 기존 UMM 설치 여부로 첫 안내 표시를 결정한다. [저장소별 이관 규칙](storage.md)을 따른다.
 - 파일 대화상자는 `rfd`, 파일 전달은 프로필별 파일 잠금 및 임시 JSON의 원자적 교체를 사용한다. CLI 인자, macOS 파일 URL, 창 드롭과 선택 창은 같은 ZIP 대기열에 들어간다. 설치 확인 수락 전에는 게임 파일을 바꾸지 않는다. OS의 연결 프로그램 등록은 패키지에 포함해야 한다.
 
 ## 창과 시각 자산
@@ -39,9 +39,9 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 ## 앱 업데이트 통합 기준
 
-로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. 아래 내용은 `amm-update`와 연결할 때의 설계 기준이다. 현재 셸에는 버전 표기와 작업 잠금만 연결되어 있다.
+로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. [업데이트 크레이트](../../crates/amm-update/src/lib.rs)는 워크스페이스에 포함했다. 셸에는 버전 표기와 작업 잠금이 연결되어 있고 업데이트 UI 연결은 [배포 및 통합 가이드](distribution.md)를 따른다.
 
-1. `StaticManifestSource`의 스키마 v1을 사용한다. 기존 Tauri가 받는 `latest.json`을 보존하고 GPUI용 매니페스트는 별도 자산으로 배포하는 방안을 권장한다. 일반 배포는 HTTPS, 로컬 검증은 루프백과 일회용 키로 제한한다. 디버그 빌드 기본값은 검사 끔이다.
-2. 기존 minisign 공개 키로 `Verification::Strict`를 적용하고 배포 자산에 크기, SHA-256, 서명을 포함한다. GPUI용 자산은 신뢰된 주석에 `version:X.Y.Z`를 넣고 `VersionBinding::Required`로 버전이 빠지거나 일치하지 않으면 거부한다. 매니페스트 서명과 만료 시각은 배포 자동화에서 함께 검토한다. 임시 ad-hoc 빌드에는 `CodeSigning::Off`를 쓸 수 있으며 배포 서명 정책은 플랫폼별로 확인한다.
+1. `StaticManifestSource`의 스키마 v1을 사용한다. 기존 Tauri가 받는 `latest.json`을 보존하고 GPUI용 `gpui.json`과 서명 `gpui.json.minisig`를 별도 자산으로 사용한다. 일반 배포는 HTTPS, 로컬 검증은 루프백과 일회용 키로 제한한다. 디버그 빌드 기본값은 검사 끔이다.
+2. 기존 minisign 공개 키로 `Verification::Strict`를 적용하고 배포 자산에 크기, SHA-256, 서명을 포함한다. GPUI용 자산은 신뢰된 주석에 `version:X.Y.Z`를 넣고 `VersionBinding::Required`로 버전이 빠지거나 일치하지 않으면 거부한다. 매니페스트 서명은 필수다. 정기 재서명 운영이 정해지기 전까지 만료 시각은 생략한다. 임시 ad-hoc 빌드에는 `CodeSigning::Off`를 쓸 수 있으며 배포 서명 정책은 플랫폼별로 확인한다.
 3. 사용자 동의 전 다운로드가 필요한 흐름에서는 `UpdateEngine::download_cancellable`이 반환하는 검증된 `Artifact`를 보관하고 동의 및 잠금 확인 후 설치한다. 사용자 정의 절차는 `UpdateDriver`로 분리한다. 재시작 시 새 경로를 GPUI에 전달한다. 시작 검사 10초, 다운로드 5분, 실행 중 30분 주기와 포커스·네트워크 복구 검사는 앱이 관리한다.
 4. macOS DMG, Windows의 엔진과 페이로드 동시 교체, Linux deb/rpm 패키지 권한 처리는 배포 작업에서 검증한다. 기존 0.3.x 사용자에게 전달할 첫 브리지 배포의 설치 경로와 서명 호환성을 먼저 확인한다. 이번 기반 작업에서 실제 업데이트를 게시하거나 설치하지 않았다.
