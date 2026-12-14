@@ -64,6 +64,7 @@ bun scripts/package-macos.mjs --binary target/release/adofai-mod-manager \
 
 - `HKCU\\Software\\kgh\\ADOFAI Mod Manager`의 기존 경로와 `Installer Language`를 읽는다. 기본 위치는 `%LOCALAPPDATA%\\ADOFAI Mod Manager`다. `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\ADOFAI Mod Manager`의 버전·제품·제거 정보를 갱신하고 기존 시작 메뉴 바로 가기와 `UMM Mod Archive` 연결을 이어받는다. 이전 ZIP 연결을 보존하고 다른 프로그램이 연결을 인수했다면 제거 시 덮어쓰지 않는다. Windows의 사용자 선택 기본 앱은 강제로 변경하지 않는다.
 - Korean, English, SimpChinese를 포함한다. Tauri의 `/P /UPDATE /R /ARGS ...` 호출은 설치 경로·언어 선택을 생략하고 `/ARGS` 뒤의 원래 따옴표를 유지한다. 대상 실행 파일의 쓰기 잠금이 풀릴 때까지 최대 60초 기다린다. 같은 볼륨에 임시로 풀고 관리 대상 파일과 리소스 디렉터리를 통째로 교체한다. 이동 중 실패하면 기존 파일을 복원한다. 등록 실패 시 재실행하지 않으며 수동 복구가 필요할 수 있다. `/R` 요청은 설치 성공 콜백에서만 실행한다.
+- 제거가 끝나면 현재 사용자의 Windows PowerShell이 제거 프로세스 종료를 기다렸다가 해당 프로세스의 `%TEMP%\~nsu*.tmp\Un.exe` 사본 하나와 빈 상위 폴더만 지운다. 다른 앱의 제거 파일과 구버전이 남긴 사본은 소유자를 구별할 수 없어 검색하거나 삭제하지 않는다. PowerShell 실행이 차단되거나 파일 잠금이 재시도 후에도 풀리지 않으면 사본이 남을 수 있다.
 - GPUI 기본 `.exe` 교체는 설치 프로그램 자체를 메인 실행 파일로 덮을 수 있어 NSIS에 쓰지 않는다. 현재 드라이버는 검증한 설치 프로그램을 `/P /UPDATE /R`로 시작한 뒤 앱을 닫고, 재시작은 NSIS에 맡긴다. 설치 프로그램 실행 후의 실패는 설치 프로그램이 복구해야 한다. 읽기 전용 경로 및 UAC가 필요한 설치는 추가 검증 대상이다.
 - WiX로 MSI를 만들면 기본 MSI 설치기를 쓸 수 있다. 기존 NSIS 제거와 MSI 제품 코드·업그레이드 코드, 설치 범위, 대기 및 재실행까지 설계해야 한다. 단일 실행 파일 교체는 엔진과 페이로드를 버전별로 내장·추출하고 이전 파일을 정리할 때만 안전하다. 그 경우에도 최초 설치와 기존 NSIS 브리지는 필요하다.
 
