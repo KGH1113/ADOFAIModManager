@@ -40,6 +40,12 @@ public interface IModService
     void Uninstall(GameInstallation installation, string path);
     void Restore(GameInstallation installation, string path);
     void Remove(GameInstallation installation, string path);
+
+    /// Mods inside the macOS app bundle, which UMM's own installer puts there. Empty elsewhere.
+    IReadOnlyList<AppBundleMod> ListAppMods(GameInstallation installation);
+
+    /// Moves the app bundle's mods into the game folder's Mods, keeping the copies already there.
+    AppModsMove MoveAppMods(GameInstallation installation);
 }
 
 public interface IOperationLog

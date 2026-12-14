@@ -101,7 +101,7 @@ internal sealed class EngineRequestHandler(
         var bundled = ReadBundledPayload(payloadDir);
         InstallResult? installResult = null;
         LaunchOptionResult? launchResult = null;
-        if (action is "install" or "setlaunchoption" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
+        if (action is "install" or "setlaunchoption" or "remove" or "restore" or "installmod" or "installmods" or "setmodenabled" or "uninstallmod" or "restoremod" or "removemod" or "moveappmods" or "savepreset" or "onboardingsetup" or "savejrpkeys" or "saveummshortcut")
         {
             if (processProbe.IsRunning()) throw new InvalidOperationException(InstallFailureCode.GameRunning);
         }
@@ -178,6 +178,10 @@ internal sealed class EngineRequestHandler(
                 if (!string.IsNullOrWhiteSpace(modPath))
                     modService.Remove(layout, modPath);
                 return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
+            case "moveappmods":
+                var appModsMove = modService.MoveAppMods(layout);
+                return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null,
+                    appModsMove: appModsMove);
             case "logtail":
                 return BuildLogTail(Path.Combine(layout.ManagerPath, "Log.txt"), 400);
             case "gamelog":
@@ -208,7 +212,8 @@ internal sealed class EngineRequestHandler(
 
     private string BuildResponse(GameInstallation? layout, InstallStatus? status, BundledPayload? bundled,
         List<ModInfo>? mods, bool detected, string? error,
-        LaunchStatus? launch = null, LaunchOptionResult? launchResult = null, InstallResult? installResult = null)
+        LaunchStatus? launch = null, LaunchOptionResult? launchResult = null, InstallResult? installResult = null,
+        AppModsMove? appModsMove = null)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer))
@@ -311,6 +316,31 @@ internal sealed class EngineRequestHandler(
                     w.WriteEndObject();
                 }
                 w.WriteEndArray();
+            }
+
+            // Mods that UMM's own macOS installer left inside the app bundle, for AMM to offer to move.
+            var appMods = layout is null ? [] : modService.ListAppMods(layout);
+            if (appMods.Count > 0)
+            {
+                w.WriteStartArray("appMods");
+                foreach (var mod in appMods)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("folder", mod.Folder);
+                    w.WriteString("id", mod.Id);
+                    w.WriteString("name", mod.DisplayName);
+                    w.WriteString("version", mod.Version);
+                    w.WriteBoolean("alreadyInstalled", mod.AlreadyInstalled);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            if (appModsMove is not null)
+            {
+                w.WriteStartObject("appModsMove");
+                w.WriteNumber("moved", appModsMove.Moved);
+                w.WriteNumber("kept", appModsMove.Kept);
+                w.WriteEndObject();
             }
 
             WriteLog(w);

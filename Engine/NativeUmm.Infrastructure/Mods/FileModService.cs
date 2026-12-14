@@ -30,6 +30,8 @@ public sealed class FileModService(IOperationLog log, IAppDataPaths appData) : I
     public void Uninstall(GameInstallation installation, string path) => ModManager.Uninstall(installation, path, log, appData);
     public void Restore(GameInstallation installation, string path) => ModManager.Restore(installation, path, log, appData);
     public void Remove(GameInstallation installation, string path) => ModManager.Remove(installation, path, log, appData);
+    public IReadOnlyList<AppBundleMod> ListAppMods(GameInstallation installation) => ModManager.ListAppMods(installation);
+    public AppModsMove MoveAppMods(GameInstallation installation) => ModManager.MoveAppMods(installation, log, appData);
 
     private void Configure(GameInstallation installation, string id, bool fresh)
     {

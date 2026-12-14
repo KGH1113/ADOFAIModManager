@@ -1,6 +1,6 @@
 import type { AppApi } from "@/api/app-api";
 import { mapCatalogDetail, mapCatalogMod, tufDownloadUrl } from "@/models/catalog/catalog-model";
-import type { Installation } from "@/models/installation/installation-model";
+import type { AppMod, Installation, InstalledMod } from "@/models/installation/installation-model";
 import type { LaunchInfo } from "@/models/installation/launch-option";
 import {
   copyKeyLayouts,
@@ -51,6 +51,48 @@ function previewFailure(code: string) {
     requiredBytes: code === "disk_full" ? 10_300_000 : null,
   });
 }
+/** A mod folder in the preview game: installed in Mods, or inside the app bundle. */
+function previewMod(id: string, version: string): InstalledMod {
+  return {
+    id,
+    name: id,
+    version,
+    path: `/Preview/Mods/${id}`,
+    status: "installed",
+    installed: true,
+    enabled: true,
+    requirements: [],
+  };
+}
+/**
+ * Mods UMM's own macOS installer left inside the app bundle. "empty" has none in the game
+ * folder's Mods yet; "mixed" has some there too, one of them also inside the app.
+ */
+export type MockAppMods = "empty" | "mixed";
+const previewAppMods: Record<MockAppMods, { installed: InstalledMod[]; bundle: InstalledMod[] }> = {
+  empty: {
+    installed: [],
+    bundle: [
+      previewMod("AdofaiTweaks", "2.6.4"),
+      previewMod("EditorHelper", "2.1.0"),
+      previewMod("JALib", "1.0.0.46"),
+      previewMod("KeyViewer", "3.6.1"),
+      previewMod("Overlayer", "3.27.0"),
+    ],
+  },
+  mixed: {
+    installed: [
+      previewMod("JALib", "1.0.0.46"),
+      previewMod("JipperResourcePack", "1.5.2.0"),
+      previewMod("KeyViewer", "3.6.1"),
+    ],
+    bundle: [
+      previewMod("EditorHelper", "2.1.0"),
+      previewMod("JALib", "1.0.0.45"),
+      previewMod("Overlayer", "3.27.0"),
+    ],
+  },
+};
 /**
  * How the preview treats Steam's launch option. "windows" needs none. "steam" is macOS:
  * Steam runs and has to quit while AMM writes the option. `accounts` above 1 asks which
@@ -67,12 +109,15 @@ export interface MockLaunch {
 // `outdatedUmm` starts with the UMM 0.32.5 that earlier app versions installed.
 // `ummFailure` makes the first install, repair or update fail with that engine code.
 // `restoreInexact` reports that the old patch came out without a clean backup.
+// `appMods` puts mods inside the app bundle; `moveFailure` makes the first move of them fail.
 export function createMockApi({
   outdatedUmm = false,
   ummFailure = null,
   launch: launchMode = { mode: "windows" },
   restoreInexact = false,
   platform = "macos",
+  appMods = null,
+  moveFailure = null,
 }: {
   outdatedUmm?: boolean;
   ummFailure?: string | null;
@@ -80,8 +125,20 @@ export function createMockApi({
   restoreInexact?: boolean;
   /** The platform the app reports; the browser preview passes "windows" with &launch=windows. */
   platform?: "windows" | "macos" | "linux";
+  appMods?: MockAppMods | null;
+  moveFailure?: string | null;
 } = {}): AppApi {
   let failNext = ummFailure;
+  let moveFailNext = moveFailure;
+  let bundle = appMods ? [...previewAppMods[appMods].bundle] : [];
+  const bundleMods = (mods: InstalledMod[]): AppMod[] =>
+    bundle.map((mod) => ({
+      folder: mod.id,
+      id: mod.id,
+      name: mod.name,
+      version: mod.version,
+      alreadyInstalled: mods.some((installed) => installed.id === mod.id),
+    }));
   let runningChecks = 0;
   const unix = launchMode.mode === "steam";
   let steamRunning = unix;
@@ -138,9 +195,12 @@ export function createMockApi({
     launchResult: null,
     gameFilesRestored: !restoreInexact,
     assemblyPatchKept: false,
-    mods: [],
+    mods: appMods ? [...previewAppMods[appMods].installed] : [],
+    appMods: [],
+    appModsMove: null,
     log: [],
   };
+  game.appMods = bundleMods(game.mods);
   const steamRunningError = () =>
     new ApiError("Steam is running.", "operation_failed", {
       code: "steam_running",
@@ -326,6 +386,7 @@ export function createMockApi({
             },
           ],
         };
+        game.appMods = bundleMods(game.mods);
         return { ...game };
       },
       setEnabled: async (_, id, enabled) => {
@@ -336,8 +397,46 @@ export function createMockApi({
         return { ...game };
       },
       remove: async (_, target) => {
-        game = { ...game, mods: game.mods.filter((mod) => mod.id !== target.id) };
+        const mods = game.mods.filter((mod) => mod.id !== target.id);
+        game = { ...game, mods, appMods: bundleMods(mods) };
         return { ...game };
+      },
+      moveAppMods: async () => {
+        let moved = 0;
+        let kept = 0;
+        const move = (mod: InstalledMod) => {
+          if (game.mods.some((installed) => installed.id === mod.id)) kept += 1;
+          else {
+            game = { ...game, mods: [...game.mods, mod] };
+            moved += 1;
+          }
+          bundle = bundle.filter((item) => item !== mod);
+        };
+        if (moveFailNext) {
+          const code = moveFailNext;
+          moveFailNext = null;
+          if (code === "game_running") {
+            runningChecks = 1;
+            throw new ApiError("game_running", "game_running");
+          }
+          // Like the engine: the mods moved before the failure stay moved.
+          const first = bundle.find((mod) => !game.mods.some((item) => item.id === mod.id));
+          if (first) move(first);
+          game = { ...game, appMods: bundleMods(game.mods) };
+          throw new ApiError("Preview failure", "operation_failed", {
+            code,
+            message: "Preview failure",
+            path: `/Preview/ADanceOfFireAndIce.app/Mods/${bundle[0]?.id ?? "Mods"}`,
+            detail: "IOException: Access to the path is denied.",
+            rolledBack: first ? false : null,
+            drive: null,
+            freeBytes: null,
+            requiredBytes: null,
+          });
+        }
+        for (const mod of [...bundle]) move(mod);
+        game = { ...game, appMods: [] };
+        return { ...game, appModsMove: { moved, kept } };
       },
       loadPreset: async () => [true, true, false],
       savePreset: async (_, _id, _kind, values) => values,

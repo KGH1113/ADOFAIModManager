@@ -1,7 +1,8 @@
-import type { EngineResponseDto, InstalledModDto } from "@/schemas/engine/engine-schema";
+import type { AppModDto, EngineResponseDto, InstalledModDto } from "@/schemas/engine/engine-schema";
 import { mapLaunch, mapLaunchResult } from "./launch-option";
 import { shortVersion } from "./umm-update-failure";
 export type InstalledMod = InstalledModDto;
+export type AppMod = AppModDto;
 export type Installation = ReturnType<typeof mapInstallation>;
 export type InstallationAction = "install" | "repair" | "update" | "remove" | "restore";
 const injectionMethods = ["none", "assembly", "doorstop", "both"] as const;
@@ -43,6 +44,13 @@ export function mapInstallation(dto: EngineResponseDto) {
     /** The old assembly patch still starts UMM until Steam's launch option is in. */
     assemblyPatchKept: dto.status?.assemblyPatchKept ?? dto.assemblyPatchKept ?? false,
     mods: dto.mods.filter((mod) => mod.installed),
+    /**
+     * Mods that UMM's own macOS installer put inside the app bundle. Most ADOFAI mods expect the
+     * game folder's Mods, and UMM loads the bundle's only while that one is empty.
+     */
+    appMods: dto.appMods,
+    /** What a move of those mods did; only its own response carries it. */
+    appModsMove: dto.appModsMove ?? null,
     log: dto.log,
   };
 }

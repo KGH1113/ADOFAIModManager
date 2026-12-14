@@ -7,6 +7,7 @@ import i18n from "@/i18n/i18n";
 import { createMockApi } from "@/mocks/create-mock-api";
 import { initialGameLaunchState, useGameLaunchStore } from "@/state/installation/game-launch-store";
 import { initialUmmUpdateState, useUmmUpdateStore } from "@/state/installation/umm-update-store";
+import { initialAppModsState, useAppModsStore } from "@/state/mods/app-mods-store";
 import { useOperations } from "@/state/operations/operations-store";
 import { usePreferences } from "@/state/preferences/preferences-store";
 import { AppRoot } from "./app-root";
@@ -16,6 +17,7 @@ beforeEach(async () => {
   localStorage.clear();
   useOperations.setState({ label: null, error: null, notice: null });
   useUmmUpdateStore.setState(initialUmmUpdateState);
+  useAppModsStore.setState(initialAppModsState);
   useGameLaunchStore.setState(initialGameLaunchState);
   usePreferences.setState({
     hydrated: true,
@@ -243,6 +245,101 @@ describe("desktop user journeys", () => {
     expect(useOperations.getState().notice).toBe("umm.update.done");
     act(() => usePreferences.setState({ page: "mods" }));
     expect(screen.queryByRole("status", { name: "UMM update" })).toBeNull();
+  });
+  it("offers to move the mods inside the app from a toast and moves them", async () => {
+    const path = "/Preview/ADanceOfFireAndIce.app";
+    const api = createMockApi({ appMods: "empty" });
+    const move = vi.spyOn(api.mods, "moveAppMods");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "logs" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "Mods inside the app" });
+    expect(within(toast).getByText("5 mods are inside the app")).toBeTruthy();
+    await user.click(within(toast).getByRole("button", { name: "Move" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move 5 mods to the game folder" });
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(5);
+    expect(within(dialog).getAllByText("Moves")).toHaveLength(5);
+    expect(within(dialog).queryByText("Already there")).toBeNull();
+    expect(within(dialog).getByText("…/ADanceOfFireAndIce.app/Mods")).toBeTruthy();
+    expect(within(dialog).getByText("/Preview/Mods")).toBeTruthy();
+    expect(move).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Move mods" }));
+    await waitFor(() => expect(move).toHaveBeenCalledWith(path));
+    expect(await screen.findByText("Moved 5 mods")).toBeTruthy();
+    expect(screen.getByText("You can manage them on the Mods tab now")).toBeTruthy();
+    act(() => usePreferences.setState({ page: "mods" }));
+    expect(await screen.findByText("5 mods installed")).toBeTruthy();
+    expect(screen.queryByText(/inside the app don't load/)).toBeNull();
+  });
+  it("asks on the mods page instead of a toast, in the empty list or beside the count", async () => {
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(createMockApi({ appMods: "mixed" }));
+    const user = userEvent.setup();
+    expect(await screen.findByText("3 mods inside the app don't load")).toBeTruthy();
+    expect(screen.queryByRole("status", { name: "Mods inside the app" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Move" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move 3 mods to the game folder" });
+    expect(within(dialog).getAllByText("Moves")).toHaveLength(2);
+    expect(within(dialog).getByText("Already there")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "A mod that is already in the game folder keeps that copy, and the one inside the app is kept in AMM's backup folder.",
+      ),
+    ).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Move mods" }));
+    expect(await screen.findByText("Moved 2 mods")).toBeTruthy();
+    expect(screen.getByText("Backed up 1 duplicate")).toBeTruthy();
+    expect(await screen.findByText("5 mods installed")).toBeTruthy();
+  });
+  it("offers the move from the empty mods list", async () => {
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "mods" }));
+    mount(createMockApi({ appMods: "empty" }));
+    const user = userEvent.setup();
+    expect(await screen.findByRole("heading", { name: "5 mods are inside the app" })).toBeTruthy();
+    expect(screen.queryByText("No mods installed")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Move to the game folder" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Move 5 mods to the game folder" }),
+    ).toBeTruthy();
+  });
+  it("waits for the UMM update toast before offering to move the mods", async () => {
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "logs" }));
+    mount(createMockApi({ outdatedUmm: true, appMods: "empty" }));
+    const user = userEvent.setup();
+    const update = await screen.findByRole("status", { name: "UMM update" });
+    expect(screen.queryByRole("status", { name: "Mods inside the app" })).toBeNull();
+    await user.click(within(update).getByRole("button", { name: "Later" }));
+    expect(await screen.findByRole("status", { name: "Mods inside the app" })).toBeTruthy();
+  });
+  it("explains a move macOS blocked and says how many mods are still inside the app", async () => {
+    const api = createMockApi({ appMods: "empty", moveFailure: "app_management" });
+    const link = vi.spyOn(api.desktop, "openSystemLink");
+    act(() => usePreferences.setState({ welcomeOpen: false, completed: true, page: "logs" }));
+    mount(api);
+    const user = userEvent.setup();
+    const toast = await screen.findByRole("status", { name: "Mods inside the app" });
+    await user.click(within(toast).getByRole("button", { name: "Move" }));
+    const confirm = await screen.findByRole("dialog", { name: "Move 5 mods to the game folder" });
+    await user.click(within(confirm).getByRole("button", { name: "Move mods" }));
+    const failed = await screen.findByRole("alert", { name: "Mods inside the app" });
+    expect(within(failed).getByText("Not all mods could be moved")).toBeTruthy();
+    expect(await within(failed).findByText("4 are still inside the app")).toBeTruthy();
+    await user.click(within(failed).getByRole("button", { name: "How to fix it" }));
+    const guide = await screen.findByRole("dialog", { name: "macOS blocked changes to ADOFAI" });
+    expect(
+      within(guide).getByText(
+        "Select Quit & Reopen, and once AMM opens again, select Move mods again.",
+      ),
+    ).toBeTruthy();
+    expect(
+      within(guide).getByText(
+        "The mods that moved are in the game folder. The rest are still inside the app.",
+      ),
+    ).toBeTruthy();
+    await user.click(within(guide).getByRole("button", { name: "Error details" }));
+    expect(within(guide).getByText("Move the mods inside the app")).toBeTruthy();
+    await user.click(within(guide).getByRole("button", { name: /Open System Settings/ }));
+    expect(link).toHaveBeenCalledWith("app_management");
   });
   it("quits Steam before writing the launch option on macOS and starts it again", async () => {
     const path = "/Preview/ADanceOfFireAndIce.app";

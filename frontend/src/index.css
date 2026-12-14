@@ -620,6 +620,7 @@ input[type="checkbox"]:disabled {
   color: var(--muted-foreground);
   font-size: 13px;
   max-width: 360px;
+  word-break: keep-all;
 }
 .mod-list {
   overflow: auto;
@@ -3875,6 +3876,75 @@ input[type="checkbox"]:disabled {
   margin-top: 8px;
   color: var(--muted-foreground);
   font-size: 12px;
+}
+.text-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+  text-decoration: none;
+}
+/* Mods inside the macOS app bundle, listed before they move to the game folder. */
+.app-mods-list {
+  margin-top: 4px;
+}
+.app-mods-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.app-mods-list li:last-child {
+  border-bottom: 0;
+}
+.app-mods-initial {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.app-mods-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-mods-name strong {
+  font-weight: 500;
+}
+.app-mods-name span {
+  margin-left: 6px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.app-mods-state {
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.app-mods-state.text-warning {
+  color: var(--warning);
+}
+.app-mods-note {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.app-mods-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.app-mods-dialog .launch-option-box {
+  margin-top: 16px;
 }
 .launch-copy {
   display: flex;

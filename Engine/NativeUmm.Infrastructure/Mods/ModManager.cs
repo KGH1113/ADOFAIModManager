@@ -237,6 +237,147 @@ internal static class ModManager
         log.Info($"Permanently removed '{Path.GetFileName(modPath)}'.");
     }
 
+    // MARK: mods inside the macOS app bundle
+
+    /// <summary>
+    /// UMM's own macOS installer takes the .app for the game folder, so the mods it installs land
+    /// in ADanceOfFireAndIce.app/Mods. UMM 0.34.1 and later load them only while the game
+    /// folder's Mods has no folders, and most ADOFAI mods expect the game folder's Mods, so AMM
+    /// offers to move them there. Null on Windows and Linux.
+    /// </summary>
+    internal static string? AppModsPath(GameInstallation layout) =>
+        DoorstopProbe.RuntimeOf(layout) == GameRuntime.Mac ? Path.Combine(layout.AppPath, "Mods") : null;
+
+    public static IReadOnlyList<AppBundleMod> ListAppMods(GameInstallation layout)
+    {
+        var source = AppModsPath(layout);
+        if (source is null || !Directory.Exists(source))
+            return [];
+
+        try
+        {
+            var taken = TakenNames(layout);
+            var result = Directory.EnumerateDirectories(source)
+                .Where(dir => !Path.GetFileName(dir).StartsWith('.'))
+                .Select(DescribeAppMod)
+                .Select(mod => mod with { AlreadyInstalled = taken.Contains(mod.Folder) || taken.Contains(mod.Id) })
+                .ToList();
+            result.Sort((a, b) => string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase));
+            return result;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A bundle folder AMM cannot read has nothing it could move either.
+            return [];
+        }
+    }
+
+    /// <summary>
+    /// Moves each mod folder from the app bundle into the game folder's Mods, with its settings.
+    /// When the game folder already has the mod, its copy stays: UMM has been loading that one,
+    /// and the bundle's copy goes to removed-mods. An emptied bundle Mods folder is removed.
+    /// A failure leaves the mods already moved where they are and the rest in the bundle.
+    /// </summary>
+    public static AppModsMove MoveAppMods(GameInstallation layout, IOperationLog log, IAppDataPaths appData)
+    {
+        var source = AppModsPath(layout);
+        var mods = ListAppMods(layout);
+        if (source is null || mods.Count == 0)
+            return new AppModsMove(0, 0);
+
+        var moved = 0;
+        var kept = 0;
+        var current = source;
+        try
+        {
+            var taken = TakenNames(layout);
+            Directory.CreateDirectory(layout.ModsPath);
+            foreach (var mod in mods)
+            {
+                current = Path.Combine(source, mod.Folder);
+                if (taken.Contains(mod.Folder) || taken.Contains(mod.Id))
+                {
+                    MoveDirectory(current, Path.Combine(appData.RemovedMods,
+                        $"{mod.Folder}_{DateTime.Now:yyyyMMdd_HHmmss}_app"));
+                    kept++;
+                    log.Info($"Kept '{mod.Id}' in the game folder; the copy inside the app is in removed-mods.");
+                }
+                else
+                {
+                    MoveDirectory(current, Path.Combine(layout.ModsPath, mod.Folder));
+                    moved++;
+                    log.Info($"Moved '{mod.Id}' from the app into the game folder's Mods.");
+                }
+                // Two bundle folders with one Id must not both end up in Mods.
+                taken.Add(mod.Folder);
+                taken.Add(mod.Id);
+            }
+        }
+        catch (Exception error)
+        {
+            throw InstallErrorClassifier.Classify(error, layout, current)
+                .WithRollback(moved + kept > 0 ? false : null);
+        }
+
+        RemoveIfEmpty(source, log);
+        return new AppModsMove(moved, kept);
+    }
+
+    /// Folder names in the game folder's Mods and the Ids of the mods there.
+    private static HashSet<string> TakenNames(GameInstallation layout)
+    {
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!Directory.Exists(layout.ModsPath))
+            return taken;
+        foreach (var dir in Directory.EnumerateDirectories(layout.ModsPath))
+            taken.Add(Path.GetFileName(dir));
+        foreach (var mod in List(layout))
+            taken.Add(mod.Id);
+        return taken;
+    }
+
+    private static AppBundleMod DescribeAppMod(string dir)
+    {
+        var folder = Path.GetFileName(dir);
+        var info = FindInfoJson(dir);
+        if (info is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(info));
+                var id = GetString(doc.RootElement, "Id");
+                if (string.IsNullOrEmpty(id)) id = folder;
+                var name = GetString(doc.RootElement, "DisplayName");
+                return new AppBundleMod(folder, id, string.IsNullOrEmpty(name) ? id : name,
+                    GetString(doc.RootElement, "Version"), false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // A folder with an unreadable Info.json still moves, under its folder name.
+            }
+        }
+        return new AppBundleMod(folder, folder, folder, "", false);
+    }
+
+    /// Removes the bundle's Mods folder once only Finder's .DS_Store is left in it.
+    private static void RemoveIfEmpty(string folder, IOperationLog log)
+    {
+        try
+        {
+            var entries = Directory.EnumerateFileSystemEntries(folder).ToList();
+            if (entries.Any(entry => Path.GetFileName(entry) != ".DS_Store" || Directory.Exists(entry)))
+                return;
+            foreach (var entry in entries)
+                File.Delete(entry);
+            Directory.Delete(folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The mods are moved; an empty folder left in the app does not load anything.
+            log.Warn($"The empty Mods folder inside the app could not be removed: {ex.Message}");
+        }
+    }
+
     private static bool IsInside(string path, string root)
     {
         var full = Path.GetFullPath(path);

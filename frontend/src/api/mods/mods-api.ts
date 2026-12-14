@@ -18,6 +18,8 @@ export interface ModsApi {
   install(gamePath: string, source: ArchiveSource): Promise<Installation>;
   setEnabled(gamePath: string, id: string, enabled: boolean): Promise<Installation>;
   remove(gamePath: string, mod: InstalledMod): Promise<Installation>;
+  /** Moves the mods inside the macOS app bundle into the game folder's Mods. */
+  moveAppMods(gamePath: string): Promise<Installation>;
   loadPreset(gamePath: string, modId: string, kind: PresetKind): Promise<PresetValues>;
   savePreset(
     gamePath: string,

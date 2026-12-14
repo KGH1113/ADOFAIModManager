@@ -39,6 +39,7 @@ pub enum Action {
     Installmod,
     Setmodenabled,
     Removemod,
+    Moveappmods,
     Logtail,
     Gamelog,
     Preset,

@@ -21,6 +21,32 @@ function response(
 }
 
 describe("installation status", () => {
+  it("reads the mods inside the macOS app bundle and what moving them did", () => {
+    const empty = mapInstallation(response({ managerInstalled: true }));
+    expect(empty.appMods).toEqual([]);
+    expect(empty.appModsMove).toBeNull();
+    const moved = mapInstallation(
+      engineResponseSchema.parse({
+        ok: true,
+        detected: true,
+        appMods: [
+          {
+            folder: "JALib",
+            id: "JALib",
+            name: "JALib",
+            version: "1.0.0.45",
+            alreadyInstalled: true,
+          },
+        ],
+        appModsMove: { moved: 2, kept: 1 },
+      }),
+    );
+    expect(moved.appMods).toEqual([
+      { folder: "JALib", id: "JALib", name: "JALib", version: "1.0.0.45", alreadyInstalled: true },
+    ]);
+    expect(moved.appModsMove).toEqual({ moved: 2, kept: 1 });
+  });
+
   it("treats an active Doorstop deployment as installed", () => {
     const installation = mapInstallation(
       response({

@@ -16,6 +16,15 @@ export const installedModSchema = z.object({
     .array(z.object({ id: z.string(), version: z.string().nullish(), state: z.string() }))
     .default([]),
 });
+/** A mod folder that UMM's own macOS installer put inside the app bundle. */
+export const appModSchema = z.object({
+  folder: z.string(),
+  id: z.string(),
+  name: z.string(),
+  version: z.string(),
+  /** The game folder's Mods already has this mod, so its copy stays and this one is kept aside. */
+  alreadyInstalled: z.boolean(),
+});
 export const inspectionSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -91,6 +100,8 @@ export const engineResponseSchema = z.object({
     })
     .optional(),
   mods: z.array(installedModSchema).default([]),
+  appMods: z.array(appModSchema).default([]),
+  appModsMove: z.object({ moved: z.number().int(), kept: z.number().int() }).optional(),
   log: z.array(z.object({ level: z.string(), message: z.string() })).default([]),
   logText: z.string().optional(),
   logExists: z.boolean().optional(),
@@ -112,4 +123,5 @@ export const engineResponseSchema = z.object({
 });
 export type EngineResponseDto = z.infer<typeof engineResponseSchema>;
 export type InstalledModDto = z.infer<typeof installedModSchema>;
+export type AppModDto = z.infer<typeof appModSchema>;
 export type LaunchDto = z.infer<typeof launchSchema>;

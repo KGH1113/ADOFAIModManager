@@ -54,6 +54,12 @@ async function main() {
         ummFailure: new URLSearchParams(location.search).get("ummError"),
         // &restore=inexact says the old patch came out without a clean backup.
         restoreInexact: new URLSearchParams(location.search).get("restore") === "inexact",
+        // &appMods=empty or &appMods=mixed puts mods inside the app bundle, as UMM's own
+        // macOS installer does; &moveError=app_management fails the first move of them.
+        appMods: (["empty", "mixed"] as const).find(
+          (value) => value === new URLSearchParams(location.search).get("appMods"),
+        ),
+        moveFailure: new URLSearchParams(location.search).get("moveError"),
         // &launch=windows also reports Windows, for its failure guides.
         platform:
           new URLSearchParams(location.search).get("launch") === "windows" ? "windows" : "macos",

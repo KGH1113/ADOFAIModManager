@@ -45,6 +45,7 @@ export function createModsApi(engine: EngineGateway): ModsApi {
       mapInstallation(await engine("setmodenabled", gamePath, { modId, enabled })),
     remove: async (gamePath, mod) =>
       mapInstallation(await engine("removemod", gamePath, { path: mod.path })),
+    moveAppMods: async (gamePath) => mapInstallation(await engine("moveappmods", gamePath)),
     async loadPreset(gamePath, modId, presetKind) {
       const result = await engine("preset", gamePath, { modId, presetKind });
       if (!result.preset) throw new Error("Mod settings are unavailable.");
