@@ -359,3 +359,29 @@ fn distinguishes_summary_and_detail_validation_and_accepts_nullable_metadata() {
         assert!(parse_detail("a", json!({"mod":bad})).is_err())
     }
 }
+
+#[test]
+fn applies_host_collation_case_folding_and_date_parser() {
+    let locale = Locale {
+        compare: |a, b| b.cmp(a),
+        lowercase: |s| s.to_lowercase().replace('é', "e"),
+        timestamp_ms: |s| if s == Some("local") { 111 } else { 0 },
+    };
+    let items=locale.parse_list(json!([{"id":1,"slug":"a","name":"A","sourceUploadedAt":"local","tags":[{"id":1,"name":"a"}]},{"id":2,"slug":"b","name":"Bé","tags":[{"id":2,"name":"b"}]}])).unwrap();
+    assert_eq!(items[0].uploaded_at, 111);
+    assert_eq!(locale.tags(&items)[0].name, "b");
+    let mut filter = Filter {
+        sort: Sort::Name,
+        ..Default::default()
+    };
+    assert_eq!(filter.items_with(&items, locale)[0].name, "Bé");
+    filter.search = "BE".into();
+    assert_eq!(filter.items_with(&items, locale).len(), 1);
+    let d = locale
+        .parse_detail(
+            "a",
+            json!({"mod":{"id":1,"slug":"a","name":"A","version":"1","sourceUploadedAt":"local"}}),
+        )
+        .unwrap();
+    assert_eq!(d.versions[0].released_at, 111);
+}

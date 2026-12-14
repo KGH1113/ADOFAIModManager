@@ -81,7 +81,7 @@ pub struct Flow {
 fn installed(g: &Installation, k: Key) -> Option<&InstalledMod> {
     g.mods
         .iter()
-        .find(|m| m.installed && m.id.eq_ignore_ascii_case(k.info().installed_id))
+        .find(|m| m.installed && m.id.to_lowercase() == k.info().installed_id.to_lowercase())
 }
 #[derive(Debug, Clone, Copy)]
 pub struct Buttons {
@@ -230,7 +230,7 @@ impl Flow {
         let Stage::Inspect(k) = self.stage else {
             panic!("unexpected inspection")
         };
-        if !inspection.id.eq_ignore_ascii_case(k.info().installed_id) {
+        if inspection.id.to_lowercase() != k.info().installed_id.to_lowercase() {
             return self.fail("onboarding.recommend.archiveMismatch");
         }
         self.download(id)

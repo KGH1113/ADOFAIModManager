@@ -571,3 +571,44 @@ fn errors_and_cancellation_release_the_lock_and_path_selection_is_validated() {
     m.mutation_result(game("doorstop", false, ""), true);
     assert!(m.game.unwrap().launch.is_some() && m.changes.reload_logs);
 }
+
+#[test]
+fn timeout_or_unreadable_steam_is_conservative_and_paste_can_skip_writing() {
+    let mut m = steam();
+    m.start_umm(Source::Page, Kind::Install, false);
+    assert!(matches!(m.steam_checked(None), Some(Effect::Load(_))));
+    m.umm_loaded(None);
+    assert_eq!(m.update.dialog, Some(Dialog::Quit));
+    assert_eq!(execute(m.paste_instead())["launchOption"], false);
+    let mut g = game("doorstop", false, "missing");
+    g.launch_result = Some(LaunchResult {
+        outcome: Outcome::Skipped,
+        reason: None,
+    });
+    assert!(m.umm_result(Ok(g)).is_none());
+    assert_eq!(m.update.phase, Phase::Done);
+    assert_eq!(m.update.manual_reason.as_deref(), Some("skipped"));
+    assert!(m.operations.notice.is_none());
+    let mut m = steam();
+    ask_quit(&mut m, Kind::Option, false);
+    assert!(m.waiting_for_quit());
+    m.update.cancel_quit();
+    assert!(m.waiting_for_quit());
+    m.quit_poll(None, 30_000);
+    assert!(!m.waiting_for_quit() && !m.operations.busy());
+    assert!(m.update.dialog.is_none());
+}
+#[test]
+fn saved_account_is_paired_with_one_game_and_malformed_storage_is_ignored() {
+    for value in [
+        json!(null),
+        json!({"id":2,"path":"x"}),
+        json!(["2", "x"]),
+        json!({"id":"2"}),
+    ] {
+        assert_eq!(Account::saved(value), None);
+    }
+    let a = Account::saved(json!({"id":"2","path":"x"})).unwrap();
+    assert_eq!(a.for_path(Some("x")), Some("2"));
+    assert_eq!(a.for_path(Some("y")), None);
+}

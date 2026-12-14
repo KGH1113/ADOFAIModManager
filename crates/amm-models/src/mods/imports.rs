@@ -176,7 +176,7 @@ impl Imports {
             return None;
         };
         if self.updating.as_ref().is_some_and(|(id, v)| {
-            !id.eq_ignore_ascii_case(&inspection.id)
+            id.to_lowercase() != inspection.id.to_lowercase()
                 || compare_versions(&inspection.version, v) != Some(Ordering::Greater)
         }) {
             return self.failed(m, "mods.update.archiveMismatch".into());
