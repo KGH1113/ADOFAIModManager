@@ -126,7 +126,17 @@ impl Shell {
             .size(u(30.))
             .rounded_full()
             .bg(rgb(if locked { MUTED } else { PRIMARY }))
-            .child(icon(glyph, 18., PRIMARY_TEXT));
+            .when_else(
+                glyph == "loading",
+                |e| {
+                    e.child(crate::pages::installation::spinner(
+                        "game-start",
+                        18.,
+                        PRIMARY_TEXT,
+                    ))
+                },
+                |e| e.child(icon(glyph, 18., PRIMARY_TEXT)),
+            );
         if self.launch.hovered && ready {
             circle = circle.child(
                 div()
@@ -153,7 +163,7 @@ impl Shell {
         container.child(
             row()
                 .id("launch")
-                .min_h(u(56.))
+                .min_h(u(59.))
                 .gap(u(8.))
                 .px(u(9.))
                 .py(u(9.))
@@ -212,7 +222,7 @@ impl Shell {
         popover()
             .absolute()
             .left(u(214.))
-            .bottom(u(134.))
+            .bottom(u(137.))
             .w(u(260.))
             .gap(u(4.))
             .child(heading(self.t(title), 13.).text_color(rgb(WARNING)))

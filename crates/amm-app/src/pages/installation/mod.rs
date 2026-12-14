@@ -5,6 +5,11 @@ mod failure;
 mod flow;
 mod launch;
 mod preview;
+#[cfg(test)]
+mod tests;
+mod toast;
+pub use toast::has_status;
+pub(crate) use toast::status_bar;
 
 use crate::shell::Shell;
 use amm_models::{
@@ -31,11 +36,13 @@ pub struct State {
     confirm: Option<Action>,
     account: Option<String>,
     details: bool,
+    dialog_top: std::rc::Rc<std::cell::Cell<gpui::Pixels>>,
     copied: bool,
     preflight: bool,
     launch_check: Option<Task<()>>,
     return_check: Option<Task<()>>,
     done_timer: Option<Task<()>>,
+    notice: Option<(&'static str, Task<()>)>,
     platform: Option<Platform>,
     previous_patch: bool,
 }
@@ -56,6 +63,7 @@ impl State {
             || self.manager.update.details_open
     }
     fn close(&mut self) {
+        self.dialog_top.set(gpui::px(0.));
         self.confirm = None;
         self.details = false;
         self.copied = false;
@@ -98,9 +106,14 @@ impl Shell {
             != manager.game.as_ref().and_then(|g| g.game_path.as_ref())
         {
             state.account = None;
-            manager.update.completed = None;
-            manager.update.restore_inexact = false;
-            manager.update.dismissed = false;
+            manager.update = Default::default();
+            state.return_check = None;
+            state.done_timer = None;
+            state.notice = None;
+            state.confirm = None;
+            state.menu = false;
+            state.details = false;
+            state.copied = false;
             manager.launch = Default::default();
             state.launch_check = None;
             self.launch.dismiss();
@@ -125,6 +138,9 @@ impl Shell {
     /// Called from the window render pass so a completed toast starts timing on focus.
     pub(crate) fn installation_tick(&mut self, window: &Window, cx: &mut Context<Self>) {
         let state = &mut self.installation;
+        if state.dialog_top.get() > window.viewport_size().height * 0.4 {
+            state.dialog_top.set(gpui::px(0.));
+        }
         if state.manager.update.phase != Phase::Done {
             state.done_timer = None;
         } else if state.done_timer.is_none() && window.is_window_active() && !self.preview {
@@ -154,4 +170,22 @@ impl Shell {
         self.status = value;
         self.sync_installation();
     }
+}
+
+fn mono_font() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "Menlo"
+    } else if cfg!(windows) {
+        "Consolas"
+    } else {
+        "DejaVu Sans Mono"
+    }
+}
+pub(crate) fn spinner(id: &'static str, sz: f32, color: u32) -> impl gpui::IntoElement {
+    use gpui::*;
+    crate::ui::icon("loading", sz, color).with_animation(
+        id,
+        Animation::new(Duration::from_millis(950)).repeat(),
+        |e, t| e.with_transformation(Transformation::rotate(radians(std::f32::consts::TAU * t))),
+    )
 }
