@@ -14,7 +14,10 @@ impl Shell {
         self.installation.notice = Some((
             key,
             cx.spawn(async move |this, cx| {
-                Timer::after(std::time::Duration::from_secs(6)).await;
+                Timer::after(std::time::Duration::from_millis(
+                    amm_models::installation::umm::DONE_MS,
+                ))
+                .await;
                 let _ = this.update(cx, |s, cx| {
                     s.installation.notice = None;
                     cx.notify();

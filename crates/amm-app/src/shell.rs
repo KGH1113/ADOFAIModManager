@@ -287,10 +287,9 @@ impl Shell {
             }
             if self.settings_open {
                 self.settings_open = false;
-            } else if self.launch.confirm {
-                self.launch.dismiss();
-            } else if !self.installation.escape(self.busy.is_some())
-                && !pages::mods::escape(self, cx)
+            } else if self.launch.confirm
+                || (!self.installation.escape(self.busy.is_some())
+                    && !pages::mods::escape(self, cx))
             {
                 self.launch.dismiss();
             }
@@ -341,6 +340,24 @@ impl Render for Shell {
             .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
                 s.enqueue(platform::archives(files.paths().to_vec()), cx)
             }));
+        // Keep a single feedback row. Overlays and onboarding have no workspace slot.
+        let mut notice = self.notice.as_ref().map(|(title, message)| {
+            row()
+                .flex_shrink_0()
+                .justify_center()
+                .pt(u(4.))
+                .pb(u(if self.compact { 12. } else { 22. }))
+                .child(ui::toast(
+                    "dismiss",
+                    self.t(title),
+                    self.t(message),
+                    self.t("common.close"),
+                    cx.listener(|s, _, _, cx| {
+                        s.notice = None;
+                        cx.notify();
+                    }),
+                ))
+        });
         if self.onboarding_open {
             root = root.child(pages::onboarding::render(self, window, cx));
         } else {
@@ -350,13 +367,14 @@ impl Render for Shell {
                 Page::Mods => pages::mods::render(self, window, cx),
                 Page::Logs => pages::logs::render(self, window, cx),
             };
-            // A short-lived global notice uses the same space as the page status.
-            let status = if self.notice.is_some() {
-                None
-            } else {
+            let status = if notice.is_none() {
                 pages::installation::status_bar(self, cx)
                     .map(IntoElement::into_any_element)
                     .or_else(|| pages::mods::workspace_status(self, window, cx))
+            } else if self.modal_open() {
+                None
+            } else {
+                notice.take().map(IntoElement::into_any_element)
             };
             root = root.child(
                 row().size_full().child(self.sidebar(cx)).child(
@@ -393,25 +411,8 @@ impl Render for Shell {
         } else {
             root = root.children(pages::installation::overlay(self, window, cx));
         }
-        if let Some((title, message)) = &self.notice {
-            root = root.child(
-                row()
-                    .absolute()
-                    .bottom(u(22.))
-                    .left_0()
-                    .right_0()
-                    .justify_center()
-                    .child(ui::toast(
-                        "dismiss",
-                        self.t(title),
-                        self.t(message),
-                        self.t("common.close"),
-                        cx.listener(|s, _, _, cx| {
-                            s.notice = None;
-                            cx.notify()
-                        }),
-                    )),
-            );
+        if let Some(notice) = notice {
+            root = root.child(notice.absolute().bottom_0().left_0().right_0());
         }
         root
     }
