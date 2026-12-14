@@ -6,8 +6,9 @@ rust-version.workspace = true
 
 [dependencies]
 amm-core = { path = "../amm-core" }
-gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
-gpui-updater = "=0.4.4"
+amm-models = { path = "../amm-models" }
+gpui.workspace = true
+gpui-updater.workspace = true
 tokio.workspace = true
 tokio-util = { version = "0.7", features = ["rt"] }
 serde_json.workspace = true
