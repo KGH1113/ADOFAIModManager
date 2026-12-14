@@ -44,6 +44,17 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. [업데이트 크레이트](../../crates/amm-update/src/lib.rs)는 워크스페이스에 포함했다. 셸은 설정 로드 후 `AppUpdates`를 만들고 시작 대화상자, 설정과 실행 중 알림에서 같은 상태를 사용한다. 패키지별 동작은 [배포 및 통합 가이드](distribution.md)에 정리했다.
 
 1. `StaticManifestSource`의 스키마 v1을 사용한다. 기존 Tauri가 받는 `latest.json`을 보존하고 GPUI용 `gpui.json`과 서명 `gpui.json.minisig`를 별도 자산으로 사용한다. 일반 배포는 HTTPS, 로컬 검증은 루프백과 일회용 키로 제한한다. 디버그 빌드 기본값은 검사 끔이다.
-2. 기존 minisign 공개 키로 `Verification::Strict`를 적용하고 배포 자산에 크기, SHA-256, 서명을 포함한다. GPUI용 자산은 신뢰된 주석에 `version:X.Y.Z`를 넣고 `VersionBinding::Required`로 버전이 빠지거나 일치하지 않으면 거부한다. 매니페스트 서명은 필수다. 정기 재서명 운영이 정해지기 전까지 만료 시각은 생략한다. 임시 ad-hoc 빌드에는 `CodeSigning::Off`를 쓸 수 있으며 배포 서명 정책은 플랫폼별로 확인한다.
+2. 기존 minisign 공개 키로 `Verification::Strict`를 적용하고 배포 자산에 크기, SHA-256, 서명을 포함한다. GPUI용 자산은 신뢰된 주석에 `version:X.Y.Z`를 넣고 `VersionBinding::Required`로 버전이 빠지거나 일치하지 않으면 거부한다. 매니페스트 서명은 필수다. 정기 재서명 운영이 정해지기 전까지 만료 시각은 생략한다. macOS ad-hoc 빌드에서는 `CodeSigning::Off`를 사용한다.
 3. 사용자 동의 전 다운로드가 필요한 흐름에서는 `UpdateEngine::download_cancellable`이 반환하는 검증된 `Artifact`를 보관하고 동의 및 잠금 확인 후 설치한다. 사용자 정의 절차는 `UpdateDriver`로 분리한다. 재시작 시 새 경로를 GPUI에 전달한다. 시작 검사 10초, 다운로드 5분, 실행 중 30분 주기와 포커스·네트워크 복구 검사는 앱이 관리한다.
-4. macOS DMG, Windows의 엔진과 페이로드 동시 교체, Linux deb/rpm 패키지 권한 처리는 배포 작업에서 검증한다. 기존 0.3.x 사용자에게 전달할 첫 브리지 배포의 설치 경로와 서명 호환성을 먼저 확인한다. macOS arm64에서는 일회용 키와 루프백 서버로 테스트 앱의 교체와 재실행을 검증했다. 외부 배포는 하지 않았다.
+
+## 2026-12-14 배포 결정
+
+1. 구버전 사용자가 첫 전환 릴리스를 건너뛸 수 있도록 매 릴리스에 Tauri 형식의 `latest.json`과 Apple Silicon·Intel용 `.app.tar.gz` 두 개를 유지한다. macOS의 GPUI 설치본은 DMG를 사용한다.
+2. Windows는 NSIS를 유지한다. 전용 `.nsi`와 NSIS 업데이트 드라이버로 엔진·페이로드까지 함께 교체한다.
+3. Linux는 deb와 rpm을 유지하고 AppImage를 추가한다. AppImage는 `gpui-updater`의 기본 업데이트 기능을 사용한다.
+4. 기존 minisign 키를 재사용한다. macOS는 당분간 ad-hoc 코드 서명을 유지한다.
+5. 이번 범위는 실제 기기에서의 설치와 업데이트 시험까지다. 공개 배포는 하지 않는다.
+
+### Native AOT 빌드
+
+`global.json`의 `10.0.100`과 `latestFeature` 규칙으로 선택한 SDK 10.0.203의 `Microsoft.NETCoreSdk.BundledVersions.props`가 ILCompiler 10.0.7을 지정했다. `v0.3.2`에서도 같은 NU1903을 재현했다. [보안 공지](https://github.com/advisories/GHSA-p3jp-9v83-76w9)의 .NET 10 최초 수정판은 10.0.14다. [12월 서비스 릴리스](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)인 10.0.16보다 낮은 SDK 번들에서는 [엔진 프로젝트](../../Engine/NativeUmm.Cli/NativeUmm.Cli.csproj)의 `RuntimeFrameworkVersion`으로 컴파일러와 런타임 팩을 함께 10.0.16으로 맞춘다. 더 최신 팩은 SDK 기본값을 따른다.
