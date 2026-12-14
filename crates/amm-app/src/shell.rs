@@ -118,6 +118,7 @@ impl Shell {
         }
         #[cfg(debug_assertions)]
         pages::catalog::preview::init(&mut shell, cx);
+        pages::onboarding::initialize(&mut shell, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -310,6 +311,9 @@ impl Shell {
             if !matches!(key.as_str(), "w" | "q") {
                 return;
             }
+        } else if pages::onboarding::key_down(self, event, window, cx) {
+            cx.stop_propagation();
+            return;
         }
         if key == "escape" {
             // Match the visible overlay, never dismiss the one behind it.
@@ -369,6 +373,7 @@ impl Render for Shell {
             .text_color(rgb(FOREGROUND))
             .bg(rgb(BACKGROUND))
             .on_key_down(cx.listener(Self::key_down))
+            .on_modifiers_changed(cx.listener(pages::onboarding::modifiers))
             .drag_over::<ExternalPaths>(|style, _, _, _| {
                 style.border_2().border_color(rgb(PRIMARY))
             })
