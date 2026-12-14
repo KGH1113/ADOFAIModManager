@@ -272,3 +272,27 @@ fn deadline_unblocks_and_discards_late_results() {
     }
     assert_eq!(ready(false).timeout(), Effect::None);
 }
+
+#[test]
+fn native_lock_race_retains_download_and_holds_guard_through_restart() {
+    use std::rc::Rc;
+    let mut state = ready(false);
+    state.set_install_lock(|| None::<()>);
+    assert_eq!(state.install(true), Effect::None);
+    assert!(!state.view.blocking());
+    assert!(state.view.can_restart());
+
+    let guard = Rc::new(());
+    let acquire = Rc::downgrade(&guard);
+    state.set_install_lock(move || acquire.upgrade());
+    assert_eq!(state.install(false), Effect::Install);
+    assert_eq!(Rc::strong_count(&guard), 2);
+    fail(&mut state, ErrorKind::Permission);
+    assert_eq!(Rc::strong_count(&guard), 1);
+    assert_eq!(state.install(false), Effect::Install);
+    assert_eq!(
+        state.observe(&UpdateStatus::Staged(Version::new(0, 4, 0)), None),
+        Effect::Restart
+    );
+    assert_eq!(Rc::strong_count(&guard), 2);
+}

@@ -105,9 +105,13 @@ pub(crate) enum Effect {
     Cancel,
 }
 
+type Guard = Box<dyn std::any::Any>;
+
 pub(crate) struct State {
     pub view: UpdateView,
     last_check: Option<Instant>,
+    acquire: Option<Box<dyn Fn() -> Option<Guard>>>,
+    install_guard: Option<Guard>,
 }
 
 impl State {
@@ -135,6 +139,8 @@ impl State {
                 checked: false,
             },
             last_check: None,
+            acquire: None,
+            install_guard: None,
         }
     }
 
@@ -173,6 +179,12 @@ impl State {
         }
     }
 
+    pub fn set_install_lock<G: 'static>(&mut self, acquire: impl Fn() -> Option<G> + 'static) {
+        self.acquire = Some(Box::new(move || {
+            acquire().map(|guard| Box::new(guard) as Guard)
+        }));
+    }
+
     pub fn install(&mut self, from_dialog: bool) -> Effect {
         if from_dialog != self.view.confirming() || self.view.phase != Phase::Ready {
             return Effect::None;
@@ -181,12 +193,20 @@ impl State {
             self.defer();
             return Effect::None;
         }
+        if let Some(acquire) = &self.acquire {
+            let Some(guard) = acquire() else {
+                self.defer();
+                return Effect::None;
+            };
+            self.install_guard = Some(guard);
+        }
         self.view.phase = Phase::Installing;
         self.view.error = None;
         Effect::Install
     }
 
     fn fail(&mut self, error: UpdateError) {
+        self.install_guard = None;
         self.view.phase =
             if self.view.phase == Phase::Installing && error.kind() != ErrorKind::Verification {
                 Phase::Ready

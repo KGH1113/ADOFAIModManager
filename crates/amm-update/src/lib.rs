@@ -62,6 +62,17 @@ impl AppUpdates {
         this
     }
 
+    /// Attach the native engine lock, e.g. `.with_install_lock(move || runtime.try_update())`.
+    /// A failed acquisition keeps the download for later. A successful guard
+    /// is held through restart and released on installation failure.
+    pub fn with_install_lock<G: 'static>(
+        mut self,
+        acquire: impl Fn() -> Option<G> + 'static,
+    ) -> Self {
+        self.state.set_install_lock(acquire);
+        self
+    }
+
     pub fn view(&self) -> &UpdateView {
         &self.state.view
     }
