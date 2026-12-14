@@ -624,18 +624,45 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 }),
             ))
         })
-        .child(button(
-            "manual-done",
-            Variant::Primary,
-            ButtonSize::Normal,
-            None,
-            s.t("launch.manual.done"),
-            true,
-            cx.listener(|s, _, _, cx| {
-                s.close_installation(cx);
-                s.refresh(cx);
+        .when(s.installation.on_manual_continue.is_some(), |el| {
+            el.child(button(
+                "manual-close",
+                Variant::Secondary,
+                ButtonSize::Normal,
+                None,
+                s.t("common.close"),
+                true,
+                cx.listener(|s, _, _, cx| {
+                    s.close_installation(cx);
+                    s.refresh(cx);
+                }),
+            ))
+        })
+        .child(
+            button(
+                "manual-done",
+                Variant::Primary,
+                ButtonSize::Normal,
+                None,
+                s.t(if s.installation.on_manual_continue.is_some() {
+                    "onboarding.continue"
+                } else {
+                    "launch.manual.done"
+                }),
+                true,
+                cx.listener(|s, _, _, cx| {
+                    let next = s.installation.on_manual_continue;
+                    s.close_installation(cx);
+                    s.refresh(cx);
+                    if let Some(next) = next {
+                        next(s, cx);
+                    }
+                }),
+            )
+            .when(s.installation.on_manual_continue.is_some(), |e| {
+                e.child(icon("right", 18., PRIMARY_TEXT))
             }),
-        ));
+        );
     Panel {
         title: s.t("launch.manual.title"),
         description: desc,

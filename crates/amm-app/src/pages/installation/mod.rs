@@ -18,7 +18,7 @@ use gpui::{Context, Task, Window};
 use serde_json::Value;
 use std::time::Duration;
 
-pub use card::render;
+pub use card::{compact_card, render, update_button};
 pub(crate) use dialogs::overlay;
 pub(crate) use flow::running;
 pub(crate) use preview::preview_enabled;
@@ -26,6 +26,7 @@ pub(crate) use preview::preview_enabled;
 #[derive(Default)]
 pub struct State {
     pub manager: Manager,
+    pub on_manual_continue: Option<fn(&mut Shell, &mut Context<Shell>)>,
     menu: bool,
     confirm: Option<Action>,
     account: Option<String>,

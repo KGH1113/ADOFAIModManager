@@ -356,14 +356,11 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     trigger
 }
 
-fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn primary(s: &Shell, kind: Kind, cx: &mut Context<Shell>) -> Stateful<Div> {
     let m = &s.installation.manager;
     let game = m.game.as_ref();
     let enabled = !s.installation_locked() && game.is_some_and(|g| g.detected && !g.game_running);
     let pending = m.update.phase == Phase::Updating;
-    let kind = game.map_or(Kind::Install, |g| {
-        g.welcome_action().unwrap_or(Kind::Repair)
-    });
     let (key, glyph) = match kind {
         Kind::Update => (
             if pending {
@@ -391,25 +388,36 @@ fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
             )
         }
     };
+    button(
+        "install-primary",
+        Variant::Primary,
+        ButtonSize::Normal,
+        Some(if pending { "loading" } else { glyph }),
+        s.t(key),
+        enabled,
+        cx.listener(move |s, _, _, cx| s.start_umm(Source::Page, kind, false, cx)),
+    )
+}
+pub fn update_button(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
+    primary(s, Kind::Update, cx).into_any_element()
+}
+fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
+    let game = s.installation.manager.game.as_ref();
+    let kind = game.map_or(Kind::Install, |g| {
+        g.welcome_action().unwrap_or(Kind::Repair)
+    });
     row()
         .gap(u(8.))
         .mt(u(if s.compact { 16. } else { 20. }))
-        .child(
-            button(
-                "install-primary",
-                Variant::Primary,
-                ButtonSize::Normal,
-                Some(if pending { "loading" } else { glyph }),
-                s.t(key),
-                enabled,
-                cx.listener(move |s, _, _, cx| s.start_umm(Source::Page, kind, false, cx)),
-            )
-            .min_w(u(160.)),
-        )
+        .child(primary(s, kind, cx).min_w(u(160.)))
         .child(more(s, cx))
 }
 
-pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn compact_card(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    setup_card(s, true, window, cx).into_any_element()
+}
+
+fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Shell>) -> Div {
     let m = &s.installation.manager;
     let outdated = m.game.as_ref().is_some_and(|g| g.update_available);
     let loading = s.status_task.is_some();
@@ -452,11 +460,24 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         Some(step) => steps(s, step),
         None => rows(s, window, cx),
     };
-    let setup = card()
-        .when(s.compact, |e| e.px(u(22.)).pt(u(16.)).pb(u(20.)))
+
+    card()
+        .when(s.compact && !welcome, |e| {
+            e.px(u(22.)).pt(u(16.)).pb(u(20.))
+        })
+        .when(s.compact && welcome, |e| e.px(u(16.)).py(u(12.)))
         .child(header)
-        .child(overview)
-        .child(details);
+        .when(!welcome, |e| e.child(overview))
+        .child(details.when(welcome, |e| {
+            e.border_t_0()
+                .pt(u(16.))
+                .when(s.compact, |e| e.gap(u(10.)).pt(u(10.)))
+        }))
+}
+pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+    let setup = setup_card(s, false, window, cx);
+    let loading = s.status_task.is_some();
+    let m = &s.installation.manager;
     let retry = s.status_error.is_some() || (m.game.is_none() && !loading && !s.status.is_null());
     let header = page_header(
         "SETUP",
