@@ -5,6 +5,8 @@ mod driver;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 mod state;
+#[cfg(any(windows, test))]
+mod windows;
 
 pub use driver::{MANIFEST_URL, PUBLIC_KEY};
 pub use gpui_updater::{ErrorKind, Version};
@@ -42,6 +44,10 @@ impl AppUpdates {
         linux: Option<LinuxPackage>,
         cx: &mut Context<Self>,
     ) -> Self {
+        #[cfg(windows)]
+        cx.background_executor()
+            .spawn(windows::cleanup(running.clone()))
+            .detach();
         let channel = Channel::for_build(linux);
         #[cfg(feature = "test-updates")]
         if std::env::var_os("AMM_PACKAGE_DIAGNOSTICS").is_some() {
