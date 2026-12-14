@@ -157,10 +157,7 @@ describe("update release manifest", () => {
     );
   });
   it("checks the repository version against the release tag", async () => {
-    const workspace = Bun.file("Cargo.toml");
-    const version = (await workspace.exists())
-      ? Bun.TOML.parse(await workspace.text()).workspace.package.version
-      : Bun.TOML.parse(await Bun.file("crates/amm-update/Cargo.toml").text()).package.version;
+    const version = Bun.TOML.parse(await Bun.file("Cargo.toml").text()).workspace.package.version;
     expect(validateVersions(process.cwd(), `v${version}`)).toBe(version);
     expect(() => validateVersions(process.cwd(), "v999.0.0")).toThrow();
   });

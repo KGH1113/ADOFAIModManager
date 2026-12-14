@@ -61,9 +61,11 @@
 
 [Chromium의 Local Storage 스키마](https://chromium.googlesource.com/chromium/src/+/00549647c677fa9bab69f9d6edcf070c257cbcda/components/services/storage/dom_storage/local_storage_impl.cc)에 따라 사용자 레코드의 키는 `_` + 직렬화한 원점 + NUL + 인코딩된 JS 키다. 대상 원점은 `http://tauri.localhost`다. JS 키와 값은 각각 첫 바이트가 `0x00`이면 나머지가 UTF-16LE, `0x01`이면 Latin-1이다. UTF-8로 일괄 해석하면 비 ASCII 경로가 깨진다. `VERSION`, `META:`, 다른 원점은 제외한다.
 
-`src/webview2.rs`는 `.log`, `.ldb`, `.sst`를 파일별 메모리 복사본으로 읽고 순수 Rust [leveldb-core](https://docs.rs/leveldb-core/0.1.2/leveldb_core/)로 파싱한다. DB를 열거나 `LOCK`을 잡지 않는다. 파일명이나 수정 시간이 아닌 키별 최대 시퀀스 번호를 선택한 다음 값을 해독한다. 최신 항목이 삭제 표시나 잘못된 JSON이면 이전 값을 되살리지 않는다. 테스트에서만 `rusty-leveldb`로 임시 DB를 쓴다.
+`src/webview2.rs`는 `.log`, `.ldb`, `.sst`를 파일별 메모리 복사본으로 읽는다. DB를 열거나 `LOCK`을 잡지 않는다. 키별 최대 시퀀스 번호로 최신 레코드를 결정한다. 최신 항목이 삭제 표시나 잘못된 JSON이면 이전 값을 되살리지 않는다.
 
-두 방식 모두 파일 하나당 32 MiB를 상한으로 두며 일반 파일만 복사한다. 라이브 쓰기와 복사가 겹치면 일관된 시점이 보장되지 않는다. LevelDB는 MANIFEST 기반 복구를 수행하지 않으며 손상된 WAL 조각은 라이브러리에서 건너뛸 수 있다. 브라우저의 저장소 형식 변경, 접근 거부, 손상 시 이관 실패를 앱 시작 오류로 취급하지 않는다.
+`leveldb-core`와 `rusty-leveldb`는 Snappy 처리를 위해 BSD-3-Clause의 `snap`을 요구한다. MIT 또는 Apache-2.0 의존성만 사용하도록 `src/leveldb.rs`에 앱에 필요한 읽기 기능을 순수 Rust로 구현했다. [WAL](https://github.com/google/leveldb/blob/main/doc/log_format.md)의 분할 레코드와 일괄 변경, [SST](https://github.com/google/leveldb/blob/main/doc/table_format.md)의 인덱스와 접두사 공유 키, 비압축·[Snappy](https://github.com/google/snappy/blob/main/format_description.txt) 블록을 처리한다. CRC32C를 검사하고, 블록당 해제 크기 32 MiB, 테이블별 해제 데이터 합계 64 MiB로 제한한다. 테스트는 바이트를 직접 생성한다.
+
+두 방식 모두 파일 하나당 32 MiB를 상한으로 두며 일반 파일만 복사한다. 라이브 쓰기와 복사가 겹치면 일관된 시점이 보장되지 않는다. LevelDB는 MANIFEST를 재생하지 않아 정리 대기 중인 파일도 검사할 수 있다. 부분 기록이나 체크섬 오류를 발견하면 이관을 포기한다. 브라우저의 저장소 형식 변경, 접근 거부, 손상 시 이관 실패를 앱 시작 오류로 취급하지 않는다.
 
 ### 이 Mac에서 확인한 결과
 

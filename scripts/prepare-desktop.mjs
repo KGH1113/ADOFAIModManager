@@ -1,16 +1,13 @@
-import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { execFileSync } from "node:child_process";
+import { chmodSync, cpSync, mkdirSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkMachO, copyPayload, minimumMacOS, publishEngine } from "./desktop-engine.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-function run(command, args) {
-  const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
-  if (result.status !== 0) throw new Error(`${command} failed (${result.status})`);
-}
 const target =
   process.env.AMM_TARGET ||
-  spawnSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).stdout.trim();
+  execFileSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).trim();
 const targets = {
   "aarch64-apple-darwin": "osx-arm64",
   "x86_64-apple-darwin": "osx-x64",
@@ -21,74 +18,13 @@ const targets = {
 };
 const rid = targets[target];
 if (!rid) throw new Error(`Unsupported desktop target: ${target}`);
-const extension = rid.startsWith("win") ? ".exe" : "";
-// Link the engine for the same minimum macOS as the app bundle. The Intel build
-// supports older Macs (.NET 10 cannot target anything below macOS 12).
-const macMinimum = rid === "osx-x64" ? "12.0" : rid === "osx-arm64" ? "14.0" : undefined;
-// Minimum macOS a thin 64-bit Mach-O was linked for, as [major, minor, patch].
-function machOMinimumMacOS(path) {
-  const data = readFileSync(path);
-  if (data.readUInt32LE(0) !== 0xfeedfacf) throw new Error(`Not a 64-bit Mach-O: ${path}`);
-  let offset = 32;
-  for (let i = 0; i < data.readUInt32LE(16); i++) {
-    const command = data.readUInt32LE(offset);
-    // LC_BUILD_VERSION stores minos at +12; the older LC_VERSION_MIN_MACOSX at +8.
-    if (command === 0x32 || command === 0x24) {
-      const version = data.readUInt32LE(offset + (command === 0x32 ? 12 : 8));
-      return [version >>> 16, (version >>> 8) & 0xff, version & 0xff];
-    }
-    offset += data.readUInt32LE(offset + 4);
-  }
-  throw new Error(`No minimum macOS version in ${path}`);
-}
-const output = join(root, "build", `engine-${rid}`);
-run("dotnet", [
-  "publish",
-  "Engine/NativeUmm.Cli/NativeUmm.Cli.csproj",
-  "-c",
-  "Release",
-  "-r",
-  rid,
-  "-o",
-  output,
-  ...(macMinimum
-    ? [`-p:AppleMinOSVersion=${macMinimum}`, `-p:SupportedOSPlatformVersion=${macMinimum}`]
-    : []),
-]);
-if (macMinimum) {
-  // .NET silently raises versions below its own floor. An engine that needs a
-  // newer macOS than the app would launch fine yet fail every install, and the
-  // updater would still deliver it, so stop the build instead.
-  const engine = machOMinimumMacOS(join(output, "UMMInstallerEngine"));
-  const app = [...macMinimum.split(".").map(Number), 0, 0].slice(0, 3);
-  const index = engine.findIndex((part, i) => part !== app[i]);
-  if (index >= 0 && engine[index] > app[index]) {
-    throw new Error(
-      `Engine requires macOS ${engine.join(".")} but the app allows ${macMinimum}. ` +
-        "Update the deployment target to match the .NET runtime.",
-    );
-  }
-}
+const engine = publishEngine(rid);
+if (minimumMacOS(rid)) checkMachO(engine, rid);
 const profile = process.argv.includes("--release") ? "release" : "debug";
 const directory = join(process.env.CARGO_TARGET_DIR || join(root, "target"), profile);
 mkdirSync(directory, { recursive: true });
-const binary = join(directory, `UMMInstallerEngine${extension}`);
-cpSync(join(output, `UMMInstallerEngine${extension}`), binary);
-if (!extension) chmodSync(binary, 0o755);
-const payload = join(directory, "UMMPayload");
-mkdirSync(payload, { recursive: true });
-cpSync(join(root, "Resources/UMMPayload"), payload, { recursive: true });
-if (rid.startsWith("osx")) {
-  const harmony = readFileSync(join(payload, "0Harmony.dll"));
-  for (const marker of [
-    "0Harmony, Version=2.4.3.0",
-    "MonoMod.Core, Version=1.3.6.0",
-    "Arm64Arch",
-    "exhelper_macos_arm64.dylib",
-    "exhelper_macos_x86_64.dylib",
-  ]) {
-    if (!harmony.includes(Buffer.from(marker)))
-      throw new Error(`Incompatible Harmony payload: ${marker}`);
-  }
-}
+const binary = join(directory, basename(engine));
+cpSync(engine, binary);
+if (!rid.startsWith("win")) chmodSync(binary, 0o755);
+copyPayload(directory, rid);
 console.log(`Desktop resources ready: ${target}`);

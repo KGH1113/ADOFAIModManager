@@ -10,6 +10,11 @@ pub const STATUS_QUERY: QueryPolicy = QueryPolicy {
     stale_ms: 15_000,
     retries: 1,
 };
+/// 창이 다시 활성화될 때도 한 번 확인한다. 실패 시 다음 주기까지 기다린다.
+pub const GAME_RUNNING_QUERY: QueryPolicy = QueryPolicy {
+    stale_ms: 0,
+    retries: 0,
+};
 pub const GAME_RUNNING_POLL_MS: u64 = 2_000;
 pub const ALPHA_POLL_MS: u64 = 3_000;
 pub const RUNTIME_QUERY_STALE_MS: u64 = u64::MAX;

@@ -1,3 +1,4 @@
+use amm_legacy::LegacyData;
 use serde::{Deserialize, Serialize};
 
 use std::{
@@ -43,6 +44,49 @@ impl Settings {
         s.welcome_seen |= s.completed;
         Some(s)
     }
+    /// Run before creating the first window, with the profile lock held.
+    /// A saved language and auto-update preference must precede the first check.
+    pub fn load_or_import(path: &Path, installed: impl FnOnce() -> bool) -> Self {
+        Self::load_with(path, amm_legacy::read, installed)
+    }
+
+    fn load_with(
+        path: &Path,
+        legacy: impl FnOnce() -> Option<LegacyData>,
+        installed: impl FnOnce() -> bool,
+    ) -> Self {
+        // Do not resurrect old choices when a native file is corrupt or inaccessible.
+        if !matches!(path.symlink_metadata(), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            return Self::load(path).unwrap_or_default();
+        }
+
+        let data = legacy();
+        let account = data
+            .as_ref()
+            .and_then(|d| d.steam_account.as_ref())
+            .map(|a| (a.path.clone(), a.id.clone()));
+        let settings = match data.and_then(|d| d.preferences) {
+            Some(p) => Self {
+                language: p.language.as_str().into(),
+                welcome_seen: p.welcome_seen || p.completed,
+                completed: p.completed,
+                game_path: p.game_path,
+                auto_update: p.auto_update,
+                account,
+            },
+            None => Self {
+                // Confirm an existing installation without inventing completion history.
+                welcome_seen: installed(),
+                account,
+                ..Self::default()
+            },
+        };
+        if let Err(error) = settings.save(path) {
+            eprintln!("Could not persist initial settings: {}", error.kind());
+        }
+        settings
+    }
+
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         let dir = path.parent().unwrap();
         fs::create_dir_all(dir)?;
@@ -151,6 +195,92 @@ mod tests {
             "새 버전이 나왔어요"
         );
     }
+    #[test]
+    fn first_run_imports_both_entries_once_before_selecting_the_locale() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("amm/settings.json");
+        let settings = Settings::load_with(
+            &path,
+            || {
+                Some(LegacyData {
+                    preferences: Some(amm_legacy::Preferences {
+                        completed: true,
+                        welcome_seen: false,
+                        game_path: Some("게임.app".into()),
+                        language: amm_legacy::Language::Ko,
+                        auto_update: false,
+                    }),
+                    steam_account: Some(amm_legacy::SteamAccount {
+                        id: "0012".into(),
+                        path: "게임.app".into(),
+                    }),
+                })
+            },
+            || panic!("old preferences take precedence over automatic detection"),
+        );
+        assert_eq!(
+            Locale::new(&settings.language).t("updates.confirmTitle"),
+            "새 버전이 나왔어요"
+        );
+        assert!(settings.completed && settings.welcome_seen);
+        let saved = Settings::load_with(&path, || panic!("already imported"), || panic!());
+        assert_eq!(saved.language, "ko");
+        assert!(!saved.auto_update);
+        assert_eq!(saved.game_path.as_deref(), Some("게임.app"));
+        assert_eq!(saved.account_for(saved.game_path.as_deref()), Some("0012"));
+        assert_eq!(saved.account_for(Some("other.app")), None);
+    }
+
+    #[test]
+    fn account_only_import_uses_detection_without_overriding_the_game_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        Settings::load_with(
+            &path,
+            || {
+                Some(LegacyData {
+                    preferences: None,
+                    steam_account: Some(amm_legacy::SteamAccount {
+                        id: "12".into(),
+                        path: "game".into(),
+                    }),
+                })
+            },
+            || true,
+        );
+        let saved = Settings::load(&path).unwrap();
+        assert!(saved.welcome_seen && !saved.completed);
+        assert!(saved.game_path.is_none());
+        assert_eq!(saved.account_for(None), None);
+        assert_eq!(saved.account_for(Some("game")), Some("12"));
+        assert!(saved.auto_update);
+    }
+
+    #[test]
+    fn absent_legacy_data_only_skips_welcome_for_installed_umm() {
+        for installed in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("settings.json");
+            Settings::load_with(&path, || None, || installed);
+            let saved = Settings::load(&path).unwrap();
+            assert_eq!(saved.welcome_seen, installed);
+            assert!(!saved.completed);
+            assert!(saved.auto_update);
+            assert_eq!(saved.language, "system");
+            assert_eq!(saved.account, None);
+        }
+    }
+
+    #[test]
+    fn malformed_native_file_is_not_replaced_by_legacy_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, "{").unwrap();
+        let prefs = Settings::load_with(&path, || panic!(), || panic!());
+        assert_eq!(prefs.language, "system");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{");
+    }
+
     #[test]
     fn locale_keys_are_in_sync() {
         use std::collections::BTreeSet;

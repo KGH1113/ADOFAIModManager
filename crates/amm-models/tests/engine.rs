@@ -87,3 +87,30 @@ fn rejects_serde_tagged_object_in_place_of_a_string_and_non_nullable_array_field
     m["requirements"] = json!(null);
     assert!(response(&m).is_err());
 }
+
+#[test]
+fn gateway_distinguishes_schema_payload_and_engine_failure() {
+    let response = json!({"ok":false,"detected":false,"errorCode":"access_denied"});
+    assert!(parse_for("status", response.clone(), 0).is_ok());
+    assert!(
+        matches!(parse_for("install",response,2),Err(ResponseError::Failed(f)) if f.at_ms==2&&f.code==amm_models::installation::Code::AccessDenied)
+    );
+    assert!(matches!(
+        parse_for("status", json!({}), 0),
+        Err(ResponseError::Schema(_))
+    ));
+    for action in [
+        "ummshortcut",
+        "saveummshortcut",
+        "inspectmod",
+        "jrpkeys",
+        "savejrpkeys",
+        "preset",
+        "savepreset",
+    ] {
+        assert!(matches!(
+            parse_for(action, json!({"ok":true,"detected":true}), 0),
+            Err(ResponseError::MissingPayload)
+        ));
+    }
+}
