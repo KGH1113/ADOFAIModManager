@@ -1,6 +1,7 @@
 //! App self-updates. Construct once, after loading preferences, and observe
 //! the entity from the shell. The shell owns preference persistence, busy
 //! flags and network reachability. See docs/gpui-rewrite/distribution.md.
+mod cache;
 mod driver;
 #[cfg(any(target_os = "linux", test))]
 mod linux;

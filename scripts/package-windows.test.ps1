@@ -33,6 +33,30 @@ function Invoke-Setup($program, $arguments, $exitCode = 0) {
     Assert-Equal $process.ExitCode $exitCode $arguments
 }
 
+function Invoke-Uninstall($dest) {
+    # NSIS creates a second executable under TEMP. An unrelated NSIS
+    # uninstaller with the same basename must not be swept up.
+    $tempDir = "$root\$korean temp"
+    $other = "$tempDir\~nsu9.tmp\Un.exe"
+    New-Item -ItemType Directory -Path (Split-Path $other) -Force | Out-Null
+    [IO.File]::WriteAllText($other, 'other')
+    $previousTemp, $previousTmp = $env:TEMP, $env:TMP
+    try {
+        $env:TEMP = $env:TMP = $tempDir
+        Invoke-Setup "$dest\uninstall.exe" '/S'
+        for ($i = 0; $i -lt 150; $i++) {
+            $left = @(Get-ChildItem -LiteralPath $tempDir -Force | Where-Object Name -ne '~nsu9.tmp')
+            if (!(Test-Path $uninstall) -and !$left.Count) { break }
+            Start-Sleep -Milliseconds 100
+        }
+        Assert-Equal (Test-Path $uninstall) $false 'uninstall completion'
+        Assert-Equal (($left | ForEach-Object Name) -join ',') '' 'uninstaller leftovers'
+        Assert-Equal ([IO.File]::ReadAllText($other)) 'other' 'unrelated NSIS copy'
+    } finally {
+        $env:TEMP, $env:TMP = $previousTemp, $previousTmp
+    }
+}
+
 function Reset-Product {
     if (Test-Path $base) { Remove-Item -Recurse -Force $base }
     New-Item -Path $key -Force | Out-Null
@@ -130,9 +154,7 @@ class Fixture {
                 $link.Save()
             }
         }
-        Invoke-Setup "$dest\uninstall.exe" '/S'
-        for ($i = 0; $i -lt 100 -and (Test-Path $uninstall); $i++) { Start-Sleep -Milliseconds 100 }
-        Assert-Equal (Test-Path $uninstall) $false 'uninstaller registration'
+        Invoke-Uninstall $dest
         Assert-Equal (Test-Path "$classes\$progId") $false 'stale class'
         $expected = switch ($case) { 'self' { '' } 'changed' { 'NewZip' } default { 'OtherZip' } }
         Assert-Equal ([string](Get-Item $zip).GetValue('')) $expected "zip after $case"
@@ -142,7 +164,7 @@ class Fixture {
             if (Test-Path $path) { Remove-Item $path }
         }
     }
-    Write-Output 'Passed ZIP restoration and shortcut ownership'
+    Write-Output 'Passed uninstaller self-cleanup, ZIP restoration and shortcut ownership'
 
     Reset-Product
     $dest = "$root\$korean locked"
@@ -184,9 +206,7 @@ class Fixture {
     [IO.File]::WriteAllText("$partial\download.lock", 'stale')
     $lock = [IO.File]::Open("$active\download.lock", 'CreateNew', 'Write', 'None')
     try {
-        Invoke-Setup "$dest\uninstall.exe" '/S'
-        for ($i = 0; $i -lt 100 -and (Test-Path $uninstall); $i++) { Start-Sleep -Milliseconds 100 }
-        Assert-Equal (Test-Path $uninstall) $false 'uninstall completion'
+        Invoke-Uninstall $dest
         Assert-Equal (Test-Path $old) $false 'legacy interrupted transfer'
         Assert-Equal (Test-Path $partial) $false 'interrupted transfer with released lock'
         Assert-Equal (Test-Path "$active\download\$name") $true 'active transfer'

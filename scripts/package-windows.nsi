@@ -332,6 +332,36 @@ Function un.CleanPartialDownloads
     ClearErrors
 FunctionEnd
 
+; NSIS runs the uninstaller out of a temporary copy which Windows keeps
+; locked until the process exits. Pass its exact path as data, never as
+; PowerShell source. Do not search Temp for other uninstallers.
+Function un.onUninstSuccess
+  StrCmp $EXEFILE "Un.exe" 0 done
+  StrCmp $EXEDIR $INSTDIR done
+  ${GetParent} "$EXEDIR" $0
+  GetFullPathName $0 "$0"
+  GetFullPathName $1 "$TEMP"
+  StrCmp $0 $1 0 done
+  ${GetFileName} "$EXEDIR" $0
+  StrCpy $1 $0 4
+  StrCmp $1 "~nsu" 0 done
+  StrCpy $1 $0 "" -4
+  StrCmp $1 ".tmp" 0 done
+
+  System::Call 'kernel32::SetEnvironmentVariableW(w "AMM_UNINSTALL_COPY", w "$EXEPATH") i.r1'
+  StrCmp $1 0 done
+  System::Call 'kernel32::GetCurrentProcessId() i.r0'
+  SetOutPath "$TEMP"
+  Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -WindowStyle Hidden -Command "\
+    Wait-Process -Id $0 -Timeout 60 -ErrorAction SilentlyContinue; \
+    $$copy = $$env:AMM_UNINSTALL_COPY; \
+    for ($$i = 0; $$i -lt 20; $$i++) { \
+      try { [IO.File]::Delete($$copy); [IO.Directory]::Delete([IO.Path]::GetDirectoryName($$copy)); break } \
+      catch { Start-Sleep -Milliseconds 250 } \
+    }"'
+  done:
+FunctionEnd
+
 Section "Uninstall"
   Call un.WaitForExit
   Call un.CleanPartialDownloads

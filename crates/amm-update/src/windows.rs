@@ -74,7 +74,7 @@ fn installer_name(directory: &str) -> Option<String> {
         .then(|| format!("ADOFAI Mod Manager-{version}-installer.exe"))
 }
 
-fn plain_dir(path: &Path) -> bool {
+pub(super) fn plain_dir(path: &Path) -> bool {
     let Ok(meta) = fs::symlink_metadata(path) else {
         return false;
     };
@@ -230,6 +230,9 @@ mod tests {
         assert!(path.exists());
         remove_partial(stage.path());
         assert!(!path.exists());
+        // The retry test can concurrently fork here on macOS. Explicitly
+        // unlock before simulating an exited process in this test.
+        guard.unlock().unwrap();
         drop(guard);
         let abandoned = stage.keep();
         remove_leftovers(temp.path(), &running);

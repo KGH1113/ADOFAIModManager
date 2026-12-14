@@ -134,6 +134,7 @@ dependencies = [
 name = "amm-update"
 version = "0.3.2"
 dependencies = [
+ "dirs 6.0.0",
  "gpui",
  "gpui-updater",
  "tempfile",
