@@ -4,8 +4,14 @@ use super::{
     umm::{Kind, Phase},
 };
 pub const LAUNCH_TIMEOUT_MS: u64 = 60_000;
+const MAX_PREPARATION_MS: u64 = 300_000;
 pub const STEAM_SETTLE_MS: u64 = 10_000;
 pub const STEAM_POLL_MS: u64 = 2_000;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteamStage {
+    Preparing,
+    Downloading,
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Ready,
@@ -35,6 +41,8 @@ pub struct Attempt {
     pub path: Option<String>,
     pub steam_at: Option<u64>,
     pub resent: bool,
+    stage: Option<SteamStage>,
+    timeout_ms: u64,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -53,7 +61,9 @@ impl Manager {
         let status = if game.is_some_and(|g| g.game_running) {
             Status::Running
         } else if let Some(a) = &self.launch.launching {
-            if a.steam {
+            if a.stage == Some(SteamStage::Downloading) {
+                Status::Busy
+            } else if a.steam {
                 Status::Starting
             } else {
                 Status::Steam
@@ -93,6 +103,8 @@ impl GameLaunch {
             path: path.clone(),
             steam_at: None,
             resent: false,
+            stage: None,
+            timeout_ms: LAUNCH_TIMEOUT_MS,
         });
         self.failed = false;
         Effect::Run(path)
@@ -113,9 +125,22 @@ impl GameLaunch {
             a.steam_at = Some(now)
         }
     }
+    /// Steam accepted this URI. Never resend it while waiting for depots.
+    /// Leave one settle interval to observe the game after preparation ends.
+    pub fn steam_stage(&mut self, stage: Option<SteamStage>, now: u64) {
+        let Some(a) = &mut self.launching else { return };
+        a.stage = stage;
+        if stage.is_some() {
+            a.steam_at = None;
+            a.timeout_ms = now
+                .saturating_sub(a.at)
+                .saturating_add(STEAM_SETTLE_MS)
+                .clamp(LAUNCH_TIMEOUT_MS, MAX_PREPARATION_MS);
+        }
+    }
     pub fn timer(&self, now: u64) -> Option<Effect> {
         let a = self.launching.as_ref()?;
-        if now.saturating_sub(a.at) >= LAUNCH_TIMEOUT_MS {
+        if now.saturating_sub(a.at) >= a.timeout_ms {
             return Some(Effect::FinalCheck);
         }
         if !a.resent

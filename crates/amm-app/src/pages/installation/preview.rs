@@ -377,7 +377,7 @@ impl Shell {
                     {
                         s.status["gameRunning"] = json!(game);
                         s.status["launch"]["steamRunning"] = json!(true);
-                        s.update_launch_state(game, true, cx);
+                        s.update_launch_state(game, true, None, cx);
                         cx.notify();
                     }
                 });

@@ -1,6 +1,6 @@
 use super::flow::{now, running};
 use crate::{platform, shell::Shell};
-use amm_models::installation::launch::{Effect, Status};
+use amm_models::installation::launch::{Effect, Status, SteamStage};
 use gpui::Context;
 use serde_json::json;
 
@@ -95,6 +95,10 @@ impl Shell {
         } else {
             let model = &mut self.installation.manager.launch;
             model.start(Some(path.clone()), steam, now());
+            #[cfg(target_os = "linux")]
+            {
+                self.installation.launch_log = super::steam::LaunchLog::begin(&path);
+            }
             let ok = platform::open_system(cx, "steam_run", Some(&path)).is_ok();
             if !ok {
                 model.failed();
@@ -117,7 +121,13 @@ impl Shell {
         }
     }
     /// A poll is a fresh running check. Never resend after an indeterminate result.
-    pub(crate) fn update_launch_state(&mut self, game: bool, steam: bool, cx: &mut Context<Self>) {
+    pub(crate) fn update_launch_state(
+        &mut self,
+        game: bool,
+        steam: bool,
+        progress: Option<(u64, SteamStage)>,
+        cx: &mut Context<Self>,
+    ) {
         let m = &mut self.installation.manager;
         m.set_running(game);
         if let Some(l) = m.game.as_mut().and_then(|g| g.launch.as_mut()) {
@@ -131,11 +141,15 @@ impl Shell {
         let Some(at) = m.launch.launching.as_ref().map(|a| a.at) else {
             return;
         };
+        let now = now();
         if steam {
-            m.launch.steam_seen(now());
+            m.launch.steam_seen(now);
         }
-        if let Some(effect @ (Effect::FinalCheck | Effect::CheckBeforeResend)) =
-            m.launch.timer(now())
+        let stage = progress
+            .filter(|(started, _)| *started == at)
+            .map(|(_, stage)| stage);
+        m.launch.steam_stage(stage, now);
+        if let Some(effect @ (Effect::FinalCheck | Effect::CheckBeforeResend)) = m.launch.timer(now)
             && let Some(Effect::Run(path)) = m.launch.checked(at, effect, Some(false))
             && !self.preview
         {

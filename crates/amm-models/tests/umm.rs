@@ -551,6 +551,38 @@ fn resends_once_after_steam_settles_and_checks_before_timeout() {
     assert!(!m.launch.failed);
 }
 #[test]
+fn steam_depot_preparation_prevents_duplicate_launches_and_extends_the_wait() {
+    use launch::{Effect, Status, SteamStage};
+    let mut m = steam();
+    m.launch.start(Some("/game".into()), Some(false), 100);
+    m.launch.steam_seen(2_100);
+    m.launch.steam_stage(Some(SteamStage::Preparing), 2_100);
+    assert!(m.launch.timer(12_100).is_none());
+    m.launch.steam_stage(Some(SteamStage::Downloading), 60_100);
+    assert_eq!(m.launch_button(false).status, Status::Busy);
+    assert!(m.launch.timer(60_100).is_none());
+    m.launch.steam_stage(None, 62_100);
+    assert_eq!(m.launch_button(false).status, Status::Starting);
+    assert!(m.launch.timer(66_100).is_none());
+    assert_eq!(m.launch.timer(70_100), Some(Effect::FinalCheck));
+    m.launch.started();
+    assert!(!m.launch.failed);
+    assert!(m.launch.timer(70_100).is_none());
+}
+#[test]
+fn a_stuck_steam_stage_is_bounded_and_does_not_extend_the_next_attempt() {
+    use launch::{Effect, SteamStage};
+    let mut l = launch::GameLaunch::default();
+    l.start(None, Some(true), 10);
+    l.steam_stage(Some(SteamStage::Downloading), 300_009);
+    assert!(l.timer(300_009).is_none());
+    assert_eq!(l.timer(300_010), Some(Effect::FinalCheck));
+    l.checked(10, Effect::FinalCheck, Some(false));
+    assert!(l.failed);
+    l.start(None, Some(true), 400_000);
+    assert_eq!(l.timer(460_000), Some(Effect::FinalCheck));
+}
+#[test]
 fn errors_and_cancellation_release_the_lock_and_path_selection_is_validated() {
     let mut m = Manager::default();
     assert!(m.begin(Operation::Execute(Action::Install)).is_none());

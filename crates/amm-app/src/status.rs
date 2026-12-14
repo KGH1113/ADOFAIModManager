@@ -151,12 +151,34 @@ impl Shell {
             return;
         }
         self.polling = true;
+        #[cfg(target_os = "linux")]
+        let watch = self
+            .installation
+            .manager
+            .launch
+            .launching
+            .as_ref()
+            .and_then(|a| self.installation.launch_log.clone().map(|log| (a.at, log)));
         self.read_async(
             cx,
-            crate::pages::installation::running(),
+            async move {
+                let (game, steam) = crate::pages::installation::running().await?;
+                #[cfg(target_os = "linux")]
+                if !game
+                    && steam
+                    && let Some((at, log)) = watch
+                {
+                    let stage = tokio::task::spawn_blocking(move || log.stage())
+                        .await
+                        .ok()
+                        .flatten();
+                    return Ok((game, steam, stage.map(|stage| (at, stage))));
+                }
+                Ok((game, steam, None))
+            },
             |s, result, cx| {
                 s.polling = false;
-                let Ok((game, steam)) = result else {
+                let Ok((game, steam, progress)) = result else {
                     s.check_launch_timeout(cx);
                     return;
                 };
@@ -165,7 +187,7 @@ impl Shell {
                 if s.status["launch"].is_object() {
                     s.status["launch"]["steamRunning"] = json!(steam);
                 }
-                s.update_launch_state(game, steam, cx);
+                s.update_launch_state(game, steam, progress, cx);
                 if quit && s.status_task.is_none() && !s.locked() {
                     s.refresh(cx);
                 }

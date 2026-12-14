@@ -6,6 +6,8 @@ mod flow;
 mod launch;
 #[cfg(any(debug_assertions, test))]
 mod preview;
+#[cfg(any(target_os = "linux", test))]
+mod steam;
 #[cfg(test)]
 mod tests;
 mod toast;
@@ -47,6 +49,8 @@ pub struct State {
     copied: bool,
     preflight: bool,
     launch_check: Option<Task<()>>,
+    #[cfg(target_os = "linux")]
+    pub(crate) launch_log: Option<steam::LaunchLog>,
     return_check: Option<Task<()>>,
     done_timer: Option<Task<()>>,
     notice: Option<(&'static str, Task<()>)>,
