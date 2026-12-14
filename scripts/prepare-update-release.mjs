@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -174,19 +173,13 @@ function walk(directory) {
 }
 
 export function validateVersions(root, tag) {
-  // The app inherits the workspace version. During the migration the
-  // standalone updater crate can also run these tests before integration.
-  const workspace = existsSync(join(root, "Cargo.toml"));
-  const manifest = workspace ? "Cargo.toml" : "crates/amm-update/Cargo.toml";
   const { packages } = JSON.parse(
-    execFileSync(
-      "cargo",
-      ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest],
-      { cwd: root, encoding: "utf8" },
-    ),
+    execFileSync("cargo", ["metadata", "--locked", "--format-version", "1", "--no-deps"], {
+      cwd: root,
+      encoding: "utf8",
+    }),
   );
-  const pkg = workspace ? "adofai-mod-manager" : "amm-update";
-  const version = packages.find((entry) => entry.name === pkg)?.version;
+  const version = packages.find((entry) => entry.name === "adofai-mod-manager")?.version;
   if (!version || !/^\d+\.\d+\.\d+$/.test(version) || tag !== `v${version}`)
     throw new Error("Release tag must match the stable Cargo application version.");
   return version;

@@ -6,11 +6,8 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-dirs = "6"
-leveldb-core = "0.1.2"
+crc32c = "0.6"
+integer-encoding = "4"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 serde_json.workspace = true
 tempfile = "3"
-
-[dev-dependencies]
-rusty-leveldb = "4"
