@@ -9,6 +9,7 @@ publish = false
 test-updates = []
 
 [dependencies]
+dirs = "6"
 gpui.workspace = true
 gpui-updater.workspace = true
 tempfile = "3"

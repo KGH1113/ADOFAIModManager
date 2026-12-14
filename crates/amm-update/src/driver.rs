@@ -1,4 +1,7 @@
-use crate::LinuxPackage;
+use crate::{
+    LinuxPackage,
+    cache::{self, Cache},
+};
 use gpui::{App, AsyncApp};
 use gpui_updater::{
     CancelToken, CodeSigning, DriverEvent, DriverEvents, EngineConfig, Error, HttpOptions, Release,
@@ -81,13 +84,7 @@ impl Channel {
             .arch(std::env::consts::ARCH)
             .format(self.format)
             .minisign_public_key(&self.key);
-        let config = EngineConfig::new(version)
-            .http(http)
-            .download_dir(dir.path().join("download"))
-            .minisign_public_key(&self.key)
-            .verification(Verification::Strict)
-            .version_binding(VersionBinding::Required)
-            .code_signing(CodeSigning::Off);
+        let config = self.config(version, dir, http);
         // The package manager (or NSIS), not the app, writes to the final
         // destination. Probe write access only to our private staging area.
         let config = if self.needs_admin() || self.format == "nsis" {
@@ -98,10 +95,21 @@ impl Channel {
         UpdateEngine::new(source, config)
     }
 
+    fn config(&self, version: Version, dir: &tempfile::TempDir, http: HttpOptions) -> EngineConfig {
+        EngineConfig::new(version)
+            .http(http)
+            .download_dir(dir.path().join("download"))
+            .minisign_public_key(&self.key)
+            .verification(Verification::Strict)
+            .version_binding(VersionBinding::Required)
+            .code_signing(CodeSigning::Off)
+    }
+
     fn validate(&self, release: &Release) -> Result<()> {
         if !asset_matches(self.format, &release.asset.name)
             || release.asset.size == 0
             || release.signature.is_none()
+            || release.sha256.is_none()
         {
             return Err(Error::Parse("invalid update asset metadata".into()));
         }
@@ -114,6 +122,10 @@ impl Channel {
 }
 
 fn asset_matches(format: &str, name: &str) -> bool {
+    // Cache seeding and the engine must agree on one plain file name.
+    if name.contains(['/', '\\', ':', '\0']) {
+        return false;
+    }
     match format {
         "nsis" => name.ends_with("-setup.exe"),
         "appimage" => name.ends_with(".AppImage"),
@@ -125,6 +137,7 @@ fn asset_matches(format: &str, name: &str) -> bool {
 struct Job {
     channel: Channel,
     engine: UpdateEngine<StaticManifestSource>,
+    cache_dir: Option<std::path::PathBuf>,
     cancel: CancelToken,
     #[cfg(windows)]
     verified: OnceLock<std::path::PathBuf>,
@@ -134,27 +147,62 @@ struct Job {
 }
 
 impl Job {
+    fn cache(&self) -> Option<Cache> {
+        Cache::open(self.cache_dir.as_deref()?).ok()
+    }
+
+    fn fetch(&self, release: &Release, progress: impl FnMut(u64, Option<u64>)) -> Result<()> {
+        self.channel.validate(release)?;
+        if self.cancel.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        #[cfg(windows)]
+        let _guard = crate::windows::begin_download(self._dir.path())?;
+        let cache = self.cache();
+        if let Some(cache) = &cache {
+            let _ = cache.seed(release, self._dir.path());
+        }
+        // The configured download_dir enables upstream reuse. Only the
+        // engine may accept the candidate or replace it via a full GET.
+        let artifact = self
+            .engine
+            .download_cancellable(release, &self.cancel, progress)
+            .inspect_err(|error| {
+                if let Some(cache) = &cache
+                    && !self.cancel.is_cancelled()
+                    && !matches!(
+                        error.kind(),
+                        gpui_updater::ErrorKind::Permission | gpui_updater::ErrorKind::Location
+                    )
+                {
+                    cache.remove(&release.version);
+                }
+            })?;
+        #[cfg(windows)]
+        let artifact = crate::windows::stage_verified(self._dir.path(), artifact.path())?;
+        if let Some(cache) = cache
+            && !self.cancel.is_cancelled()
+            && cache.publish(&release.version, artifact.as_ref()).is_err()
+        {
+            cache.remove(&release.version);
+        }
+        self.verified
+            .set(artifact)
+            .map_err(|_| Error::Install("duplicate download".into()))
+    }
+
     fn download(&self, release: Release, events: &DriverEvents) -> Result<DriverEvent> {
         events.emit(DriverEvent::Downloading {
             downloaded: 0,
             total: Some(release.asset.size),
         });
-        #[cfg(windows)]
-        let _guard = crate::windows::begin_download(self._dir.path())?;
         let mut last = Instant::now();
-        let artifact =
-            self.engine
-                .download_cancellable(&release, &self.cancel, |downloaded, total| {
-                    if last.elapsed() >= Duration::from_millis(100) {
-                        events.emit(DriverEvent::Downloading { downloaded, total });
-                        last = Instant::now();
-                    }
-                })?;
-        #[cfg(windows)]
-        let artifact = crate::windows::stage_verified(self._dir.path(), artifact.path())?;
-        self.verified
-            .set(artifact)
-            .map_err(|_| Error::Install("duplicate download".into()))?;
+        self.fetch(&release, |downloaded, total| {
+            if last.elapsed() >= Duration::from_millis(100) {
+                events.emit(DriverEvent::Downloading { downloaded, total });
+                last = Instant::now();
+            }
+        })?;
         Ok(DriverEvent::Found(release))
     }
 
@@ -164,6 +212,12 @@ impl Job {
             .get()
             .ok_or_else(|| Error::Install("no verified download".into()))?;
         let file: &std::path::Path = artifact.as_ref();
+        // Consent consumes the persistent copy. Unlink it before Windows
+        // locks the running installer image. The private stage remains
+        // available to Retry if launching the installer fails.
+        if let Some(cache) = self.cache() {
+            cache.remove(&release.version);
+        }
         // A deferred download may have sat on disk for hours. Recheck the
         // digest from the signed manifest immediately before use.
         verify::verify_sha256(
@@ -225,6 +279,7 @@ impl Driver {
         Ok(Self {
             app: cx.to_async(),
             job: Arc::new(Job {
+                cache_dir: cache::directory(channel.format),
                 channel,
                 engine,
                 cancel: CancelToken::new(),
@@ -274,7 +329,14 @@ impl UpdateDriver for Driver {
                     job.channel.validate(&release)?;
                     Ok(DriverEvent::Found(release))
                 }
-                None => Ok(DriverEvent::UpToDate),
+                None => {
+                    if !job.cancel.is_cancelled()
+                        && let Some(cache) = job.cache()
+                    {
+                        cache.prune(None);
+                    }
+                    Ok(DriverEvent::UpToDate)
+                }
             }
         });
     }
@@ -341,6 +403,9 @@ impl Drop for Driver {
 }
 
 #[cfg(test)]
+mod reuse_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
@@ -365,6 +430,9 @@ mod tests {
         assert!(!asset_matches("rpm", "AMM.deb"));
         assert!(asset_matches("nsis", "AMM-setup.exe"));
         assert!(!asset_matches("nsis", "bare.exe"));
+        for bad in ["../bad-setup.exe", r"..\bad-setup.exe", "C:bad-setup.exe"] {
+            assert!(!asset_matches("nsis", bad));
+        }
         assert_eq!(format_for("linux", "x86_64", None), None);
         assert_eq!(
             format_for("linux", "aarch64", Some(LinuxPackage::Deb)),
