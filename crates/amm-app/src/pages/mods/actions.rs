@@ -54,6 +54,11 @@ pub(super) fn fail(s: &mut Shell, error: String) {
 
 /// Mod commands do not report launch state. Only replace their part of the snapshot.
 pub(super) fn apply_list(s: &mut Shell, mut data: Value) {
+    if let Some(path) = data["status"]["appPath"].as_str()
+        && s.game_path() != Some(path)
+    {
+        return;
+    }
     for key in ["mods", "appMods"] {
         if let Some(value) = data.get_mut(key) {
             s.status[key] = value.take();
@@ -150,7 +155,10 @@ pub(super) fn check_updates(s: &mut Shell, cx: &mut Context<Shell>) {
             s.mods.catalog_task = None;
             match result {
                 Ok(items) => s.mods.set_catalog(items),
-                Err(_) => s.mods.catalog_failed = true,
+                Err(_) => {
+                    s.mods.catalog_failed = true;
+                    s.mods.rebuild_badges();
+                }
             }
         },
     ));

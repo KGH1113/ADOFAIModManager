@@ -8,6 +8,8 @@ mod list;
 mod moves;
 #[cfg(debug_assertions)]
 pub(crate) mod preview;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     pages::Page,
@@ -42,6 +44,7 @@ pub struct State {
     cancelling: bool,
     waiting_for_game: bool,
     catalog: Option<Vec<CatalogMod>>,
+    badges: list::Badges,
     catalog_task: Option<Task<()>>,
     catalog_failed: bool,
     moves: AppMods,
@@ -66,6 +69,14 @@ impl State {
         self.catalog_task = None;
         self.catalog_failed = false;
         self.catalog = Some(items);
+        self.rebuild_badges();
+    }
+    fn rebuild_badges(&mut self) {
+        self.badges = list::Badges::new(
+            self.installed(),
+            self.catalog.as_deref(),
+            self.catalog_failed,
+        );
     }
     pub(crate) fn modal(&self) -> bool {
         self.removing.is_some()
@@ -97,10 +108,27 @@ impl State {
             self.list_task = None;
             self.entered = false;
             self.removing = None;
-            self.moves = AppMods::default();
+            self.moves = AppMods {
+                dismissed: self.moves.dismissed,
+                ..Default::default()
+            };
             self.move_timer = None;
+            self.notice = None;
+            self.details = false;
+            self.copied = false;
         }
+        let mods_changed = self.game.as_ref().map(|g| &g.mods) != game.as_ref().map(|g| &g.mods);
         self.game = game;
+        if mods_changed {
+            if self
+                .removing
+                .as_ref()
+                .is_some_and(|item| !self.installed().contains(item))
+            {
+                self.removing = None;
+            }
+            self.rebuild_badges();
+        }
         if self.game.as_ref().is_none_or(|g| g.app_mods.is_empty()) {
             self.moves.confirm_open = false;
         }
@@ -109,6 +137,14 @@ impl State {
 
 fn count(s: &Shell, key: &str, n: impl ToString) -> String {
     s.locale.format(key, &[("count", &n.to_string())])
+}
+
+fn spinner(id: &'static str, color: u32) -> impl IntoElement {
+    icon("loading", 17., color).with_animation(
+        id,
+        Animation::new(Duration::from_secs(1)).repeat(),
+        |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
+    )
 }
 
 fn can_change(s: &Shell) -> bool {
@@ -137,8 +173,8 @@ pub(crate) fn escape(s: &mut Shell, cx: &mut Context<Shell>) -> bool {
         return false;
     }
     if s.busy.is_none() {
-        if s.mods.error.take().is_some() {
-            // Keep any underlying confirmation until it is explicitly resolved.
+        if s.mods.error.is_some() {
+            s.mods.error = None;
         } else if s.mods.imports.pending.is_some() {
             imports::cancel(s, cx);
         } else {
@@ -171,6 +207,7 @@ pub(crate) fn sync(s: &mut Shell, cx: &mut Context<Shell>) {
         return;
     }
     if !s.imports.is_empty() {
+        s.mods.menu = false;
         imports::next_file(s, cx);
     } else if s.page == Page::Mods && !s.mods.entered && !s.onboarding_open {
         s.mods.entered = true;

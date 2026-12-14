@@ -65,7 +65,11 @@ fn plain(glyph: &str, tint: u32, title: String, hint: String) -> Div {
         .bg(rgb(POPOVER))
         .rounded(u(14.))
         .shadow_lg()
-        .child(icon(glyph, 17., tint))
+        .when_else(
+            glyph == "loading",
+            |e| e.child(spinner("moving-mods", tint)),
+            |e| e.child(icon(glyph, 17., tint)),
+        )
         .child(
             div()
                 .whitespace_nowrap()

@@ -1,11 +1,49 @@
 use super::*;
 use crate::platform;
-use amm_models::mods::{Update, Updates, updates};
-use std::path::Path;
+use amm_models::mods::{Update, updates};
+use std::{collections::HashMap, path::Path};
+
+/// Keep only the row text key and an optional actionable release. Matching a
+/// whole TUF list on every frame would also run during scrolling and hovering.
+#[derive(Default)]
+pub(super) struct Badges {
+    available: Option<usize>,
+    by_path: HashMap<String, Badge>,
+}
+
+struct Badge {
+    key: &'static str,
+    release: Option<Box<CatalogMod>>,
+}
+
+impl Badges {
+    pub(super) fn new(mods: &[InstalledMod], catalog: Option<&[CatalogMod]>, failed: bool) -> Self {
+        let results = updates(mods, catalog, failed);
+        let Some(rows) = results.results else {
+            return Self::default();
+        };
+        let by_path = rows
+            .into_iter()
+            .map(|(path, state)| {
+                let (key, release) = match state {
+                    Update::Available(m) => ("mods.update.available", Some(Box::new(m.clone()))),
+                    Update::Current(_) => ("mods.update.current", None),
+                    Update::Unknown(_) => ("mods.update.unknown", None),
+                    Update::Unlisted => ("mods.update.unlisted", None),
+                };
+                (path.to_owned(), Badge { key, release })
+            })
+            .collect();
+        Self {
+            available: Some(results.available),
+            by_path,
+        }
+    }
+}
 
 pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let mods = s.mods.installed();
-    let results = updates(mods, s.mods.catalog.as_deref(), s.mods.catalog_failed);
+    let results = &s.mods.badges;
     let bundle = s.mods.game.as_ref().map_or(0, |g| g.app_mods.len());
     let content = if mods.is_empty() {
         empty(s, bundle, cx)
@@ -15,18 +53,14 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
             .px(u(28.))
             .py(u(8.))
             .children(mods.iter().enumerate().map(|(i, item)| {
-                let update = results
-                    .results
-                    .as_ref()
-                    .and_then(|all| all.get(item.path.as_str()))
-                    .copied();
+                let update = results.by_path.get(&item.path);
                 mod_row(s, i, item, update, cx)
             }))
             .into_any_element()
     };
     column()
         .size_full()
-        .child(header(s, &results, bundle, cx))
+        .child(header(s, results, bundle, cx))
         .child(content)
         .child(
             muted(s.t("mods.dropHint"))
@@ -40,13 +74,13 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
         .into_any_element()
 }
 
-fn header(s: &Shell, updates: &Updates<'_>, bundle: usize, cx: &mut Context<Shell>) -> Div {
+fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -> Div {
     let n = s.mods.installed().len();
     let fetching = s.mods.catalog_task.is_some();
     let mut summary = count(s, "mods.count", n);
-    if updates.results.is_some() {
+    if let Some(available) = updates.available {
         summary.push_str(" · ");
-        summary.push_str(&count(s, "mods.update.summary", updates.available));
+        summary.push_str(&count(s, "mods.update.summary", available));
     }
     let subtitle = row()
         .min_w_0()
@@ -91,15 +125,21 @@ fn header(s: &Shell, updates: &Updates<'_>, bundle: usize, cx: &mut Context<Shel
         });
     let actions = row()
         .gap(u(8.))
-        .child(button(
-            "mod-check",
-            Variant::Secondary,
-            ButtonSize::Small,
-            Some(if fetching { "loading" } else { "refresh" }),
-            s.t("mods.update.check"),
-            !s.locked() && n > 0 && !fetching,
-            cx.listener(|s, _, _, cx| actions::check_updates(s, cx)),
-        ))
+        .child(
+            button(
+                "mod-check",
+                Variant::Secondary,
+                ButtonSize::Small,
+                (!fetching).then_some("refresh"),
+                "",
+                !s.locked() && n > 0 && !fetching,
+                cx.listener(|s, _, _, cx| actions::check_updates(s, cx)),
+            )
+            .when(fetching, |e| {
+                e.child(spinner("checking-updates", FOREGROUND))
+            })
+            .child(s.t("mods.update.check")),
+        )
         .when(s.mods.download().is_some(), |e| {
             e.child(button(
                 "cancel-update",
@@ -301,7 +341,7 @@ fn mod_row(
     s: &Shell,
     i: usize,
     item: &InstalledMod,
-    update: Option<Update<'_>>,
+    update: Option<&Badge>,
     cx: &mut Context<Shell>,
 ) -> Div {
     let enabled = can_change(s);
@@ -354,15 +394,12 @@ fn mod_row(
                 .truncate(),
         );
     if let Some(status) = update {
-        let (label, tint) = match status {
-            Update::Available(latest) => (
-                s.locale
-                    .format("mods.update.available", &[("version", &latest.version)]),
+        let (label, tint) = match &status.release {
+            Some(latest) => (
+                s.locale.format(status.key, &[("version", &latest.version)]),
                 PRIMARY,
             ),
-            Update::Current(_) => (s.t("mods.update.current"), MUTED),
-            Update::Unknown(_) => (s.t("mods.update.unknown"), MUTED),
-            Update::Unlisted => (s.t("mods.update.unlisted"), MUTED),
+            None => (s.t(status.key), MUTED),
         };
         text = text.child(
             div()
@@ -413,7 +450,7 @@ fn mod_row(
                 .child(initial(&item.name)),
         )
         .child(text);
-    if let Some(Update::Available(latest)) = update {
+    if let Some(latest) = update.and_then(|badge| badge.release.as_deref()) {
         let release = latest.clone();
         let local = item.clone();
         line = line.child(
@@ -446,4 +483,43 @@ fn mod_row(
 
 pub(super) fn initial(name: &str) -> String {
     name.chars().take(1).collect::<String>().to_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+    use amm_models::catalog;
+    use serde_json::json;
+
+    #[test]
+    fn badges_invalidate_on_catalog_failure_and_recalculate_after_an_install() {
+        let mut state = State::default();
+        let mut game = json!({"ok":true,"detected":true,"status":{"appPath":"fixture"},
+            "mods":[{"id":"JipperResourcePack","name":"JRP","version":"1.0","installed":true,
+                "enabled":false,"status":"installed","path":"mods/JRP"}]});
+        state.sync_game(&game);
+        assert!(state.badges.available.is_none());
+        let entries =
+            catalog::parse_list(json!([{"id":1,"slug":"jrp","name":"JRP","version":"2.0"}]))
+                .unwrap();
+        state.set_catalog(entries.clone());
+        assert_eq!(state.badges.available, Some(1));
+        assert_eq!(
+            state.badges.by_path["mods/JRP"]
+                .release
+                .as_ref()
+                .unwrap()
+                .version,
+            "2.0"
+        );
+        state.catalog_failed = true;
+        state.rebuild_badges();
+        assert!(state.badges.available.is_none());
+        assert!(state.badges.by_path.is_empty());
+        state.set_catalog(entries);
+        game["mods"][0]["version"] = json!("2.0");
+        state.sync_game(&game);
+        assert_eq!(state.badges.available, Some(0));
+        assert_eq!(state.badges.by_path["mods/JRP"].key, "mods.update.current");
+    }
 }
