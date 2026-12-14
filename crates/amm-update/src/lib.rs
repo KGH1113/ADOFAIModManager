@@ -1,0 +1,217 @@
+//! App self-updates. Construct once, after loading preferences, and observe
+//! the entity from the shell. The shell owns preference persistence, busy
+//! flags and network reachability. See docs/gpui-rewrite/distribution.md.
+mod driver;
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+mod state;
+
+pub use driver::{MANIFEST_URL, PUBLIC_KEY};
+pub use gpui_updater::{ErrorKind, Version};
+pub use state::*;
+
+use driver::{Channel, Driver};
+use gpui::{AppContext, Context, Entity, Subscription, Task, Window};
+use gpui_updater::{UpdateStatus, Updater};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinuxPackage {
+    Deb,
+    Rpm,
+}
+
+pub struct AppUpdates {
+    state: State,
+    channel: Option<Channel>,
+    updater: Option<Entity<Updater>>,
+    observation: Option<Subscription>,
+    deadline: Option<Task<()>>,
+    periodic: Option<Task<()>>,
+}
+
+impl AppUpdates {
+    /// Use the app's version, saved language and saved automatic preference
+    /// (absent means enabled). Pass the *installed* package type on Linux.
+    /// Unsupported targets and ordinary debug builds make no requests.
+    pub fn new(
+        running: Version,
+        language: impl Into<String>,
+        automatic: Option<bool>,
+        linux: Option<LinuxPackage>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let channel = Channel::for_build(linux);
+        let state = State::new(
+            running,
+            language.into(),
+            automatic,
+            channel.is_some(),
+            channel.as_ref().is_some_and(Channel::needs_admin),
+        );
+        let mut this = Self {
+            state,
+            channel,
+            updater: None,
+            observation: None,
+            deadline: None,
+            periodic: None,
+        };
+        let effect = this.state.startup(Instant::now());
+        this.apply(effect, cx);
+        this
+    }
+
+    pub fn view(&self) -> &UpdateView {
+        &self.state.view
+    }
+
+    pub fn set_language(&mut self, language: impl Into<String>, cx: &mut Context<Self>) {
+        self.state.view.language = language.into();
+        cx.notify();
+    }
+
+    /// Set these synchronously with changes to mod operations. Before
+    /// starting a mod operation, reject it while phase == Installing.
+    pub fn set_busy(&mut self, busy: Busy, cx: &mut Context<Self>) {
+        if self.view().busy != busy {
+            self.state.view.busy = busy;
+            cx.notify();
+        }
+    }
+
+    pub fn set_automatic(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.view().automatic == enabled {
+            return;
+        }
+        self.state.view.automatic = enabled;
+        if enabled {
+            self.wake(cx);
+        } else {
+            self.periodic = None;
+        }
+        cx.notify();
+    }
+
+    /// Register once for each window that should trigger a wake check.
+    pub fn bind_window(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.wake(cx);
+            }
+        })
+        .detach();
+    }
+
+    /// Call on network recovery, or on focus if not using bind_window.
+    pub fn wake(&mut self, cx: &mut Context<Self>) {
+        let effect = self.state.check(Instant::now(), false);
+        self.apply(effect, cx);
+    }
+
+    /// Manual settings check and retry. Does not depend on automatic updates.
+    pub fn check(&mut self, cx: &mut Context<Self>) {
+        let effect = self.state.check(Instant::now(), true);
+        self.apply(effect, cx);
+    }
+
+    /// Both Later and closing the startup dialog have this behavior.
+    pub fn defer(&mut self, cx: &mut Context<Self>) {
+        self.state.defer();
+        cx.notify();
+    }
+
+    pub fn confirm(&mut self, cx: &mut Context<Self>) {
+        let effect = self.state.install(true);
+        self.apply(effect, cx);
+    }
+
+    pub fn restart(&mut self, cx: &mut Context<Self>) {
+        let effect = self.state.install(false);
+        self.apply(effect, cx);
+    }
+
+    fn schedule(&mut self, cx: &mut Context<Self>) {
+        self.periodic = None;
+        if self.view().automatic && self.view().can_check() {
+            let delay = self.state.due_in(Instant::now());
+            self.periodic = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = this.update(cx, |this, cx| this.wake(cx));
+            }));
+        }
+    }
+
+    fn set_deadline(&mut self, duration: Duration, cx: &mut Context<Self>) {
+        self.deadline = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(duration).await;
+            let _ = this.update(cx, |this, cx| {
+                let effect = this.state.timeout();
+                this.apply(effect, cx);
+            });
+        }));
+    }
+
+    fn start_attempt(&mut self, cx: &mut Context<Self>) -> gpui_updater::Result<()> {
+        let Some(channel) = self.channel.clone() else {
+            return Ok(());
+        };
+        let driver = Driver::new(channel, self.view().running.clone(), cx)?;
+        let updater = cx.new(|cx| Updater::with_driver(driver, cx));
+        self.observation = Some(cx.observe(&updater, |this, updater, cx| {
+            let updater = updater.read(cx);
+            let effect = this.state.observe(updater.status(), updater.available());
+            this.apply(effect, cx);
+        }));
+        updater.update(cx, |updater, cx| updater.check(cx));
+        self.updater = Some(updater);
+        self.set_deadline(CHECK_TIMEOUT, cx);
+        Ok(())
+    }
+
+    fn apply(&mut self, effect: Effect, cx: &mut Context<Self>) {
+        match effect {
+            Effect::Check => {
+                self.periodic = None;
+                if let Err(error) = self.start_attempt(cx) {
+                    self.state
+                        .observe(&UpdateStatus::Errored(error.into()), None);
+                }
+            }
+            Effect::Download => {
+                if let Some(updater) = &self.updater {
+                    updater.update(cx, |updater, _| {
+                        let release = updater.available().expect("Found has a release").clone();
+                        updater
+                            .driver_mut::<Driver>()
+                            .expect("AMM driver")
+                            .download(release);
+                    });
+                    self.set_deadline(DOWNLOAD_TIMEOUT, cx);
+                }
+            }
+            Effect::Install | Effect::Restart | Effect::Cancel => {
+                if let Some(updater) = &self.updater {
+                    updater.update(cx, |updater, cx| match effect {
+                        Effect::Install => updater.download_and_install(cx),
+                        Effect::Restart => updater.restart(cx),
+                        _ => updater.cancel(cx),
+                    });
+                }
+            }
+            Effect::None => {}
+        }
+        if !matches!(self.view().phase, Phase::Checking | Phase::Downloading) {
+            self.deadline = None;
+        }
+        if self.view().can_check() {
+            self.observation = None;
+            self.updater = None;
+            self.schedule(cx);
+        }
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests;
