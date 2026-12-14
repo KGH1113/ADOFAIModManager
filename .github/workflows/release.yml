@@ -14,27 +14,23 @@ concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 jobs:
-  build:
+  macos:
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-15
             target: aarch64-apple-darwin
-            bundles: app,dmg
-          # Separate Intel build so older Intel Macs (macOS 12+) are supported.
+            arch: arm64
+            minimum: '14.0'
           - os: macos-15-intel
             target: x86_64-apple-darwin
-            bundles: app,dmg
-            config: src-tauri/tauri.intel-mac.conf.json
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: nsis
-          # Bundles come from prepare-update-release.mjs: deb and rpm, plus the
-          # AppImage up to its last release (LAST_APPIMAGE_VERSION).
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
+            arch: x64
+            minimum: '12.0'
     runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      MACOSX_DEPLOYMENT_TARGET: ${{ matrix.minimum }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -42,30 +38,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Validate release versions
-        env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: bun scripts/prepare-update-release.mjs "$env:RELEASE_TAG"
-        if: runner.os == 'Windows'
-      - name: Validate release versions
-        id: release
-        if: runner.os != 'Windows'
-        env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          bun scripts/prepare-update-release.mjs "$RELEASE_TAG"
-          if [ "$RUNNER_OS" = Linux ]; then
-            bundles="$(bun scripts/prepare-update-release.mjs --linux-bundles "$RELEASE_TAG")"
-            echo "linux_bundles=$bundles" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev patchelf clang zlib1g-dev libfuse2 desktop-file-utils
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -73,55 +45,53 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-      - run: bun install --frozen-lockfile
-      - run: bun run check
-      - run: bun run check:release
-      - run: bun run check:engine
-      - run: bun run prepare:desktop
-        env:
-          AMM_TARGET: ${{ matrix.target }}
-      - run: bun run check:desktop
-      - name: Build signed update artifacts
+      - name: Validate release and updater
+        run: |
+          bun scripts/prepare-update-release.mjs "$RELEASE_TAG"
+          bun test scripts/prepare-update-release.test.mjs
+          cargo test --locked -p amm-update
+      - name: Build native application and package both update paths
+        run: |
+          cargo build --locked --release --target "${{ matrix.target }}" -p adofai-mod-manager
+          bun scripts/package-macos.mjs --binary "target/${{ matrix.target }}/release/adofai-mod-manager" \
+            --arch "${{ matrix.arch }}" --version "${RELEASE_TAG#v}" --out release-build
+          python3 scripts/test-native-engine.py "release-build/ADOFAI Mod Manager.app/Contents/MacOS/UMMInstallerEngine"
+      - name: Install pinned minisign-compatible signer
+        run: |
+          mkdir -p "$RUNNER_TEMP/amm-signer"
+          cd "$RUNNER_TEMP/amm-signer"
+          printf '%s\n' '{"private":true,"dependencies":{"@tauri-apps/cli":"2.11.5"}}' > package.json
+          bun install --ignore-scripts
+      - name: Bind both artifacts to the release version
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: bun run tauri build --target ${{ matrix.target }} --bundles ${{ steps.release.outputs.linux_bundles || matrix.bundles }} --config src-tauri/tauri.release.conf.json ${{ matrix.config && format('--config {0}', matrix.config) || '' }}
-      - name: Remove bundled libwayland-client from AppImage
-        # The bundled copy breaks EGL on newer Wayland systems (EGL_BAD_PARAMETER).
-        # Wayland sessions always provide the system library.
-        if: contains(steps.release.outputs.linux_bundles, 'appimage')
-        env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPIMAGE_EXTRACT_AND_RUN: '1'
-          ARCH: x86_64
         run: |
           set -euo pipefail
-          dir="src-tauri/target/${{ matrix.target }}/release/bundle/appimage"
-          app="$(cd "$dir" && ls -- *.AppImage)"
-          tool="$RUNNER_TEMP/appimagetool"
-          wget -q -O "$tool" https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
-          chmod +x "$tool"
-          work="$RUNNER_TEMP/appimage-repack"
-          rm -rf "$work" && mkdir -p "$work"
-          (cd "$work" && "$GITHUB_WORKSPACE/$dir/$app" --appimage-extract >/dev/null)
-          removed="$(find "$work/squashfs-root" -name 'libwayland-client.so*' -print -delete)"
-          if [ -z "$removed" ]; then echo "::error::libwayland-client not found in AppImage"; exit 1; fi
-          echo "Removed: $removed"
-          rm -f "$dir/$app" "$dir/$app.sig"
-          "$tool" "$work/squashfs-root" "$dir/$app"
-          bun run tauri signer sign --app-version "${RELEASE_TAG#v}" "$dir/$app"
-          test -s "$dir/$app.sig"
+          for file in release-build/*.dmg release-build/*.app.tar.gz; do
+            test -s "$file"
+            bun "$RUNNER_TEMP/amm-signer/node_modules/@tauri-apps/cli/tauri.js" signer sign --app-version "${RELEASE_TAG#v}" "$file"
+            test -s "$file.sig"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: update-${{ matrix.target }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/
+          path: |
+            release-build/*.dmg
+            release-build/*.app.tar.gz
+            release-build/*.sig
           if-no-files-found: error
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      # TODO docs/gpui-rewrite/distribution.md — replace this gate only after
+      # approving and testing the NSIS, deb and rpm bridge installers.
+      - name: Block incomplete GPUI releases
+        run: |
+          echo "::error::Windows and Linux installers await approval and migration tests. See docs/gpui-rewrite/distribution.md"
+          exit 1
   draft:
-    needs: build
+    needs: [macos, packages]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -132,6 +102,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v4
         with:
           pattern: update-*
@@ -151,6 +122,23 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: bun scripts/prepare-update-release.mjs "$RELEASE_TAG" release-builds release-assets release-notes.md
+      - name: Install pinned manifest signer
+        run: |
+          mkdir -p "$RUNNER_TEMP/amm-signer"
+          cd "$RUNNER_TEMP/amm-signer"
+          printf '%s\n' '{"private":true,"dependencies":{"@tauri-apps/cli":"2.11.5"}}' > package.json
+          bun install --ignore-scripts
+      - name: Sign the exact GPUI manifest bytes
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          bun "$RUNNER_TEMP/amm-signer/node_modules/@tauri-apps/cli/tauri.js" signer sign --app-version "${RELEASE_TAG#v}" release-assets/gpui.json
+          mv release-assets/gpui.json.sig "$RUNNER_TEMP/gpui.json.sig"
+          base64 --decode "$RUNNER_TEMP/gpui.json.sig" > release-assets/gpui.json.minisig
+          test -s release-assets/gpui.json.minisig
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -162,4 +150,4 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           gh release view "$RELEASE_TAG" --json tagName,isDraft,assets > uploaded-release.json
-          bun scripts/verify-update-release.mjs release-assets/latest.json uploaded-release.json
+          bun scripts/verify-update-release.mjs release-assets/latest.json uploaded-release.json release-assets/gpui.json
