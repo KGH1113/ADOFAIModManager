@@ -4,11 +4,11 @@
 
 ## 새 앱이 가져올 데이터
 
-`crates/amm-legacy`의 `amm_legacy::read() -> Option<LegacyData>`가 현재 사용자의 앱 전용 저장소를 찾는다. 별도 입력, 웹뷰, GPUI가 필요 없다. 파일을 읽으므로 UI 스레드 밖에서 호출한다. 이 함수는 새 설정을 저장하지 않는다.
+`crates/amm-legacy`의 `amm_legacy::read() -> Option<LegacyData>`가 현재 사용자의 앱 전용 저장소를 찾는다. 별도 입력, 웹뷰, GPUI가 필요 없다. 앱은 GPUI 초기화 전에 프로필 잠금을 잡은 상태에서 동기적으로 이관을 마치고 언어를 결정한다. 이 함수는 원본과 새 설정 모두에 쓰지 않는다.
 
-1. 먼저 `amm-core`가 관리하는 새 `settings.json`을 확인한다. 기존 설정을 우선하고 구버전 재탐색으로 새 선택을 덮어쓰지 않는다. 첫 이관은 구버전 앱을 닫은 상태가 가장 안정적이다.
-2. `Some(data)`이면 `preferences`와 `steam_account`를 독립적으로 적용한다. 한쪽의 JSON이 깨져도 다른 쪽은 살린다. 아래 타입은 `amm-legacy`에만 정의한다. `crates/amm-core/src/settings.rs`의 `Settings`와 연결하고 원자적으로 저장하는 일은 통합 브랜치가 맡는다.
-3. `None`은 미설치, 접근 불가, 손상, 두 키 모두 해독 불가를 포함한다. `preferences`만 없는 경우도 동일하게 기본값에서 시작한다. 저장된 경로 또는 자동 감지로 읽기 전용 `status`를 호출한다. 유효한 UMM 설치가 확인되면 `welcome_seen = true`로 재방문 처리한다. 실제 완료 기록이 없으면 `completed`는 기본값으로 둔다. UMM도 없으면 첫 안내를 연다. 설정에서 언제든 다시 볼 수 있다.
+1. 먼저 `amm-core`가 관리하는 새 `settings.json`을 확인한다. 파일이 없을 때만 이관한다. 손상되었거나 접근할 수 없는 기존 파일은 이관 대상으로 간주하지 않으며 기본값으로 시작한다. 첫 이관은 구버전 앱을 닫은 상태가 가장 안정적이다.
+2. `Some(data)`이면 `preferences`와 `steam_account`를 독립적으로 적용한다. 한쪽의 JSON이 깨져도 다른 쪽은 살린다. [Settings::load_or_import](../../crates/amm-core/src/settings.rs)가 새 형식으로 변환하고 같은 디렉터리의 임시 파일을 원자적으로 교체한다. 저장 실패 시에도 이관 결과를 현재 세션에 사용한다.
+3. `None`은 미설치, 접근 불가, 손상, 두 키 모두 해독 불가를 포함한다. `preferences`만 없는 경우도 동일하게 기본값에서 시작한다. 이 경우 저장된 게임 경로가 없으므로 [기존 설치 확인](../../crates/amm-app/src/status.rs)에서 읽기 전용 `status`로 게임을 자동 감지한다. 이관 중에는 최대 3초만 기다리며 엔진 오류, 시간 초과, 유효하지 않은 응답은 모두 첫 방문으로 처리한다. 일반 화면의 상태 갱신은 독립적으로 진행한다. 유효한 UMM 설치가 확인되면 `welcome_seen = true`로 재방문 처리한다. 실제 완료 기록이 없으면 `completed`는 기본값으로 둔다. UMM도 없으면 첫 안내를 열 수 있도록 두 값 모두 거짓으로 둔다. 첫 안내 표시와 설정에서 다시 열기는 온보딩 화면에서 처리한다.
 4. 경로는 선택 힌트로만 쓴다. 선택 경로가 유효하지 않으면 자동 감지나 폴더 선택으로 돌아간다. 저장된 계정은 **현재 게임 경로와 정확히 일치할 때만** 전달한다. 불일치하거나 다시 모호해지면 계정 선택을 다시 받는다. 이관 과정에서는 Steam 실행 옵션, 게임 파일, 모드, ElementNote에 쓰지 않는다.
 
 | `LegacyData` 내부 | 새 `Settings`에 적용할 값 |
@@ -61,9 +61,11 @@
 
 [Chromium의 Local Storage 스키마](https://chromium.googlesource.com/chromium/src/+/00549647c677fa9bab69f9d6edcf070c257cbcda/components/services/storage/dom_storage/local_storage_impl.cc)에 따라 사용자 레코드의 키는 `_` + 직렬화한 원점 + NUL + 인코딩된 JS 키다. 대상 원점은 `http://tauri.localhost`다. JS 키와 값은 각각 첫 바이트가 `0x00`이면 나머지가 UTF-16LE, `0x01`이면 Latin-1이다. UTF-8로 일괄 해석하면 비 ASCII 경로가 깨진다. `VERSION`, `META:`, 다른 원점은 제외한다.
 
-`src/webview2.rs`는 `.log`, `.ldb`, `.sst`를 파일별 메모리 복사본으로 읽고 순수 Rust [leveldb-core](https://docs.rs/leveldb-core/0.1.2/leveldb_core/)로 파싱한다. DB를 열거나 `LOCK`을 잡지 않는다. 파일명이나 수정 시간이 아닌 키별 최대 시퀀스 번호를 선택한 다음 값을 해독한다. 최신 항목이 삭제 표시나 잘못된 JSON이면 이전 값을 되살리지 않는다. 테스트에서만 `rusty-leveldb`로 임시 DB를 쓴다.
+`src/webview2.rs`는 `.log`, `.ldb`, `.sst`를 파일별 메모리 복사본으로 읽는다. DB를 열거나 `LOCK`을 잡지 않는다. 키별 최대 시퀀스 번호로 최신 레코드를 결정한다. 최신 항목이 삭제 표시나 잘못된 JSON이면 이전 값을 되살리지 않는다.
 
-두 방식 모두 파일 하나당 32 MiB를 상한으로 두며 일반 파일만 복사한다. 라이브 쓰기와 복사가 겹치면 일관된 시점이 보장되지 않는다. LevelDB는 MANIFEST 기반 복구를 수행하지 않으며 손상된 WAL 조각은 라이브러리에서 건너뛸 수 있다. 브라우저의 저장소 형식 변경, 접근 거부, 손상 시 이관 실패를 앱 시작 오류로 취급하지 않는다.
+`leveldb-core`와 `rusty-leveldb`는 Snappy 처리를 위해 BSD-3-Clause의 `snap`을 요구한다. MIT 또는 Apache-2.0 의존성만 사용하도록 `src/leveldb.rs`에 앱에 필요한 읽기 기능을 순수 Rust로 구현했다. [WAL](https://github.com/google/leveldb/blob/main/doc/log_format.md)의 분할 레코드와 일괄 변경, [SST](https://github.com/google/leveldb/blob/main/doc/table_format.md)의 인덱스와 접두사 공유 키, 비압축·[Snappy](https://github.com/google/snappy/blob/main/format_description.txt) 블록을 처리한다. CRC32C를 검사하고, 블록당 해제 크기 32 MiB, 테이블별 해제 데이터 합계 64 MiB로 제한한다. 테스트는 바이트를 직접 생성한다.
+
+두 방식 모두 파일 하나당 32 MiB를 상한으로 두며 일반 파일만 복사한다. 라이브 쓰기와 복사가 겹치면 일관된 시점이 보장되지 않는다. LevelDB는 MANIFEST를 재생하지 않아 정리 대기 중인 파일도 검사할 수 있다. 부분 기록이나 체크섬 오류를 발견하면 이관을 포기한다. 브라우저의 저장소 형식 변경, 접근 거부, 손상 시 이관 실패를 앱 시작 오류로 취급하지 않는다.
 
 ### 이 Mac에서 확인한 결과
 

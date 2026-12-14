@@ -9,6 +9,25 @@ use gpui::Context;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+/// Only called if neither native nor webview preferences exist. Keep first launch
+/// bounded even when game discovery is slow. Normal status refresh can retry.
+pub(crate) async fn existing_installation() -> bool {
+    let request = amm_core::engine::run(EngineRequest::only(Action::Status), None);
+    let Ok(Ok(response)) = tokio::time::timeout(std::time::Duration::from_secs(3), request).await
+    else {
+        return false;
+    };
+    has_umm(response)
+}
+
+fn has_umm(response: Value) -> bool {
+    amm_models::engine::parse(response).is_ok_and(|status| {
+        status.ok
+            && status.detected
+            && amm_models::installation::Installation::from(status).installed
+    })
+}
+
 async fn status(runtime: Arc<Runtime>, prefs: Settings) -> Result<Value, String> {
     let mut req = EngineRequest::only(Action::Status);
     req.game_path = prefs.game_path.clone();
@@ -135,5 +154,27 @@ impl Shell {
             }
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_run_requires_a_valid_detected_installation_with_an_active_loader() {
+        let mut status = json!({"ok":true,"detected":true,"status":{"managerInstalled":true}});
+        assert!(!has_umm(status.clone()));
+        status["status"]["injectionMethod"] = json!("assembly");
+        assert!(has_umm(status.clone()));
+        status["status"]["injectionMethod"] = json!("none");
+        status["status"]["doorstopInstalled"] = json!(true);
+        assert!(has_umm(status.clone()));
+        status["detected"] = json!(false);
+        assert!(!has_umm(status.clone()));
+        status["detected"] = json!(true);
+        status["ok"] = json!(false);
+        assert!(!has_umm(status));
+        assert!(!has_umm(Value::Null));
     }
 }
