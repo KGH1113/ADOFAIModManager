@@ -202,6 +202,12 @@ describe("GPUI and bridge release", () => {
       url: "https://github.com/owner/repo/releases/download/v0.3.0/AMM_aarch64.dmg",
     });
   });
+  it("refuses bare Windows executables and misplaced architecture suffixes", () => {
+    const replace = (from, to) => gpuiFiles.map((path) => path.replace(from, to));
+    expect(() => gpui(replace("nsis/manager.exe", "adofai-mod-manager.exe"))).toThrow("NSIS");
+    expect(gpui(replace("nsis/manager.exe", "AMM_x64-setup.exe")).assets[2].format).toBe("nsis");
+    expect(() => gpui(replace("AMM_aarch64.dmg", "AMM_x64.dmg"))).toThrow("architecture");
+  });
   it("fails closed on missing, empty, duplicate or wrongly signed packages", () => {
     expect(() => gpui(gpuiFiles.slice(0, -1))).toThrow("darwin-x86_64");
     expect(() => gpui([...gpuiFiles, ...gpuiFiles.slice(-2)])).toThrow("darwin-x86_64");

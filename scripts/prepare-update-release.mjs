@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -68,6 +76,17 @@ function selectSigned(files, wanted) {
     );
     if (matches.length !== 1) throw new Error(`Expected one signed artifact for ${platform}`);
     const name = releaseAssetName(matches[0]);
+    if (
+      platform === "windows-x86_64" &&
+      !name.endsWith("-setup.exe") &&
+      !matches[0].split(/[\\/]/).includes("nsis")
+    )
+      throw new Error("Expected an NSIS installer, refusing a bare Windows executable");
+    if (
+      arch &&
+      ["aarch64", "x64"].some((other) => other !== arch && name.endsWith(`_${other}${suffix}`))
+    )
+      throw new Error(`Mismatched macOS architecture for ${platform}`);
     const asset =
       arch && !name.endsWith(`_${arch}${suffix}`)
         ? `${name.slice(0, -suffix.length)}_${arch}${suffix}`
@@ -186,6 +205,7 @@ export function assembleRelease(version, tag, repository, input, output, notes) 
   for (const { source, asset } of selected) {
     if (outputs.has(asset) && outputs.get(asset) !== source)
       throw new Error(`Duplicate release asset: ${asset}`);
+    if (statSync(source).size === 0) throw new Error(`Empty update file: ${asset}`);
     outputs.set(asset, source);
   }
   for (const [name, source] of outputs) cpSync(source, join(output, name));
@@ -198,9 +218,11 @@ export function assembleRelease(version, tag, repository, input, output, notes) 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [tag, input, output, notesFile] = process.argv.slice(2);
+  const linuxOnly = process.argv[2] === "--linux-bundles";
+  const [tag, input, output, notesFile] = process.argv.slice(linuxOnly ? 3 : 2);
   const version = validateVersions(process.cwd(), tag);
-  if (input && output) {
+  if (linuxOnly) console.log(linuxBundles(version));
+  else if (input && output) {
     const notes = notesFile ? readFileSync(notesFile, "utf8") : "";
     assembleRelease(version, tag, process.env.GITHUB_REPOSITORY, input, output, notes);
   }
