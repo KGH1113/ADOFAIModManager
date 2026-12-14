@@ -9,7 +9,6 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} failed (${result.status})`);
 }
 const target =
-  process.env.TAURI_ENV_TARGET_TRIPLE ||
   process.env.AMM_TARGET ||
   spawnSync("rustc", ["--print", "host-tuple"], { encoding: "utf8" }).stdout.trim();
 const targets = {
@@ -25,12 +24,7 @@ if (!rid) throw new Error(`Unsupported desktop target: ${target}`);
 const extension = rid.startsWith("win") ? ".exe" : "";
 // Link the engine for the same minimum macOS as the app bundle. The Intel build
 // supports older Macs (.NET 10 cannot target anything below macOS 12).
-const macConfig =
-  target === "x86_64-apple-darwin" ? "tauri.intel-mac.conf.json" : "tauri.conf.json";
-const macMinimum = rid.startsWith("osx")
-  ? JSON.parse(readFileSync(join(root, "src-tauri", macConfig), "utf8")).bundle.macOS
-      .minimumSystemVersion
-  : undefined;
+const macMinimum = rid === "osx-x64" ? "12.0" : rid === "osx-arm64" ? "14.0" : undefined;
 // Minimum macOS a thin 64-bit Mach-O was linked for, as [major, minor, patch].
 function machOMinimumMacOS(path) {
   const data = readFileSync(path);
@@ -47,7 +41,7 @@ function machOMinimumMacOS(path) {
   }
   throw new Error(`No minimum macOS version in ${path}`);
 }
-const output = join(root, "build", `tauri-engine-${rid}`);
+const output = join(root, "build", `engine-${rid}`);
 run("dotnet", [
   "publish",
   "Engine/NativeUmm.Cli/NativeUmm.Cli.csproj",
@@ -70,16 +64,18 @@ if (macMinimum) {
   const index = engine.findIndex((part, i) => part !== app[i]);
   if (index >= 0 && engine[index] > app[index]) {
     throw new Error(
-      `Engine requires macOS ${engine.join(".")} but src-tauri/${macConfig} allows ${macMinimum}. ` +
-        "Raise minimumSystemVersion there to match the .NET runtime.",
+      `Engine requires macOS ${engine.join(".")} but the app allows ${macMinimum}. ` +
+        "Update the deployment target to match the .NET runtime.",
     );
   }
 }
-mkdirSync(join(root, "src-tauri/binaries"), { recursive: true });
-const binary = join(root, `src-tauri/binaries/UMMInstallerEngine-${target}${extension}`);
+const profile = process.argv.includes("--release") ? "release" : "debug";
+const directory = join(process.env.CARGO_TARGET_DIR || join(root, "target"), profile);
+mkdirSync(directory, { recursive: true });
+const binary = join(directory, `UMMInstallerEngine${extension}`);
 cpSync(join(output, `UMMInstallerEngine${extension}`), binary);
 if (!extension) chmodSync(binary, 0o755);
-const payload = join(root, "src-tauri/resources/UMMPayload");
+const payload = join(directory, "UMMPayload");
 mkdirSync(payload, { recursive: true });
 cpSync(join(root, "Resources/UMMPayload"), payload, { recursive: true });
 if (rid.startsWith("osx")) {
@@ -95,17 +91,4 @@ if (rid.startsWith("osx")) {
       throw new Error(`Incompatible Harmony payload: ${marker}`);
   }
 }
-mkdirSync(join(root, "frontend/public/assets"), { recursive: true });
-cpSync(
-  join(root, "Resources/AppIconMaster.png"),
-  join(root, "frontend/public/assets/app-icon.png"),
-);
-run(process.execPath, [
-  "run",
-  "tauri",
-  "icon",
-  "Resources/AppIconMaster.png",
-  "--output",
-  "src-tauri/icons",
-]);
 console.log(`Desktop resources ready: ${target}`);
