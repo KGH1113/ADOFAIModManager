@@ -24,7 +24,7 @@ internal static class InstallErrorClassifier
             return new InstallFailure(code, error.Message, target, error);
         }
 
-        if (error is UnauthorizedAccessException || error is IOException { HResult: AccessDeniedHResult })
+        if (error is UnauthorizedAccessException || (error is IOException access && IsAccessDenied(access)))
             return new InstallFailure(AccessCode(target, layout), error.Message, target, error);
 
         if (error is IOException io)
@@ -82,6 +82,14 @@ internal static class InstallErrorClassifier
 
     // Windows reports HRESULT_FROM_WIN32 codes; Unix reports the raw errno.
     private const int AccessDeniedHResult = unchecked((int)0x80070005);
+
+    /// <summary>
+    /// An IOException that means "access denied". .NET's Directory.Move on macOS and Linux reports
+    /// a refused rename (EACCES, or EPERM from macOS App Management) as an IOException with the
+    /// errno instead of an UnauthorizedAccessException.
+    /// </summary>
+    internal static bool IsAccessDenied(IOException error) =>
+        error.HResult == AccessDeniedHResult || (!OperatingSystem.IsWindows() && error.HResult is 1 or 13);
 
     internal static bool IsFileInUse(int hresult) =>
         IsWin32(hresult, 32) || IsWin32(hresult, 33) || hresult is 16 or 26; // sharing/lock violation, EBUSY, ETXTBSY

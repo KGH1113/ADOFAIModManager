@@ -20,6 +20,10 @@ internal static class InstallFailureChecks
         check(InstallErrorClassifier.IsDiskFull(unchecked((int)0x80070070)) && InstallErrorClassifier.IsDiskFull(28) &&
               !InstallErrorClassifier.IsDiskFull(5),
             "ERROR_DISK_FULL and ENOSPC mean a full disk, other codes do not");
+        check(InstallErrorClassifier.IsAccessDenied(new IOException("denied", unchecked((int)0x80070005))) &&
+              InstallErrorClassifier.IsAccessDenied(new IOException("denied", 13)) == !OperatingSystem.IsWindows() &&
+              !InstallErrorClassifier.IsAccessDenied(new IOException("cross-device", 18)),
+            "A refused Unix rename is access denied, a move to another volume is not");
 
         var app = Path.Combine(root, "codes", "ADanceOfFireAndIce.app");
         var inside = Path.Combine(app, "Contents", "Resources", "Data", "Managed", "UnityModManager", "0Harmony.dll");

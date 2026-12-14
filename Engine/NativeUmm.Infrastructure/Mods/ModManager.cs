@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using NativeUmm.Application.Abstractions;
 using NativeUmm.Domain.Games;
 using NativeUmm.Domain.Mods;
+using NativeUmm.Infrastructure.Installation;
 
 namespace NativeUmm.Infrastructure.Mods;
 
@@ -514,9 +515,10 @@ internal static class ModManager
         {
             Directory.Move(src, dest);
         }
-        catch (IOException)
+        catch (IOException error) when (!InstallErrorClassifier.IsAccessDenied(error))
         {
-            // Cross-volume (e.g. Steam library on another drive): copy then delete.
+            // Cross-volume (e.g. Steam library on another drive): copy then delete. A refused
+            // move is not one, and copying it would leave a second copy behind.
             CopyDirectory(src, dest);
             Directory.Delete(src, recursive: true);
         }
