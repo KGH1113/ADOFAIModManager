@@ -1,29 +1,18 @@
 use crate::{
     pages::Page,
-    platform,
     shell::Shell,
     ui::{theme::*, *},
 };
 use gpui::{prelude::*, *};
-use std::time::{Duration, Instant};
-
-const TIMEOUT: Duration = Duration::from_secs(60);
-const STEAM_SETTLE: Duration = Duration::from_secs(10);
+use std::time::Duration;
 
 #[derive(Default)]
 pub(crate) struct Launch {
     pub popover: bool,
     pub confirm: bool,
-    requested: Option<Instant>,
-    steam: bool,
-    resend_at: Option<Instant>,
-    path: Option<String>,
     hovered: bool,
 }
 impl Launch {
-    pub fn in_progress(&self) -> bool {
-        self.requested.is_some()
-    }
     pub fn dismiss(&mut self) {
         self.popover = false;
         self.confirm = false;
@@ -31,36 +20,6 @@ impl Launch {
 }
 
 impl Shell {
-    fn option_warning(&self) -> bool {
-        let status = &self.status["status"];
-        self.status["launch"]["required"] == true
-            && self.status["launch"]["state"] != "set"
-            && !matches!(
-                status["injectionMethod"].as_str(),
-                Some("assembly" | "both")
-            )
-            && status["assemblyPatchKept"] != true
-    }
-    fn unknown(&self) -> bool {
-        self.status["launch"]["state"] == "unknown"
-    }
-    fn launch_status(&self) -> &'static str {
-        if self.status["gameRunning"] == true {
-            "running"
-        } else if self.launch.in_progress() {
-            if self.launch.steam {
-                "starting"
-            } else {
-                "steam"
-            }
-        } else if self.busy == Some("umm.update.running") {
-            "busy"
-        } else if self.locked() {
-            "locked"
-        } else {
-            "ready"
-        }
-    }
     pub(crate) fn sidebar(&self, cx: &mut Context<Self>) -> Div {
         let mut bar = column()
             .flex_shrink_0()
@@ -99,7 +58,12 @@ impl Shell {
             );
         }
         bar = bar.child(div().flex_1());
-        if self.installed() && self.status["launch"]["steamFound"] == true {
+        if self
+            .installation
+            .manager
+            .launch_button(self.locked())
+            .visible
+        {
             bar = bar.child(self.launch_button(cx));
         }
         bar.child(div().ml(u(8.)).mt(u(8.)).child(icon_button(
@@ -162,7 +126,17 @@ impl Shell {
             .size(u(30.))
             .rounded_full()
             .bg(rgb(if locked { MUTED } else { PRIMARY }))
-            .child(icon(glyph, 18., PRIMARY_TEXT));
+            .when_else(
+                glyph == "loading",
+                |e| {
+                    e.child(crate::pages::installation::spinner(
+                        "game-start",
+                        18.,
+                        PRIMARY_TEXT,
+                    ))
+                },
+                |e| e.child(icon(glyph, 18., PRIMARY_TEXT)),
+            );
         if self.launch.hovered && ready {
             circle = circle.child(
                 div()
@@ -189,7 +163,7 @@ impl Shell {
         container.child(
             row()
                 .id("launch")
-                .min_h(u(56.))
+                .min_h(u(59.))
                 .gap(u(8.))
                 .px(u(9.))
                 .py(u(9.))
@@ -248,7 +222,7 @@ impl Shell {
         popover()
             .absolute()
             .left(u(214.))
-            .bottom(u(134.))
+            .bottom(u(137.))
             .w(u(260.))
             .gap(u(4.))
             .child(heading(self.t(title), 13.).text_color(rgb(WARNING)))
@@ -264,107 +238,5 @@ impl Shell {
                     cx.notify();
                 }
             }))
-    }
-    pub(crate) fn launch_confirmation(&self, cx: &mut Context<Self>) -> Div {
-        let (title, body) = if self.unknown() {
-            (
-                "launch.noOption.unknownTitle",
-                "launch.noOption.unknownBody",
-            )
-        } else {
-            ("launch.noOption.title", "launch.noOption.body")
-        };
-        let content = column().gap(u(18.)).child(muted(self.t(body))).child(
-            row()
-                .gap(u(8.))
-                .justify_end()
-                .child(button(
-                    "launch-without",
-                    Variant::Secondary,
-                    ButtonSize::Small,
-                    None,
-                    self.t("launch.noOption.withoutMods"),
-                    !self.preview,
-                    cx.listener(|s, _, _, cx| s.start_launch(cx)),
-                ))
-                .child(button(
-                    "setup-launch",
-                    Variant::Primary,
-                    ButtonSize::Small,
-                    Some("sliders"),
-                    self.t("launch.row.title"),
-                    true,
-                    cx.listener(|s, _, _, cx| {
-                        s.launch.dismiss();
-                        s.navigate(Page::Installation, cx)
-                    }),
-                )),
-        );
-        let weak = cx.weak_entity();
-        dialog(
-            self.t(title),
-            self.t("common.close"),
-            content,
-            false,
-            move |_, cx| {
-                let _ = weak.update(cx, |s, cx| {
-                    s.launch.dismiss();
-                    cx.notify()
-                });
-            },
-        )
-    }
-    pub fn start_launch(&mut self, cx: &mut Context<Self>) {
-        if self.preview
-            || self.launch_status() != "ready"
-            || !self.installed()
-            || self.status["launch"]["steamFound"] != true
-        {
-            return;
-        }
-        self.launch.dismiss();
-        self.launch.path = self.game_path().map(str::to_string);
-        self.launch.requested = Some(Instant::now());
-        self.launch.resend_at = None;
-        self.launch.steam = self.status["launch"]["steamRunning"] != false;
-        if platform::open_system(cx, "steam_run", self.launch.path.as_deref()).is_err() {
-            self.launch_failed(cx);
-        }
-        cx.notify();
-    }
-    fn launch_failed(&mut self, cx: &mut Context<Self>) {
-        self.launch.requested = None;
-        self.notify_user("launch.toast.failedTitle", "launch.toast.failedHint", cx);
-    }
-    pub(crate) fn check_launch_timeout(&mut self, cx: &mut Context<Self>) {
-        if self
-            .launch
-            .requested
-            .is_some_and(|t| t.elapsed() >= TIMEOUT)
-        {
-            self.launch_failed(cx);
-        }
-    }
-    pub(crate) fn update_launch_state(&mut self, game: bool, steam: bool, cx: &mut Context<Self>) {
-        if game {
-            self.launch.requested = None;
-            return;
-        }
-        self.check_launch_timeout(cx);
-        if !self.launch.in_progress() {
-            return;
-        }
-        if steam && !self.launch.steam {
-            self.launch.steam = true;
-            self.launch.resend_at = Some(Instant::now() + STEAM_SETTLE);
-        }
-        if self.launch.resend_at.is_some_and(|t| Instant::now() >= t) {
-            self.launch.resend_at = None;
-            if !self.preview
-                && platform::open_system(cx, "steam_run", self.launch.path.as_deref()).is_err()
-            {
-                self.launch_failed(cx);
-            }
-        }
     }
 }

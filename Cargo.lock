@@ -16,6 +16,7 @@ dependencies = [
  "amm-models",
  "amm-update",
  "anyhow",
+ "base64 0.22.1",
  "chrono",
  "gpui",
  "gpui-updater",
@@ -2843,7 +2844,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.57.0",
 ]
 
 [[package]]

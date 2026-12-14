@@ -11,6 +11,7 @@ test-updates = ["amm-update/test-updates"]
 amm-core = { path = "../amm-core" }
 amm-update = { path = "../amm-update" }
 amm-models = { path = "../amm-models" }
+base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 pulldown-cmark = { version = "0.13", default-features = false }
