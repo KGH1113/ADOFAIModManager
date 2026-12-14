@@ -1,6 +1,6 @@
 # GPUI 화면 개발 가이드
 
-이 문서는 0.3.2 기반의 첫 네이티브 셸을 기준으로 한다. 설치 탭의 게임 탐지와 설치 상태 표시가 실제 엔진을 호출하는 예제다. 모드 탭은 ZIP을 받아 대기열을 표시하고 설정은 언어 변경과 버전 표시를 지원한다. 카탈로그, 로그, 온보딩은 화면 진입점만 있다. 설치 변경, 가져오기 확인, 앱 업데이트 UI는 후속 통합 대상이다. [이전 화면 목록](screens.md)과 [도메인 모델](models.md)을 함께 참고한다.
+설치 탭은 게임 탐지와 UMM 작업, 모드 탭은 ZIP 가져오기·모드 관리·업데이트, 로그 탭은 게임과 UMM 조회를 담당한다. 설정의 언어와 버전 표시는 기반 화면에 있다. 카탈로그, 설정의 나머지 동작, 앱 업데이트 UI와 온보딩은 별도 통합 대상이다. [기능 대응표](parity.md), [이전 화면 목록](screens.md)과 [도메인 모델](models.md)을 함께 참고한다.
 
 ## 실행과 확인
 
@@ -39,7 +39,7 @@ rtk cp "$png" "output/gpui-screens/$lang-$size-install.png"
 rtk sips -g pixelWidth -g pixelHeight "output/gpui-screens/$lang-$size-install.png"
 ```
 
-디버그 실행 시 `AMM_PREVIEW=launch`를 추가하면 Steam 실행 옵션이 없는 상태를 재현한다. 이 모드에서 상태 조회는 고정 응답을 사용하고 실행 요청과 `operate`를 차단한다. 경고 아이콘을 눌러 팝오버를 확인할 수 있다. `AMM_TRACE_WINDOW=1`은 뷰포트, 작업 영역, 배율을 표준 오류에 출력한다. 같은 프로필로 다시 실행하면 기존 창에 파일을 전달하고 두 번째 프로세스는 종료된다.
+디버그 실행 시 `AMM_PREVIEW=launch`를 추가하면 Steam 실행 옵션이 없는 상태를 재현한다. 이 모드에서 상태 조회는 고정 응답을 사용하고 실행 요청과 `operate`를 차단한다. 경고 제목을 눌러 팝오버를 확인할 수 있다. 설치 장면은 `AMM_PREVIEW=installation:26-accounts`, 모드와 로그는 `AMM_PREVIEW=40-import`, `AMM_PREVIEW=43-offer`, `AMM_PREVIEW=60-umm`처럼 지정한다. `AMM_TRACE_WINDOW=1`은 뷰포트, 작업 영역, 배율을 표준 오류에 출력한다. 같은 프로필로 다시 실행하면 기존 창에 파일을 전달하고 두 번째 프로세스는 종료된다.
 
 ## 모듈과 상태
 
@@ -49,7 +49,9 @@ rtk sips -g pixelWidth -g pixelHeight "output/gpui-screens/$lang-$size-install.p
 - `shell.rs`의 `Entity<Shell>`이 최상위 상태를 소유한다. `status.rs`는 게임 상태와 주기적 확인을, `sidebar.rs`는 탐색과 게임 실행 상태를 담당한다.
 - 화면별 코드는 `crates/amm-app/src/pages/<page>/mod.rs`에 둔다. 복잡한 대화상자나 동작은 같은 디렉터리의 하위 모듈로 나눈다. 각 화면에는 `#[derive(Default)] pub struct State`가 있고 `s.installation`, `s.mods`, `s.catalog`, `s.logs`, `s.settings`, `s.onboarding`으로 접근한다. 화면을 전환해도 상태는 유지된다.
 - 화면 진입점은 `pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement`다. 이벤트 처리기는 `cx.listener(|s, _, window, cx| { … })`로 만들고 상태를 바꾼 뒤 `cx.notify()`를 호출한다. 앱 컨텍스트만 받는 콜백에서는 `cx.weak_entity()`를 캡처하고 `weak.update`를 사용한다. `pages/settings/mod.rs`에 예제가 있다.
-- `s.navigate(Page::Mods, cx)`처럼 전환한다. ⌘ 또는 Ctrl과 1~4는 설치, 모드 찾기, 모드, 로그 순이다. `s.settings_open`은 설정 대화상자, `s.onboarding_open`은 셸 전체를 대체하는 시작 화면이다. ⌘ 또는 Ctrl과 쉼표로 설정을 열고 Esc로 설정 또는 실행 팝오버와 확인창을 닫는다. 새 모달은 최상위 키 처리와 잠금 규칙도 연결한다.
+- `s.navigate(Page::Mods, cx)`처럼 전환한다. ⌘ 또는 Ctrl과 1~4는 설치, 모드 찾기, 모드, 로그 순이다. `s.settings_open`은 설정 대화상자, `s.onboarding_open`은 셸 전체를 대체하는 시작 화면이다. ⌘ 또는 Ctrl과 쉼표로 설정을 열고 Esc로 설정 또는 실행 팝오버와 확인창을 닫는다. 새 모달은 공통 `s.modal_open()`과 최상위 키 처리에 연결한다. 이 잠금은 이동 단축키와 ZIP 대기열 처리를 막는다. 작업 중복을 막는 `s.locked()`는 별도로 확인한다.
+- 렌더링 직전 `s.installation_tick(window, cx)`와 `pages::mods::sync(s, cx)`가 완료 타이머, 게임 상태와 ZIP 대기열을 갱신한다. 모드 확인창이 열려 있으면 루트의 `pages::mods::overlay`를 표시하고 Esc는 `pages::mods::escape`로 먼저 보낸다. 모드 확인창이 없을 때 설정과 설치 확인창 순으로 처리한다.
+- 새 엔진 상태 전체를 받으면 `s.installation_status(data)`로 설치 모델과 원본을 함께 갱신한다. 모드 응답은 Steam 정보가 없으므로 `pages/mods/actions.rs`의 `apply_list`처럼 모드 관련 필드만 바꾼 뒤 `s.sync_installation()`을 호출한다. 카탈로그는 선택한 버전으로 `pages::mods::from_catalog(s, &item, cx)`를 호출하고 목록 조회 결과는 `s.mods.set_catalog(items)`로 공유한다.
 
 ### 설정과 번역
 
@@ -71,19 +73,16 @@ let ready = s.locale.format("updates.ready", &[("version", version)]);
 
 `s.status`는 현재 엔진의 JSON 응답 전체다. 게임 정보는 `s.status["status"]`, Steam 정보는 `s.status["launch"]`에서 읽는다. `s.game_path()`, `s.installed()`를 먼저 사용한다. 새 동작의 응답은 `amm_models::engine::parse_for(action, value, at_ms)`로 검증한다. `s.choose_game(cx)`는 선택한 경로의 탐지 결과가 유효할 때만 설정을 저장한다. `s.refresh(cx)`로 상태를 다시 읽으면 해당 경로에 저장한 계정도 반영한다.
 
-GPUI 이벤트 루프에서 파일 또는 네트워크 처리를 기다리지 않는다. `s.read_async`는 공유 Tokio 런타임에서 작업하고 완료 시 GPUI 스레드로 결과를 돌려준 뒤 화면 갱신을 요청한다. 다음 예제는 `pages/logs`의 `State`에 `task: Option<gpui::Task<()>>`와 `result: Option<Result<serde_json::Value, String>>`을 둔 경우다.
+GPUI 이벤트 루프에서 파일 또는 네트워크 처리를 기다리지 않는다. `s.read_async`는 공유 Tokio 런타임에서 작업하고 완료 시 GPUI 스레드로 결과를 돌려준 뒤 화면 갱신을 요청한다. [로그 화면](../../crates/amm-app/src/pages/logs/mod.rs)의 `load`는 게임 경로와 로그 종류에 따른 조회 요청과 재시도 횟수를 결정한다. 다음은 재시도 처리를 생략한 예제다.
 
 ```rust
-use amm_core::engine::{Action, EngineRequest};
-
 let backend = s.backend.clone();
-let mut req = EngineRequest::only(Action::Gamelog);
-req.game_path = s.game_path().map(str::to_owned);
 s.logs.task = Some(s.read_async(
     cx,
-    async move { amm_core::engine_request(&backend, req).await },
+    async move { read(&backend, query).await },
     |s, result, _| {
         s.logs.task = None;
+        s.logs.copied = None;
         s.logs.result = Some(result);
     },
 ));
@@ -97,7 +96,7 @@ s.logs.task = Some(s.read_async(
 
 ### 실패 안내
 
-전송 실패는 `Err("engine_timeout: …")`처럼 첫 `:` 앞의 코드로 분기한다. 전송이 성공해도 `ok: false`일 수 있으므로 `errorCode`, `errorPath`, `errorDetail`, `rolledBack`을 보존한다. 상태 조회에서 `detected: false`는 게임을 선택할 수 있는 정상 상태다. 예시는 `pages/installation/mod.rs`의 `overview`를 참고한다.
+전송 실패는 `Err("engine_timeout: …")`처럼 첫 `:` 앞의 코드로 분기한다. 전송이 성공해도 `ok: false`일 수 있으므로 `errorCode`, `errorPath`, `errorDetail`, `rolledBack`을 보존한다. 상태 조회에서 `detected: false`는 게임을 선택할 수 있는 정상 상태다. 예시는 `pages/installation/flow.rs`와 `pages/mods/actions.rs`의 응답 분기를 참고한다.
 
 | 코드 | 안내 키 |
 | --- | --- |
@@ -107,7 +106,7 @@ s.logs.task = Some(s.read_async(
 | `game_running` | `error.game_running` |
 | 분류되지 않은 실패 | `operation.failed`와 `operation.retry` |
 
-공통 알림은 `s.notify_user(title_key, message_key, cx)`로 표시한다. 알림 하나를 6초간 유지하며 새 알림은 기존 알림을 교체한다. 복구 동작이 있는 안내는 해당 화면의 설명 줄 또는 대화상자에서 처리한다.
+공통 알림은 `s.notify_user(title_key, message_key, cx)`로 표시한다. 알림 하나를 6초간 유지하며 새 알림은 기존 알림을 교체한다. 복구 동작이 있는 안내는 해당 화면의 설명 줄 또는 대화상자에서 처리한다. 공통 알림이 없는 동안 하단 행은 `pages::installation::status_bar`를 먼저 사용하고 비어 있을 때만 `pages::mods::workspace_status`를 표시한다.
 
 ## 공통 UI
 
@@ -131,7 +130,7 @@ s.logs.task = Some(s.read_async(
 
 `platform::choose_game`은 macOS에서 `.app`, 다른 OS에서 폴더를 선택한다. `s.pick_archive(cx)`, GPUI `ExternalPaths` 드롭, CLI 인자, macOS 파일 열기는 모두 `platform::archives`를 거친다. 실제 파일이며 대소문자와 관계없이 확장자가 ZIP인 경로만 `s.enqueue`에서 중복을 제거하고 `s.imports`에 넣어 모드 화면으로 전환한다. 최초 인스턴스는 프로필별 `app.lock`을 잡고 두 번째 프로세스는 `open-files`에 JSON을 원자적으로 기록한다. 폴링 간격은 400ms다. 파일이 없는 재실행은 기존 창을 활성화한다. 패키지의 파일 연결 등록은 배포 단계에서 별도로 확인한다.
 
-외부 페이지는 `platform::open_external(cx, url)`로 HTTPS URL을 검증한다. 시스템 링크는 `platform::open_system(cx, target, s.game_path())`를 사용한다. `amm_core::system_link`의 허용 목록과 Linux Flatpak Steam 경로 처리를 거친다. 파일 위치는 `platform::reveal(cx, path)`로 연다. 사이드바의 실행 버튼은 연결된 UMM과 Steam이 탐지되면 나타난다. 실행 옵션이 빠진 경우 현재 확인창은 설치 화면으로 연결하며, 옵션 추가 후 실행은 설치 흐름 통합 때 연결한다.
+외부 페이지는 `platform::open_external(cx, url)`로 HTTPS URL을 검증한다. 시스템 링크는 `platform::open_system(cx, target, s.game_path())`를 사용한다. `amm_core::system_link`의 허용 목록과 Linux Flatpak Steam 경로 처리를 거친다. 파일 위치는 `platform::reveal(cx, path)`로 연다. 사이드바의 실행 버튼은 연결된 UMM과 Steam이 탐지되면 나타난다. 실행 옵션이 빠진 경우 확인창에서 모드 없이 실행하거나 옵션을 추가한 뒤 실행할 수 있다. 실제 Steam 동작 검증과 모의 검증 범위는 [기능 대응표](parity.md)에 구분했다.
 
 ## 제출 전 검사
 
