@@ -1,0 +1,139 @@
+use crate::{platform, shell::Shell};
+use amm_core::{
+    Runtime,
+    engine::{Action, EngineRequest},
+    engine_request,
+    settings::Settings,
+};
+use gpui::Context;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+async fn status(runtime: Arc<Runtime>, prefs: Settings) -> Result<Value, String> {
+    let mut req = EngineRequest::only(Action::Status);
+    req.game_path = prefs.game_path.clone();
+    req.account_id = prefs
+        .account_for(req.game_path.as_deref())
+        .map(str::to_string);
+    let autoselect = req.account_id.is_none();
+    let mut result = engine_request(&runtime, req).await?;
+    if autoselect
+        && let Some(path) = result["status"]["appPath"].as_str()
+        && let Some(id) = prefs.account_for(Some(path))
+        && result["launch"]["selectedAccount"] != id
+    {
+        let mut chosen = EngineRequest::only(Action::Status);
+        chosen.game_path = Some(path.into());
+        chosen.account_id = Some(id.into());
+        result = engine_request(&runtime, chosen).await?;
+    }
+    if result["ok"] != true && result["detected"] != false {
+        return Err(format!(
+            "{}: {}",
+            result["errorCode"]
+                .as_str()
+                .unwrap_or("engine_invalid_response"),
+            result["error"].as_str().unwrap_or_default()
+        ));
+    }
+    Ok(result)
+}
+
+impl Shell {
+    pub fn game_path(&self) -> Option<&str> {
+        self.status["status"]["appPath"]
+            .as_str()
+            .or(self.prefs.game_path.as_deref())
+    }
+    pub fn installed(&self) -> bool {
+        let data = &self.status["status"];
+        data["managerInstalled"] == true
+            && (data["doorstopInstalled"] == true
+                || match data["injectionMethod"].as_str() {
+                    Some("assembly" | "doorstop" | "both") => true,
+                    Some("none") => false,
+                    _ => data["hookInstalled"] == true,
+                })
+    }
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.preview {
+            self.status = json!({"ok":true,"detected":true,"status":{"appPath":"/Preview/ADanceOfFireAndIce.app","managerInstalled":true,"managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"none"},"launch":{"steamFound":true,"required":true,"state":"missing","steamRunning":true}});
+            cx.notify();
+            return;
+        }
+        self.read_status(None, cx)
+    }
+    pub fn choose_game(&self, cx: &mut Context<Self>) {
+        if self.preview || self.locked() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            if let Some(path) = platform::choose_game().await {
+                let _ = this.update(cx, |s, cx| {
+                    if !s.locked() {
+                        s.read_status(Some(path.to_string_lossy().into_owned()), cx)
+                    }
+                });
+            }
+        })
+        .detach();
+    }
+    fn read_status(&mut self, chosen: Option<String>, cx: &mut Context<Self>) {
+        let mut prefs = self.prefs.clone();
+        if chosen.is_some() {
+            prefs.game_path = chosen.clone();
+        }
+        self.status_error = None;
+        self.status_task = Some(self.read_async(
+            cx,
+            status(self.backend.clone(), prefs),
+            move |s, result, cx| {
+                s.status_task = None;
+                match result {
+                    Ok(data)
+                        if chosen.is_some()
+                            && (data["detected"] != true
+                                || !data["status"]["appPath"].is_string()) =>
+                    {
+                        s.status_error = Some("invalid_game".into());
+                    }
+                    Ok(data) => {
+                        s.status = data;
+                        if chosen.is_some() {
+                            s.prefs.game_path = s.game_path().map(str::to_string);
+                            s.save_preferences(cx);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Engine status: {e}");
+                        s.status_error = Some(e);
+                    }
+                }
+            },
+        ));
+        cx.notify();
+    }
+    pub(crate) fn poll(&mut self, cx: &mut Context<Self>) {
+        if self.preview || self.polling || self.status["detected"] != true {
+            return;
+        }
+        self.polling = true;
+        self.read_async(cx, amm_core::engine::running(), |s, result, cx| {
+            s.polling = false;
+            let Ok((game, steam)) = result else {
+                s.check_launch_timeout(cx);
+                return;
+            };
+            let quit = s.status["gameRunning"] == true && !game;
+            s.status["gameRunning"] = json!(game);
+            if s.status["launch"].is_object() {
+                s.status["launch"]["steamRunning"] = json!(steam);
+            }
+            s.update_launch_state(game, steam, cx);
+            if quit && s.status_task.is_none() && !s.locked() {
+                s.refresh(cx);
+            }
+        })
+        .detach();
+    }
+}

@@ -1,0 +1,23 @@
+pub mod catalog;
+pub mod installation;
+pub mod logs;
+pub mod mods;
+pub mod onboarding;
+pub mod settings;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    #[default]
+    Installation,
+    Catalog,
+    Mods,
+    Logs,
+}
+impl Page {
+    pub const ALL: [(Self, &'static str, &'static str); 4] = [
+        (Self::Installation, "설치", "package"),
+        (Self::Catalog, "모드 찾기", "search"),
+        (Self::Mods, "모드", "puzzle"),
+        (Self::Logs, "로그", "file"),
+    ];
+}

@@ -1,0 +1,375 @@
+use crate::ui::{column, row};
+use crate::{
+    pages::{self, Page},
+    platform::{self, Instance, window::Constraints},
+    sidebar::Launch,
+    ui::{self, theme::*},
+};
+use amm_core::{
+    Runtime,
+    settings::{Locale, Settings},
+};
+use gpui::{prelude::*, *};
+use serde_json::Value;
+use std::{
+    collections::VecDeque,
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
+use tokio::runtime::Handle;
+use tokio_util::task::AbortOnDropHandle;
+
+/// All pages share this entity. Page-specific fields live in their own module's State.
+pub struct Shell {
+    pub prefs: Settings,
+    pub locale: Locale,
+    settings_file: PathBuf,
+    pub backend: Arc<Runtime>,
+    pub io: Handle,
+    pub status: Value,
+    pub status_error: Option<String>,
+    pub(crate) status_task: Option<Task<()>>,
+    pub(crate) polling: bool,
+    pub(crate) launch: Launch,
+    pub busy: Option<&'static str>,
+    pub pending_import: bool,
+    pub imports: VecDeque<PathBuf>,
+    pub settings_open: bool,
+    pub onboarding_open: bool,
+    pub page: Page,
+    pub compact: bool,
+    pub preview: bool,
+    pub installation: pages::installation::State,
+    pub catalog: pages::catalog::State,
+    pub mods: pages::mods::State,
+    pub logs: pages::logs::State,
+    pub settings: pages::settings::State,
+    pub onboarding: pages::onboarding::State,
+    focus: FocusHandle,
+    bounds: Constraints,
+    notice: Option<(String, String)>,
+    notice_task: Option<Task<()>>,
+}
+
+impl Shell {
+    pub(crate) fn new(
+        settings_file: PathBuf,
+        prefs: Settings,
+        locale: Locale,
+        io: Handle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus);
+        let preview =
+            cfg!(debug_assertions) && std::env::var("AMM_PREVIEW").as_deref() == Ok("launch");
+        let mut shell = Self {
+            prefs,
+            locale,
+            settings_file,
+            io,
+            backend: Arc::default(),
+            status: Value::Null,
+            status_error: None,
+            status_task: None,
+            polling: false,
+            busy: None,
+            pending_import: false,
+            imports: VecDeque::new(),
+            page: Page::default(),
+            compact: false,
+            preview,
+            settings_open: false,
+            onboarding_open: false,
+            focus,
+            bounds: Constraints::default(),
+            notice: None,
+            notice_task: None,
+            installation: Default::default(),
+            catalog: Default::default(),
+            mods: Default::default(),
+            logs: Default::default(),
+            settings: Default::default(),
+            onboarding: Default::default(),
+            launch: Launch::default(),
+        };
+        shell.resize(window, cx);
+        cx.observe_window_bounds(window, Self::resize).detach();
+        cx.observe_window_activation(window, |this, w, cx| {
+            if w.is_window_active() {
+                this.poll(cx);
+            }
+        })
+        .detach();
+        shell.refresh(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(2)).await;
+                if this
+                    .update_in(cx, |s, w, cx| {
+                        if w.is_window_active() || s.launch.in_progress() {
+                            s.poll(cx);
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        shell
+    }
+
+    fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.bounds.apply(window, cx);
+        self.compact = window.viewport_size().height <= window.rem_size() * (700. / 16.);
+        cx.notify();
+    }
+
+    pub fn t(&self, key: &str) -> String {
+        self.locale.t(key)
+    }
+
+    pub fn save_preferences(&mut self, cx: &mut Context<Self>) {
+        self.locale = Locale::new(&self.prefs.language);
+        if let Err(err) = self.prefs.save(&self.settings_file) {
+            eprintln!("Settings: {err}");
+            self.notify_user("operation.failed", "operation.retry", cx);
+        }
+        cx.notify();
+    }
+    pub fn locked(&self) -> bool {
+        self.busy.is_some() || self.pending_import
+    }
+    pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.launch.popover = false;
+        cx.notify();
+    }
+    pub fn notify_user(&mut self, title: &str, message: &str, cx: &mut Context<Self>) {
+        self.notice = Some((title.into(), message.into()));
+        self.notice_task = Some(cx.spawn(async move |this, cx| {
+            Timer::after(Duration::from_secs(6)).await;
+            let _ = this.update(cx, |s, cx| {
+                s.notice = None;
+                cx.notify()
+            });
+        }));
+        cx.notify();
+    }
+
+    /// A cancellable read. Keep its Task in page state, or explicitly detach it.
+    pub fn read_async<T: Send + 'static>(
+        &self,
+        cx: &mut Context<Self>,
+        future: impl Future<Output = Result<T, String>> + Send + 'static,
+        done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
+    ) -> Task<()> {
+        let handle = AbortOnDropHandle::new(self.io.spawn(future));
+        cx.spawn(async move |this, cx| {
+            let result = handle
+                .await
+                .unwrap_or_else(|e| Err(format!("task_failed: {e}")));
+            let _ = this.update(cx, |s, cx| {
+                done(s, result, cx);
+                cx.notify()
+            });
+        })
+    }
+
+    /// Claim the global lock on the UI thread before starting a mutation. Never drop
+    /// a running write on page navigation. Downloads have their own cancellation API.
+    pub fn operate<T: Send + 'static>(
+        &mut self,
+        label: &'static str,
+        cx: &mut Context<Self>,
+        future: impl Future<Output = Result<T, String>> + Send + 'static,
+        done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
+    ) -> bool {
+        if self.locked() || self.preview {
+            return false;
+        }
+        self.busy = Some(label);
+        cx.notify();
+        self.read_async(cx, future, move |s, result, cx| {
+            s.busy = None;
+            done(s, result, cx);
+        })
+        .detach();
+        true
+    }
+    pub fn enqueue(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        for path in paths {
+            if !self.imports.contains(&path) {
+                self.imports.push_back(path);
+            }
+        }
+        self.navigate(Page::Mods, cx);
+    }
+    pub fn pick_archive(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            if let Some(path) = platform::choose_archive().await {
+                let _ = this.update(cx, |s, cx| s.enqueue(platform::archives([path]), cx));
+            }
+        })
+        .detach();
+    }
+    pub(crate) fn receive_open_events(
+        &self,
+        instance: Instance,
+        rx: mpsc::Receiver<Vec<PathBuf>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
+            let mut instance = instance;
+            loop {
+                Timer::after(Duration::from_millis(400)).await;
+                let (owner, drained) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let batch = instance.drain();
+                        (instance, batch)
+                    })
+                    .await;
+                instance = owner;
+                let mut event = drained.unwrap_or_else(|e| {
+                    eprintln!("File import: {e}");
+                    None
+                });
+                for paths in rx.try_iter() {
+                    event.get_or_insert_with(Vec::new).extend(paths);
+                }
+                if let Some(paths) = event
+                    && this
+                        .update_in(cx, |s, w, cx| {
+                            s.enqueue(platform::archives(paths), cx);
+                            w.activate_window();
+                            cx.activate(true);
+                        })
+                        .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let key = &event.keystroke.key;
+        let m = event.keystroke.modifiers;
+        if key == "escape" {
+            self.settings_open = false;
+            self.launch.dismiss();
+            cx.notify();
+        } else if (m.platform || m.control) && !m.alt && !m.shift {
+            match key.as_str() {
+                "," => {
+                    self.settings_open = true;
+                    cx.notify();
+                }
+                "w" => window.remove_window(),
+                "q" if cfg!(target_os = "macos") => cx.quit(),
+                _ if !self.onboarding_open && !self.settings_open && !self.launch.confirm => {
+                    if let Some((page, ..)) = key
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|i| i.checked_sub(1))
+                        .and_then(|i| Page::ALL.get(i))
+                    {
+                        self.navigate(*page, cx)
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut root = div()
+            .id("root")
+            .track_focus(&self.focus)
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .font(body_font())
+            .text_size(u(14.))
+            .line_height(u(21.))
+            .text_color(rgb(FOREGROUND))
+            .bg(rgb(BACKGROUND))
+            .on_key_down(cx.listener(Self::key_down))
+            .drag_over::<ExternalPaths>(|style, _, _, _| {
+                style.border_2().border_color(rgb(PRIMARY))
+            })
+            .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
+                s.enqueue(platform::archives(files.paths().to_vec()), cx)
+            }));
+        if self.onboarding_open {
+            root = root.child(pages::onboarding::render(self, window, cx));
+        } else {
+            let page = match self.page {
+                Page::Installation => pages::installation::render(self, window, cx),
+                Page::Catalog => pages::catalog::render(self, window, cx),
+                Page::Mods => pages::mods::render(self, window, cx),
+                Page::Logs => pages::logs::render(self, window, cx),
+            };
+            root = root.child(
+                row()
+                    .size_full()
+                    .child(self.sidebar(cx))
+                    .child(column().h_full().flex_1().min_w_0().child(page)),
+            );
+        }
+        #[cfg(target_os = "macos")]
+        {
+            root = root.child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(u(28.))
+                    .on_mouse_down(MouseButton::Left, |_, w, _| {
+                        platform::window::move_window(w)
+                    }),
+            );
+        }
+        if self.launch.popover {
+            root = root.child(self.launch_note(cx));
+        }
+        if self.launch.confirm {
+            root = root.child(self.launch_confirmation(cx));
+        }
+        if self.settings_open {
+            root = root.child(pages::settings::render(self, window, cx));
+        }
+        if let Some((title, message)) = &self.notice {
+            root = root.child(
+                row()
+                    .absolute()
+                    .bottom(u(22.))
+                    .left_0()
+                    .right_0()
+                    .justify_center()
+                    .child(ui::toast(
+                        "dismiss",
+                        self.t(title),
+                        self.t(message),
+                        self.t("common.close"),
+                        cx.listener(|s, _, _, cx| {
+                            s.notice = None;
+                            cx.notify()
+                        }),
+                    )),
+            );
+        }
+        root
+    }
+}

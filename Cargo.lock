@@ -16,10 +16,18 @@ dependencies = [
  "anyhow",
  "gpui",
  "gpui-updater",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "raw-window-handle",
  "rfd",
+ "rust-embed",
  "serde_json",
+ "tempfile",
  "tokio",
+ "tokio-util",
  "url",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

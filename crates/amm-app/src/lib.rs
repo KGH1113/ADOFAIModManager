@@ -1,0 +1,74 @@
+pub mod pages;
+pub mod platform;
+pub mod shell;
+mod sidebar;
+mod status;
+pub mod ui;
+
+use amm_core::settings::{Locale, Settings};
+use gpui::{App, AppContext, Application};
+use platform::Instance;
+use shell::Shell;
+use std::{path::PathBuf, sync::mpsc};
+
+pub const PRODUCT: &str = "ADOFAI Mod Manager";
+
+pub fn app_version() -> gpui_updater::Version {
+    env!("CARGO_PKG_VERSION")
+        .parse()
+        .expect("Cargo requires a valid semantic version")
+}
+
+fn settings_path() -> anyhow::Result<PathBuf> {
+    if cfg!(debug_assertions)
+        && let Some(path) = std::env::var_os("AMM_CONFIG_DIR")
+    {
+        return Ok(PathBuf::from(path).join("settings.json"));
+    }
+    Settings::file()
+        .ok_or_else(|| anyhow::anyhow!("Could not locate the OS configuration directory"))
+}
+
+pub fn run() -> anyhow::Result<()> {
+    let path = settings_path()?;
+    let files = platform::archives(std::env::args_os().skip(1).map(PathBuf::from));
+    let Some(instance) = Instance::acquire(path.parent().unwrap(), &files)? else {
+        return Ok(());
+    };
+
+    // Must precede GPUI, including any startup update check or prompt.
+    let prefs = Settings::load(&path).unwrap_or_default();
+    let locale = Locale::new(&prefs.language);
+    let runtime = tokio::runtime::Runtime::new()?;
+    let handle = runtime.handle().clone();
+    let app = Application::new().with_assets(ui::Assets);
+    let (tx, rx) = mpsc::channel();
+    app.on_open_urls(move |urls| {
+        let _ = tx.send(platform::opened_urls(urls));
+    });
+    app.run(move |cx: &mut App| {
+        if let Err(error) = ui::load_fonts(cx) {
+            eprintln!("Unable to load fonts: {error}");
+        }
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit()
+            }
+        })
+        .detach();
+        let options = platform::window::options(cx);
+        cx.open_window(options, move |window, cx| {
+            let root = cx.new(|cx| {
+                let mut shell = Shell::new(path, prefs, locale, handle, window, cx);
+                shell.enqueue(files, cx);
+                shell.receive_open_events(instance, rx, window, cx);
+                shell
+            });
+            window.activate_window();
+            root
+        })
+        .expect("Unable to create ADOFAI Mod Manager window");
+        cx.activate(true);
+    });
+    Ok(())
+}
