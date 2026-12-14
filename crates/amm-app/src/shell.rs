@@ -4,6 +4,7 @@ use crate::{
     platform::{self, Instance, window::Constraints},
     sidebar::Launch,
     ui::{self, theme::*},
+    updates,
 };
 use amm_core::{
     Runtime,
@@ -45,6 +46,7 @@ pub struct Shell {
     pub mods: pages::mods::State,
     pub logs: pages::logs::State,
     pub settings: pages::settings::State,
+    pub(crate) updates: updates::State,
     pub onboarding: pages::onboarding::State,
     focus: FocusHandle,
     bounds: Constraints,
@@ -63,14 +65,18 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
-        let preview =
-            cfg!(debug_assertions) && std::env::var("AMM_PREVIEW").as_deref() == Ok("launch");
+        let demo = updates::preview();
+        let preview = demo.is_some()
+            || cfg!(debug_assertions) && std::env::var("AMM_PREVIEW").as_deref() == Ok("launch");
+        let backend = Arc::default();
+        let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
         let mut shell = Self {
+            updates,
             prefs,
             locale,
             settings_file,
             io,
-            backend: Arc::default(),
+            backend,
             status: Value::Null,
             status_error: None,
             status_task: None,
@@ -81,7 +87,10 @@ impl Shell {
             page: Page::default(),
             compact: false,
             preview,
-            settings_open: false,
+            settings_open: demo.as_deref().is_some_and(|p| {
+                p.starts_with("61-")
+                    || matches!(p, "63-check-error" | "63-settings" | "64-settings")
+            }),
             onboarding_open: false,
             focus,
             bounds: Constraints::default(),
@@ -135,6 +144,7 @@ impl Shell {
 
     pub fn save_preferences(&mut self, cx: &mut Context<Self>) {
         self.locale = Locale::new(&self.prefs.language);
+        self.updates.sync(&self.locale, &self.prefs, cx);
         if let Err(err) = self.prefs.save(&self.settings_file) {
             eprintln!("Settings: {err}");
             self.notify_user("operation.failed", "operation.retry", cx);
@@ -264,6 +274,19 @@ impl Shell {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke.key;
         let m = event.keystroke.modifiers;
+        if self.updates.blocking(cx) || self.updates.migration_open {
+            if key == "escape" {
+                if self.updates.blocking(cx) {
+                    self.updates.defer(cx);
+                } else {
+                    self.updates.migration_open = false;
+                    cx.notify();
+                }
+            }
+            if !matches!(key.as_str(), "w" | "q") {
+                return;
+            }
+        }
         if key == "escape" {
             self.settings_open = false;
             self.launch.dismiss();
@@ -293,6 +316,7 @@ impl Shell {
 }
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        updates::sync_busy(self, cx);
         let mut root = div()
             .id("root")
             .track_focus(&self.focus)
@@ -311,7 +335,9 @@ impl Render for Shell {
             .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
                 s.enqueue(platform::archives(files.paths().to_vec()), cx)
             }));
-        if self.onboarding_open {
+        if self.updates.blocking(cx) {
+            return root.child(updates::blocking(self, cx));
+        } else if self.onboarding_open {
             root = root.child(pages::onboarding::render(self, window, cx));
         } else {
             let page = match self.page {
@@ -341,6 +367,7 @@ impl Render for Shell {
                     }),
             );
         }
+        root = root.children(updates::banner(self, cx));
         if self.launch.popover {
             root = root.child(self.launch_note(cx));
         }
@@ -369,6 +396,9 @@ impl Render for Shell {
                         }),
                     )),
             );
+        }
+        if self.updates.migration_open {
+            root = root.child(updates::migration(self, cx));
         }
         root
     }

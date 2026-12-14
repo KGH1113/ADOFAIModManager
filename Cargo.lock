@@ -14,6 +14,7 @@ version = "0.3.2"
 dependencies = [
  "amm-core",
  "amm-models",
+ "amm-update",
  "anyhow",
  "gpui",
  "gpui-updater",

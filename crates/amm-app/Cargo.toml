@@ -4,8 +4,12 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+test-updates = ["amm-update/test-updates"]
+
 [dependencies]
 amm-core = { path = "../amm-core" }
+amm-update = { path = "../amm-update" }
 amm-models = { path = "../amm-models" }
 gpui.workspace = true
 gpui-updater.workspace = true
