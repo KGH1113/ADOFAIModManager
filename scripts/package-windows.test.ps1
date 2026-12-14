@@ -143,6 +143,28 @@ class Fixture {
         }
     }
     Write-Output 'Passed ZIP restoration and shortcut ownership'
+
+    Reset-Product
+    $dest = "$root\$korean locked"
+    Invoke-Setup $installer "/S /D=$dest"
+    [IO.File]::WriteAllText("$dest\UMMPayload\payload.dll", 'old')
+    [IO.File]::WriteAllText("$dest\ThirdPartyNotices\notice.txt", 'old')
+    $before = Get-ChildItem $dest -File -Recurse | Get-FileHash
+    $handle = [IO.File]::Open("$dest\UMMInstallerEngine.exe", 'Open', 'Read', 'Read')
+    try {
+        Invoke-Setup $installer '/S /P /UPDATE /R' 1
+    } finally {
+        $handle.Dispose()
+    }
+    Assert-Equal (Test-Path "$dest\args.txt") $false 'failed update relaunch'
+    Assert-Equal @(Get-ChildItem $dest -Force -Filter '*.tmp*').Count 0 'stage and recovery after rollback'
+    foreach ($old in $before) {
+        Assert-Equal (Get-FileHash $old.Path).Hash $old.Hash $old.Path
+    }
+    Invoke-Setup $installer '/S /UPDATE'
+    Assert-Equal ([IO.File]::ReadAllText("$dest\UMMPayload\payload.dll")) 'new' 'subsequent update'
+    Assert-Equal @(Get-ChildItem $dest -Force -Filter '*.tmp*').Count 0 'stage after retry'
+    Write-Output 'Passed locked engine rollback, staging cleanup and retry'
 } finally {
     if (Test-Path $base) { Remove-Item -Recurse -Force $base }
     if (Test-Path $root) { Remove-Item -Recurse -Force $root }

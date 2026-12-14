@@ -45,6 +45,7 @@ Var Passive
 Var Relaunch
 Var Arguments
 Var Stage
+Var Recovery
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipPassive
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -136,34 +137,40 @@ FunctionEnd
 
 !macro replace entry
   IfFileExists "$INSTDIR\${entry}" 0 +3
-    Rename "$INSTDIR\${entry}" "$Stage\old\${entry}"
+    Rename "$INSTDIR\${entry}" "$Recovery\${entry}"
     IfErrors rollback
-  Rename "$Stage\new\${entry}" "$INSTDIR\${entry}"
+  Rename "$Stage\${entry}" "$INSTDIR\${entry}"
   IfErrors rollback
 !macroend
 
 !macro restore entry
-  IfFileExists "$Stage\new\${entry}" +2 0
-    Rename "$INSTDIR\${entry}" "$Stage\new\${entry}"
-  IfFileExists "$Stage\old\${entry}" 0 +2
-    Rename "$Stage\old\${entry}" "$INSTDIR\${entry}"
+  IfFileExists "$Stage\${entry}" +2 0
+    Rename "$INSTDIR\${entry}" "$Stage\${entry}"
+  IfFileExists "$Recovery\${entry}" 0 +2
+    Rename "$Recovery\${entry}" "$INSTDIR\${entry}"
 !macroend
 
 Section
   ClearErrors
   SetOutPath "$INSTDIR"
   IfErrors failed
+  Call WaitForExit
   GetTempFileName $Stage "$INSTDIR"
   IfErrors failed
   Delete "$Stage"
-  CreateDirectory "$Stage\old"
-  SetOutPath "$Stage\new"
+  IfErrors failed
+  ; A distinct sibling holds originals. Never recursively remove it on
+  ; failure, even if a rollback rename itself fails.
+  IfFileExists "$Stage.recovery" failed
+  StrCpy $Recovery "$Stage.recovery"
+  CreateDirectory "$Recovery"
+  IfErrors failed
+  SetOutPath "$Stage"
   IfErrors failed
   File /r "${FILES}\*"
-  WriteUninstaller "$Stage\new\uninstall.exe"
+  WriteUninstaller "$Stage\uninstall.exe"
   SetOutPath "$INSTDIR"
   IfErrors failed
-  Call WaitForExit
   ClearErrors
   !insertmacro replace "UMMPayload"
   !insertmacro replace "ThirdPartyNotices"
@@ -205,6 +212,7 @@ Section
   IfErrors failed
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   RMDir /r "$Stage"
+  RMDir /r "$Recovery"
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINST}" "EstimatedSize" $0
   Goto done
@@ -220,6 +228,17 @@ Section
     Abort
   done:
 SectionEnd
+
+Function .onInstFailed
+  SetOutPath "$INSTDIR"
+  ${If} $Stage != ""
+    RMDir /r "$Stage"
+  ${EndIf}
+  ${If} $Recovery != ""
+    ; Remove only an empty recovery directory after a successful rollback.
+    RMDir "$Recovery"
+  ${EndIf}
+FunctionEnd
 
 Function .onInstSuccess
   ${If} $Relaunch == 1
