@@ -52,9 +52,7 @@ pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
             .child(icon("check", 16., FOREGROUND))
             .child(div().text_size(u(12.)).child(s.t(key)))
     });
-    if done.is_none() && toast.is_none() {
-        return None;
-    }
+    let status = toast.or(done)?;
     Some(
         column()
             .items_center()
@@ -62,8 +60,7 @@ pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
             .pt(u(4.))
             .pb(u(if s.compact { 12. } else { 22. }))
             .gap(u(6.))
-            .children(done)
-            .children(toast),
+            .child(status),
     )
 }
 fn update_toast(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
