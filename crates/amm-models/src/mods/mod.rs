@@ -1,6 +1,10 @@
 //! 모드 버전, 로컬 설치 정보 및 TUF 항목 연결.
 use crate::{catalog::CatalogMod, engine::InstalledMod, onboarding::Recommendation};
 use regex::Regex;
+pub mod app_mods;
+pub mod imports;
+pub use crate::engine::Inspection;
+use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
 use url::Url;
 static VERSION: LazyLock<Regex> = LazyLock::new(|| {
@@ -155,9 +159,6 @@ pub fn updates<'a>(
     });
     Updates { results, available }
 }
-pub mod app_mods;
-pub mod imports;
-use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -166,7 +167,6 @@ pub enum PresetKind {
     KeyViewer,
 }
 pub type PresetValues = [bool; 3];
-pub use crate::engine::Inspection;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum LogSource {
     #[default]

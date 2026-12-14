@@ -12,6 +12,30 @@ pub const QUERY: QueryPolicy = QueryPolicy {
     retries: 1,
 };
 pub const BATCH_SIZE: usize = 18;
+
+/// WebView의 기본 로캘과 시간대는 OS에 따라 달라진다.
+/// 앱의 정렬, 소문자 변환 및 시간대 정책을 주입할 수 있다.
+#[derive(Clone, Copy)]
+pub struct Locale {
+    pub compare: fn(&str, &str) -> Ordering,
+    pub lowercase: fn(&str) -> String,
+    pub timestamp_ms: fn(Option<&str>) -> i64,
+}
+impl Default for Locale {
+    fn default() -> Self {
+        Self {
+            compare: name_cmp,
+            lowercase: str::to_lowercase,
+            timestamp_ms: timestamp,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Download,
+}
+
 /// encodeURIComponent와 같은 경로 조각 이스케이프.
 pub fn download_url(slug: &str, version: Option<&str>) -> String {
     let mut url = String::from("https://api.tuforums.com/v2/mods/");
@@ -57,6 +81,7 @@ pub struct CatalogMod {
     pub author: String,
     pub uploaded_at: i64,
     pub hidden: bool,
+    pub action: Action,
     pub url: String,
     pub image_url: Option<String>,
     pub project_url: Option<String>,
@@ -68,6 +93,11 @@ pub struct CatalogMod {
 }
 impl From<schema::Entry> for CatalogMod {
     fn from(e: schema::Entry) -> Self {
+        Self::map(e, Locale::default())
+    }
+}
+impl CatalogMod {
+    fn map(e: schema::Entry, locale: Locale) -> Self {
         let mut author = e
             .assignees
             .unwrap_or_default()
@@ -92,8 +122,9 @@ impl From<schema::Entry> for CatalogMod {
             version: e.version.unwrap_or_default(),
             description: e.description.unwrap_or_default(),
             author,
-            uploaded_at: timestamp(e.source_uploaded_at.as_deref()),
+            uploaded_at: (locale.timestamp_ms)(e.source_uploaded_at.as_deref()),
             hidden: false,
+            action: Action::Download,
             image_url: secure_url(e.image_url.as_deref()),
             project_url: secure_url(e.project_url.as_deref()),
             deprecated_after: e.deprecated_after,
@@ -158,6 +189,11 @@ impl Detail {
 }
 impl From<schema::Detail> for Detail {
     fn from(dto: schema::Detail) -> Self {
+        Self::map(dto, Locale::default())
+    }
+}
+impl Detail {
+    fn map(dto: schema::Detail, locale: Locale) -> Self {
         let e = dto.entry;
         let mut releases = dto.versions.unwrap_or_default();
         let latest = dto
@@ -183,7 +219,7 @@ impl From<schema::Detail> for Detail {
                 source: None,
             })
         }
-        let item = CatalogMod::from(e);
+        let item = CatalogMod::map(e, locale);
         let mut versions: Vec<_> = releases
             .into_iter()
             .map(|r| Version {
@@ -191,7 +227,7 @@ impl From<schema::Detail> for Detail {
                 url: download_url(&item.id, Some(&r.version)),
                 version: r.version,
                 notes: r.notes.unwrap_or_default(),
-                released_at: timestamp(r.released_at.as_deref()),
+                released_at: (locale.timestamp_ms)(r.released_at.as_deref()),
                 source: r.source.unwrap_or_default(),
                 project_url: secure_url(r.github_url.as_deref())
                     .or_else(|| secure_url(r.download_url.as_deref()))
@@ -209,20 +245,31 @@ impl From<schema::Detail> for Detail {
         }
     }
 }
+/// 기본 로캘로 전체 목록을 검증하고 고정 항목 우선, 최신 순으로 반환한다.
 pub fn parse_list(value: Value) -> serde_json::Result<Vec<CatalogMod>> {
-    let mut items: Vec<_> = serde_json::from_value::<Vec<schema::Entry>>(value)?
-        .into_iter()
-        .map(CatalogMod::from)
-        .collect();
-    items.sort_by(|a, b| Sort::Newest.compare(a, b));
-    Ok(items)
+    Locale::default().parse_list(value)
 }
+/// 요청한 slug와 응답의 slug가 다르면 실패한다.
 pub fn parse_detail(id: &str, value: Value) -> serde_json::Result<Detail> {
-    let dto = serde_json::from_value::<schema::Envelope>(value)?.detail;
-    if dto.entry.slug != id {
-        return Err(serde::de::Error::custom("catalog slug mismatch"));
+    Locale::default().parse_detail(id, value)
+}
+
+impl Locale {
+    pub fn parse_list(self, value: Value) -> serde_json::Result<Vec<CatalogMod>> {
+        let mut items: Vec<_> = serde_json::from_value::<Vec<schema::Entry>>(value)?
+            .into_iter()
+            .map(|e| CatalogMod::map(e, self))
+            .collect();
+        items.sort_by(|a, b| Sort::Newest.compare(a, b, self));
+        Ok(items)
     }
-    Ok(dto.into())
+    pub fn parse_detail(self, id: &str, value: Value) -> serde_json::Result<Detail> {
+        let dto = serde_json::from_value::<schema::Envelope>(value)?.detail;
+        if dto.entry.slug != id {
+            return Err(serde::de::Error::custom("catalog slug mismatch"));
+        }
+        Ok(Detail::map(dto, self))
+    }
 }
 #[derive(Clone, Debug, Copy, PartialEq, Eq, Default)]
 pub enum Sort {
@@ -239,13 +286,13 @@ fn name_cmp(a: &str, b: &str) -> Ordering {
         .then_with(|| b.cmp(a))
 }
 impl Sort {
-    fn compare(self, a: &CatalogMod, b: &CatalogMod) -> Ordering {
+    fn compare(self, a: &CatalogMod, b: &CatalogMod, locale: Locale) -> Ordering {
         b.pinned.cmp(&a.pinned).then_with(|| {
             let newest = b.uploaded_at.cmp(&a.uploaded_at);
             match self {
                 Self::Newest => newest,
                 Self::Oldest => newest.reverse(),
-                Self::Name => name_cmp(&a.name, &b.name),
+                Self::Name => (locale.compare)(&a.name, &b.name),
                 Self::Downloads => b
                     .download_count
                     .partial_cmp(&a.download_count)
@@ -264,7 +311,10 @@ pub struct Filter {
 }
 impl Filter {
     pub fn items<'a>(&self, items: &'a [CatalogMod]) -> Vec<&'a CatalogMod> {
-        let term = self.search.trim().to_lowercase();
+        self.items_with(items, Locale::default())
+    }
+    pub fn items_with<'a>(&self, items: &'a [CatalogMod], locale: Locale) -> Vec<&'a CatalogMod> {
+        let term = (locale.lowercase)(self.search.trim());
         let mut filtered: Vec<_> = items
             .iter()
             .filter(|m| {
@@ -273,26 +323,31 @@ impl Filter {
                     && (term.is_empty()
                         || [&m.name, &m.author, &m.description]
                             .iter()
-                            .any(|s| s.to_lowercase().contains(&term)))
+                            .any(|s| (locale.lowercase)(s).contains(&term)))
             })
             .collect();
-        filtered.sort_by(|a, b| self.sort.compare(a, b));
+        filtered.sort_by(|a, b| self.sort.compare(a, b, locale));
         filtered
     }
 }
 pub fn tags(items: &[CatalogMod]) -> Vec<&Tag> {
-    let mut entries = Vec::new();
-    let mut indices = HashMap::new();
-    for t in items.iter().flat_map(|m| &m.tags) {
-        if let Some(&i) = indices.get(&t.id) {
-            entries[i] = t
-        } else {
-            indices.insert(t.id, entries.len());
-            entries.push(t)
+    Locale::default().tags(items)
+}
+impl Locale {
+    pub fn tags(self, items: &[CatalogMod]) -> Vec<&Tag> {
+        let mut entries = Vec::new();
+        let mut indices = HashMap::new();
+        for t in items.iter().flat_map(|m| &m.tags) {
+            if let Some(&i) = indices.get(&t.id) {
+                entries[i] = t
+            } else {
+                indices.insert(t.id, entries.len());
+                entries.push(t)
+            }
         }
+        entries.sort_by(|a, b| (self.compare)(&a.name, &b.name));
+        entries
     }
-    entries.sort_by(|a, b| name_cmp(&a.name, &b.name));
-    entries
 }
 /// 상세 화면으로 이동하는 동안 검색 조건과 목록 크기를 유지한다.
 #[derive(Debug, Default)]
