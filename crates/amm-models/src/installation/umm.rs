@@ -200,6 +200,7 @@ impl UmmUpdate {
     }
 }
 impl Manager {
+    /// 시작 조건을 확인한 뒤 첫 요청을 반환한다. None은 진행 불가 또는 대화 상자 대기이다.
     pub fn start_umm(&mut self, source: Source, kind: Kind, launch_after: bool) -> Option<Effect> {
         self.begin_umm(source, kind, launch_after, false)
     }
@@ -251,6 +252,9 @@ impl Manager {
         Some(Effect::CheckSteam)
     }
     pub fn retry_umm(&mut self) -> Option<Effect> {
+        if self.operations.busy() || self.update.starting {
+            return None;
+        }
         let u = &mut self.update;
         u.details_open = false;
         u.phase = Phase::Idle;
@@ -259,6 +263,9 @@ impl Manager {
         self.begin_umm(args.0, args.1, args.2, true)
     }
     pub fn retry_elevated(&mut self) -> Option<Effect> {
+        if self.operations.busy() || self.update.starting {
+            return None;
+        }
         self.update.elevated = true;
         self.execute_umm(WriteOption::Auto)
     }
@@ -373,6 +380,9 @@ impl Manager {
         }
     }
     pub fn quit_steam(&mut self) -> Option<Effect> {
+        if self.update.dialog != Some(Dialog::Quit) {
+            return None;
+        }
         self.update.dialog = None;
         if !self.reserve() {
             return None;
@@ -387,6 +397,10 @@ impl Manager {
     /// 종료 요청 자체의 성공 여부와 관계없이 1초마다 확인을 시작한다.
     pub fn quit_sent(&mut self, now: u64) {
         self.update.quit_deadline = Some(now + STEAM_QUIT_TIMEOUT_MS)
+    }
+    /// 취소 직후에도 true인 동안은 Steam 종료를 감시해 필요하면 다시 연다.
+    pub fn waiting_for_quit(&self) -> bool {
+        self.update.waiting == Waiting::Quit && self.update.quit_deadline.is_some()
     }
     pub fn quit_poll(&mut self, running: Option<bool>, now: u64) -> Option<Effect> {
         let u = &mut self.update;
