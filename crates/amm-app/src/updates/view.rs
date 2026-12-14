@@ -220,22 +220,16 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
     Some(
         row()
             .id("update-banner")
-            .absolute()
-            .top(u(44.))
-            .right(u(24.))
-            .max_w(relative(0.92))
-            .occlude()
-            .bg(rgb(POPOVER))
-            .rounded(u(14.))
-            .border_1()
-            .border_color(rgba(BORDER))
-            .shadow_lg()
-            .gap(u(16.))
-            .px(u(16.))
-            .py(u(12.))
-            .text_size(u(13.))
-            .child(message(s, d.status, Some(version)))
-            .child(action(s, &d, false, cx)),
+            .max_w(relative(0.7))
+            .mr(u(if s.onboarding_open { 0. } else { 24. }))
+            .gap(u(10.))
+            .child(
+                muted(message(s, d.status, Some(version)))
+                    .text_size(u(12.))
+                    .min_w_0()
+                    .truncate(),
+            )
+            .child(action(s, &d, false, cx).h(u(24.)).rounded(u(7.))),
     )
 }
 

@@ -121,6 +121,16 @@ impl State {
             .detach();
         }
         let preview = preview();
+        // Exercise a deferred update on any existing offline page fixture.
+        #[cfg(debug_assertions)]
+        let preview = if crate::pages::preview_enabled() {
+            std::env::var("AMM_UPDATE_PREVIEW")
+                .ok()
+                .filter(|p| matches!(p.as_str(), "63-ready" | "63-downloading" | "63-retry"))
+                .or(preview)
+        } else {
+            preview
+        };
         let appimage = package.appimage || preview.as_deref().is_some_and(|p| p.starts_with("64-"));
         Self {
             controller,

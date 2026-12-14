@@ -430,21 +430,30 @@ impl Render for Shell {
                 ),
             );
         }
+        // Every page already leaves this title strip above its toolbar. Keep
+        // the update action and the window drag target in separate hit areas.
+        let mut title = row()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right(u(if self.onboarding_open { 84. } else { 0. }))
+            .h(u(28.))
+            .justify_end();
         #[cfg(target_os = "macos")]
         {
-            root = root.child(
+            title = title.child(
                 div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(u(28.))
+                    .flex_1()
+                    .h_full()
                     .on_mouse_down(MouseButton::Left, |_, w, _| {
                         platform::window::move_window(w)
                     }),
             );
         }
-        root = root.children(updates::banner(self, cx));
+        if !self.modal_open() && !pages::onboarding::error_open(self) {
+            title = title.children(updates::banner(self, cx));
+        }
+        root = root.child(title);
         if self.launch.popover && self.option_warning() {
             root = root.child(self.launch_note(cx));
         }

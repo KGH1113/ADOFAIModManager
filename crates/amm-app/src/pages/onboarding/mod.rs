@@ -237,6 +237,10 @@ pub fn continue_installation(s: &mut Shell, cx: &mut Context<Shell>) {
     }
 }
 
+pub(crate) fn error_open(s: &Shell) -> bool {
+    s.onboarding_open && s.onboarding.batch.error.is_some()
+}
+
 pub(crate) fn key_down(
     s: &mut Shell,
     e: &KeyDownEvent,
@@ -246,7 +250,7 @@ pub(crate) fn key_down(
     if !s.onboarding_open || s.modal_open() {
         return false;
     }
-    if s.onboarding.batch.error.is_some() {
+    if error_open(s) {
         if e.keystroke.key == "escape" {
             s.onboarding.batch.error = None;
             cx.notify()

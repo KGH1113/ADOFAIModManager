@@ -31,6 +31,24 @@ rtk sips -g pixelWidth -g pixelHeight "$out/en/1120x780/41-list.png" "$out/ko/90
 - `AMM_CAPTURE_HOVER=x,y`로 첫 레이아웃 직후 창 왼쪽 위에서 논리 픽셀 단위로 마우스 이동을 한 번 보낸다. 시스템 포인터는 움직이지 않는다. 긴 경로의 끝을 보려면 `AMM_PREVIEW=installation:long-path AMM_SIZE=900x560 AMM_CAPTURE_HOVER=356,324 rtk bun run capture --delay-ms 6800 --lang ko "$out/path.png"`를 실행한다. 1120×780에서는 `356,400`을 쓴다.
 - 이미지가 늦게 나타나면 `--delay-ms 700`처럼 대기 시간을 늘린다. 기본값은 300밀리초다. PNG 형식과 크기를 확인한 뒤 같은 이름의 결과 파일을 교체한다.
 
+## 업데이트 알림과 페이지 조작 확인
+
+디버그 미리보기에서 `AMM_UPDATE_PREVIEW`로 페이지를 유지한 채 앱 업데이트 상태를 겹쳐 볼 수 있다. `63-ready`는 나중에 업데이트를 선택한 뒤, `63-retry`는 설치 실패 뒤, `63-downloading`은 다운로드 중이다. 미리보기에는 실제 설치 파일이 없다.
+
+```sh
+rtk printf '%s\n' installation:22-installed 50-list mods:41-list mods:60-umm 61-settings > "$out/pages.txt"
+for size in 1120x780 900x560; do
+  AMM_SIZE="$size" AMM_UPDATE_PREVIEW=63-ready \
+    rtk bun run capture --lang ko --batch "$out/pages.txt" "$out/ready/$size"
+  AMM_SIZE="$size" AMM_UPDATE_PREVIEW=63-retry AMM_PREVIEW=mods:41-list \
+    rtk bun run capture --lang ko "$out/ready/$size/41-error.png"
+  AMM_SIZE="$size" AMM_UPDATE_PREVIEW=63-ready AMM_PREVIEW=launch AMM_ONBOARDING=01-welcome \
+    rtk bun run capture --lang ko "$out/ready/$size/01-welcome.png"
+done
+```
+
+알림은 오른쪽 위 제목 표시줄 28픽셀 안에 있어야 한다. `AMM_UPDATE_PREVIEW`를 빼고 캡처한 결과와 비교해 아래쪽 모드 도구 모음의 세 버튼과 온보딩 언어 버튼이 같은 자리에 보이는지 확인한다. 설정 대화 상자에서는 자체 업데이트 행에만 표시한다.
+
 ## 여러 장면을 한 번에 저장하기
 
 위 예제의 `profile`과 `out` 변수를 그대로 사용한다. UTF-8 텍스트 파일 한 줄마다 미리보기 하나를 적는다. 빈 줄과 `#`으로 시작하는 줄은 건너뛴다.
