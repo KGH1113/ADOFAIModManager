@@ -46,7 +46,7 @@
 
 ### macOS
 
-[패키징 스크립트](../../scripts/package-macos.mjs)는 `--binary`로 본 앱이나 시험용 예제를 받는다. `--engine`을 생략하면 .NET 10 Native AOT로 해당 아키텍처용 엔진도 빌드한다. Apple Silicon은 macOS 14.0, Intel은 12.0을 하한으로 한다. `lipo`와 `otool`로 앱과 엔진의 실제 아키텍처·하한을 확인하고, Harmony 구성과 아이콘·문서 연결을 검사한다. 예를 들어 Apple Silicon에서 워크스페이스를 빌드할 때는 다음을 실행한다.
+[패키징 스크립트](../../scripts/package-macos.mjs)는 `--binary`로 본 앱이나 시험용 예제를 받는다. `--engine`을 생략하면 .NET 10 Native AOT로 해당 아키텍처용 엔진도 빌드한다. 엔진 게시, macOS 대상 검사와 페이로드 복사는 [공통 빌드 모듈](../../scripts/desktop-engine.mjs)에서 개발 빌드와 공유한다. 이전에 준비한 엔진을 사용할 때는 `--engine target/release/UMMInstallerEngine`처럼 명시한다. Apple Silicon은 macOS 14.0, Intel은 12.0을 하한으로 한다. `lipo`와 `otool`로 앱과 엔진의 실제 아키텍처·하한을 확인하고, Harmony 구성과 아이콘·문서 연결을 검사한다. 예를 들어 Apple Silicon에서 워크스페이스를 빌드할 때는 다음을 실행한다.
 
 ```sh
 MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --locked --release -p adofai-mod-manager

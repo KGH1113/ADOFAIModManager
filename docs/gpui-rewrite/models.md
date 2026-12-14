@@ -95,7 +95,7 @@ Rust 테스트는 **181개**다. TypeScript 테스트 정의 **166개**의 순�
 저장소 루트에서 다음 명령을 실행한다.
 
 ```sh
-cargo fmt --manifest-path crates/amm-models/Cargo.toml --check
-cargo clippy --manifest-path crates/amm-models/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path crates/amm-models/Cargo.toml
+cargo fmt -p amm-models --check
+cargo clippy -p amm-models --all-targets -- -D warnings
+cargo test -p amm-models
 ```

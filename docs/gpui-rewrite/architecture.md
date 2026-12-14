@@ -1,6 +1,6 @@
 # GPUI 화면 개발 가이드
 
-이 문서는 0.3.2 기반의 첫 네이티브 셸을 기준으로 한다. 설치 탭의 게임 탐지와 설치 상태 표시가 실제 엔진을 호출하는 예제다. 모드 탭은 ZIP을 받아 대기열을 표시하고 설정은 언어 변경과 버전 표시를 지원한다. 카탈로그, 로그, 온보딩은 화면 진입점만 있다. 설치 변경, 가져오기 확인, 앱 업데이트 및 기존 설정 가져오기는 후속 통합 대상이다.
+이 문서는 0.3.2 기반의 첫 네이티브 셸을 기준으로 한다. 설치 탭의 게임 탐지와 설치 상태 표시가 실제 엔진을 호출하는 예제다. 모드 탭은 ZIP을 받아 대기열을 표시하고 설정은 언어 변경과 버전 표시를 지원한다. 카탈로그, 로그, 온보딩은 화면 진입점만 있다. 설치 변경, 가져오기 확인, 앱 업데이트 UI는 후속 통합 대상이다. [이전 화면 목록](screens.md)과 [도메인 모델](models.md)을 함께 참고한다.
 
 ## 실행과 확인
 
@@ -44,13 +44,16 @@ rtk sips -g pixelWidth -g pixelHeight "output/gpui-screens/$lang-$size-install.p
 ## 모듈과 상태
 
 - `crates/amm-core`는 GPUI에 의존하지 않는다. 프로토콜 1 엔진 호출, 다운로드, Element Note, 설정, 번역, 창 크기 계산을 담당한다.
-- `crates/amm-app/src/lib.rs`의 `run`이 단일 인스턴스 잠금 → 설정 읽기 → 언어 결정 → Tokio 및 GPUI 초기화 → 창 생성 순으로 실행한다. 시작 업데이트 검사와 대화상자도 이때 결정한 언어를 전달받아야 한다.
+- `crates/amm-app/src/lib.rs`의 `run`이 단일 인스턴스 잠금 → Tokio 준비 → 설정 읽기 또는 이관 → 언어 결정 → GPUI 초기화 → 창 생성 순으로 실행한다. 시작 업데이트 검사와 대화상자도 이때 결정한 언어를 전달받아야 한다.
+- `amm-models`는 [도메인 모델과 요청 순서](models.md), `amm-legacy`는 [기존 설정 읽기](storage.md), `amm-update`는 [업데이트 정책과 설치](distribution.md)를 담당한다. 세 크레이트 모두 루트 워크스페이스와 잠금 파일을 사용한다.
 - `shell.rs`의 `Entity<Shell>`이 최상위 상태를 소유한다. `status.rs`는 게임 상태와 주기적 확인을, `sidebar.rs`는 탐색과 게임 실행 상태를 담당한다.
 - 화면별 코드는 `crates/amm-app/src/pages/<page>/mod.rs`에 둔다. 복잡한 대화상자나 동작은 같은 디렉터리의 하위 모듈로 나눈다. 각 화면에는 `#[derive(Default)] pub struct State`가 있고 `s.installation`, `s.mods`, `s.catalog`, `s.logs`, `s.settings`, `s.onboarding`으로 접근한다. 화면을 전환해도 상태는 유지된다.
 - 화면 진입점은 `pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement`다. 이벤트 처리기는 `cx.listener(|s, _, window, cx| { … })`로 만들고 상태를 바꾼 뒤 `cx.notify()`를 호출한다. 앱 컨텍스트만 받는 콜백에서는 `cx.weak_entity()`를 캡처하고 `weak.update`를 사용한다. `pages/settings/mod.rs`에 예제가 있다.
 - `s.navigate(Page::Mods, cx)`처럼 전환한다. ⌘ 또는 Ctrl과 1~4는 설치, 모드 찾기, 모드, 로그 순이다. `s.settings_open`은 설정 대화상자, `s.onboarding_open`은 셸 전체를 대체하는 시작 화면이다. ⌘ 또는 Ctrl과 쉼표로 설정을 열고 Esc로 설정 또는 실행 팝오버와 확인창을 닫는다. 새 모달은 최상위 키 처리와 잠금 규칙도 연결한다.
 
 ### 설정과 번역
+
+최초 실행에서는 `Settings::load_or_import`가 기존 설정을 먼저 확인하고 파일이 없으면 웹뷰 설정과 계정을 복원한다. 웹뷰 설정도 없으면 읽기 전용 상태를 확인해 유효한 UMM 설치가 있는 경우에만 `welcome_seen`을 설정한다. 화면에서 첫 안내를 열지 여부는 `!s.prefs.welcome_seen && !s.prefs.completed`로 판단한다. 첫 안내를 표시할 때 `welcome_seen`을 저장하고 마지막 단계에서만 `completed`를 기록한다. `AMM_CONFIG_DIR`을 사용하는 미리보기에서는 설정 파일을 미리 준비해야 실제 웹뷰 설정을 가져오지 않는다.
 
 기본 파일은 `dirs::config_dir()/com.kgh.ADOFAIModManager/settings.json`이다. `amm_core::settings::Settings`는 `language`, `welcomeSeen`, `completed`, `gamePath`, `autoUpdate`, `account`를 JSON으로 저장한다. 자동 업데이트 기본값은 켬이다. 언어 기본값은 `system`이고 지원하지 않는 OS 언어는 영어로 표시한다. Steam 계정은 게임 경로와 ID의 쌍으로 저장한다. `account_for`는 해당 경로가 일치할 때만 ID를 반환한다.
 
@@ -66,7 +69,7 @@ let ready = s.locale.format("updates.ready", &[("version", version)]);
 
 ## 엔진과 비동기 작업
 
-`s.status`는 현재 엔진의 JSON 응답 전체다. 게임 정보는 `s.status["status"]`, Steam 정보는 `s.status["launch"]`에서 읽는다. `s.game_path()`, `s.installed()`를 먼저 사용한다. 도메인 모델을 병합하면 공통 변환 경계에서 형식을 검증한다. `s.choose_game(cx)`는 선택한 경로의 탐지 결과가 유효할 때만 설정을 저장한다. `s.refresh(cx)`로 상태를 다시 읽으면 해당 경로에 저장한 계정도 반영한다.
+`s.status`는 현재 엔진의 JSON 응답 전체다. 게임 정보는 `s.status["status"]`, Steam 정보는 `s.status["launch"]`에서 읽는다. `s.game_path()`, `s.installed()`를 먼저 사용한다. 새 동작의 응답은 `amm_models::engine::parse_for(action, value, at_ms)`로 검증한다. `s.choose_game(cx)`는 선택한 경로의 탐지 결과가 유효할 때만 설정을 저장한다. `s.refresh(cx)`로 상태를 다시 읽으면 해당 경로에 저장한 계정도 반영한다.
 
 GPUI 이벤트 루프에서 파일 또는 네트워크 처리를 기다리지 않는다. `s.read_async`는 공유 Tokio 런타임에서 작업하고 완료 시 GPUI 스레드로 결과를 돌려준 뒤 화면 갱신을 요청한다. 다음 예제는 `pages/logs`의 `State`에 `task: Option<gpui::Task<()>>`와 `result: Option<Result<serde_json::Value, String>>`을 둔 경우다.
 
