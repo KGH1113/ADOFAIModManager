@@ -5,6 +5,14 @@ pub mod mods;
 pub mod onboarding;
 pub mod settings;
 
+pub(crate) fn preview_enabled() -> bool {
+    #[cfg(debug_assertions)]
+    if mods::preview::scene().is_some() {
+        return true;
+    }
+    installation::preview_enabled()
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
     #[default]
