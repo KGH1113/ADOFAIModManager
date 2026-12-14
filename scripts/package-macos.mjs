@@ -1,7 +1,15 @@
 import { execFileSync } from "node:child_process";
 import {
-  chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync,
-  rmSync, statSync, writeFileSync,
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,15 +18,20 @@ import { parseArgs } from "node:util";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({
   options: {
-    binary: { type: "string" }, version: { type: "string" }, out: { type: "string" },
-    arch: { type: "string", default: process.arch }, engine: { type: "string" },
+    binary: { type: "string" },
+    version: { type: "string" },
+    out: { type: "string" },
+    arch: { type: "string", default: process.arch },
+    engine: { type: "string" },
   },
 });
 const { binary, version, arch } = values;
 if (process.platform !== "darwin" || !["arm64", "x64"].includes(arch))
   throw new Error("Requires macOS and --arch arm64 or x64");
 if (!binary || !/^\d+\.\d+\.\d+$/.test(version ?? ""))
-  throw new Error("Usage: package-macos.mjs --binary PATH --version X.Y.Z [--out DIR] [--engine PATH]");
+  throw new Error(
+    "Usage: package-macos.mjs --binary PATH --version X.Y.Z [--out DIR] [--engine PATH]",
+  );
 
 const product = "ADOFAI Mod Manager";
 const executable = "adofai-mod-manager";
@@ -32,7 +45,9 @@ const engine = values.engine ? resolve(values.engine) : join(engineDir, "UMMInst
 
 function run(command, ...args) {
   execFileSync(command, args, {
-    cwd: root, stdio: "inherit", env: { ...process.env, COPYFILE_DISABLE: "1" },
+    cwd: root,
+    stdio: "inherit",
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
   });
 }
 
@@ -43,9 +58,10 @@ function checkMachO(path) {
   if (actual !== (arch === "arm64" ? "arm64" : "x86_64"))
     throw new Error(`Unexpected architecture ${actual} for ${path}`);
   const info = execFileSync("otool", ["-l", path], { encoding: "utf8" });
-  const target = info.match(/LC_BUILD_VERSION[\s\S]*?minos ([\d.]+)/)?.[1]
-    ?? info.match(/LC_VERSION_MIN_MACOSX[\s\S]*?version ([\d.]+)/)?.[1];
-  if (!target || target.localeCompare(minimum + ".0", "en", { numeric: true }) > 0)
+  const target =
+    info.match(/LC_BUILD_VERSION[\s\S]*?minos ([\d.]+)/)?.[1] ??
+    info.match(/LC_VERSION_MIN_MACOSX[\s\S]*?version ([\d.]+)/)?.[1];
+  if (!target || target.localeCompare(`${minimum}.0`, "en", { numeric: true }) > 0)
     throw new Error(`${path} requires macOS ${target ?? "unknown"} (expected <= ${minimum})`);
   console.log(`${path} (${actual}, minimum macOS ${target})`);
 }
@@ -57,7 +73,14 @@ function icon(resources, stage) {
     for (const scale of [1, 2]) {
       const pixels = String(size * scale);
       const file = `icon_${size}x${size}${scale === 2 ? "@2x" : ""}.png`;
-      execFileSync("sips", ["-z", pixels, pixels, join(root, "Resources/AppIconMaster.png"), "--out", join(set, file)]);
+      execFileSync("sips", [
+        "-z",
+        pixels,
+        pixels,
+        join(root, "Resources/AppIconMaster.png"),
+        "--out",
+        join(set, file),
+      ]);
     }
   }
   run("iconutil", "-c", "icns", set, "-o", join(resources, "AppIcon.icns"));
@@ -72,7 +95,10 @@ function bundle(stage) {
   const resources = join(contents, "Resources");
   mkdirSync(macos, { recursive: true });
   mkdirSync(resources);
-  for (const [source, name] of [[resolve(binary), executable], [engine, "UMMInstallerEngine"]]) {
+  for (const [source, name] of [
+    [resolve(binary), executable],
+    [engine, "UMMInstallerEngine"],
+  ]) {
     const path = join(macos, name);
     cpSync(source, path);
     chmodSync(path, 0o755);
@@ -81,37 +107,50 @@ function bundle(stage) {
   for (const folder of ["UMMPayload", "ThirdPartyNotices"])
     cpSync(join(root, "Resources", folder), join(resources, folder), { recursive: true });
   const harmony = readFileSync(join(resources, "UMMPayload", "0Harmony.dll"));
-  for (const marker of ["0Harmony, Version=2.4.3.0", "MonoMod.Core, Version=1.3.6.0", "Arm64Arch",
-    "exhelper_macos_arm64.dylib", "exhelper_macos_x86_64.dylib"]) {
-    if (!harmony.includes(Buffer.from(marker))) throw new Error(`Incompatible Harmony payload: ${marker}`);
+  for (const marker of [
+    "0Harmony, Version=2.4.3.0",
+    "MonoMod.Core, Version=1.3.6.0",
+    "Arm64Arch",
+    "exhelper_macos_arm64.dylib",
+    "exhelper_macos_x86_64.dylib",
+  ]) {
+    if (!harmony.includes(Buffer.from(marker)))
+      throw new Error(`Incompatible Harmony payload: ${marker}`);
   }
   icon(resources, stage);
   const plist = join(contents, "Info.plist");
-  writeFileSync(plist, JSON.stringify({
-    CFBundleIdentifier: "com.kgh.ADOFAIModManager",
-    CFBundleName: product,
-    CFBundleDisplayName: product,
-    CFBundleExecutable: executable,
-    CFBundleVersion: version,
-    CFBundleShortVersionString: version,
-    CFBundleInfoDictionaryVersion: "6.0",
-    CFBundlePackageType: "APPL",
-    CFBundleIconFile: "AppIcon.icns",
-    LSMinimumSystemVersion: minimum,
-    NSHighResolutionCapable: true,
-    CFBundleDocumentTypes: [{
-      CFBundleTypeName: "UMM Mod Archive", CFBundleTypeRole: "Viewer",
-      CFBundleTypeExtensions: ["zip"], LSItemContentTypes: ["public.zip-archive"],
-      LSHandlerRank: "Alternate",
-    }],
-  }));
+  writeFileSync(
+    plist,
+    JSON.stringify({
+      CFBundleIdentifier: "com.kgh.ADOFAIModManager",
+      CFBundleName: product,
+      CFBundleDisplayName: product,
+      CFBundleExecutable: executable,
+      CFBundleVersion: version,
+      CFBundleShortVersionString: version,
+      CFBundleInfoDictionaryVersion: "6.0",
+      CFBundlePackageType: "APPL",
+      CFBundleIconFile: "AppIcon.icns",
+      LSMinimumSystemVersion: minimum,
+      NSHighResolutionCapable: true,
+      CFBundleDocumentTypes: [
+        {
+          CFBundleTypeName: "UMM Mod Archive",
+          CFBundleTypeRole: "Viewer",
+          CFBundleTypeExtensions: ["zip"],
+          LSItemContentTypes: ["public.zip-archive"],
+          LSHandlerRank: "Alternate",
+        },
+      ],
+    }),
+  );
   run("plutil", "-convert", "xml1", plist);
   run("plutil", "-lint", plist);
   run("codesign", "--force", "--sign", "-", app);
   run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app);
 
-  const dmg = join(output, base + ".dmg");
-  const archive = join(output, base + ".app.tar.gz");
+  const dmg = join(output, `${base}.dmg`);
+  const archive = join(output, `${base}.app.tar.gz`);
   run("hdiutil", "create", "-volname", product, "-srcfolder", image, "-format", "UDZO", dmg);
   // The Tauri installer strips exactly one path component.
   run("tar", "--no-xattrs", "-czf", archive, "-C", image, appName);
@@ -121,11 +160,23 @@ function bundle(stage) {
 }
 
 mkdirSync(output, { recursive: true });
-if (readdirSync(output).length > 0) throw new Error(`Expected an empty output directory: ${output}`);
+if (readdirSync(output).length > 0)
+  throw new Error(`Expected an empty output directory: ${output}`);
 checkMachO(resolve(binary));
 if (!values.engine) {
-  run("dotnet", "publish", "Engine/NativeUmm.Cli/NativeUmm.Cli.csproj", "-c", "Release", "-r", rid,
-    "-o", engineDir, `-p:AppleMinOSVersion=${minimum}`, `-p:SupportedOSPlatformVersion=${minimum}`);
+  run(
+    "dotnet",
+    "publish",
+    "Engine/NativeUmm.Cli/NativeUmm.Cli.csproj",
+    "-c",
+    "Release",
+    "-r",
+    rid,
+    "-o",
+    engineDir,
+    `-p:AppleMinOSVersion=${minimum}`,
+    `-p:SupportedOSPlatformVersion=${minimum}`,
+  );
 }
 checkMachO(engine);
 const stage = mkdtempSync(join(output, ".stage-"));

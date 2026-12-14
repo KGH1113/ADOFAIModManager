@@ -1,13 +1,17 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import {
+  assembleRelease,
+  createGpuiManifest,
   createManifest,
   LAST_APPIMAGE_VERSION,
   linuxBundles,
   selectArtifacts,
   validateVersions,
 } from "./prepare-update-release.mjs";
-import { verifyManifest } from "./verify-update-release.mjs";
+import { verifyGpuiManifest, verifyManifest } from "./verify-update-release.mjs";
 
 const files = [
   "update-aarch64-apple-darwin/macos/ADOFAI Mod Manager.app.tar.gz",
@@ -109,10 +113,6 @@ describe("update release manifest", () => {
     expect(linuxBundles("0.2.7")).toBe("deb,rpm");
     expect(linuxBundles("0.10.0")).toBe("deb,rpm");
   });
-  it("tells AppImage users the same last version the release ships", () => {
-    const source = readFileSync("frontend/src/components/updates/appimage-migration.tsx", "utf8");
-    expect(source).toContain(`LAST_APPIMAGE_VERSION = "${LAST_APPIMAGE_VERSION}"`);
-  });
   it("rejects partial releases, duplicate artifacts, empty signatures and mismatched tags", () => {
     expect(() =>
       createManifest("0.3.0", "v0.3.0", "a/b", files.slice(2), () => signature),
@@ -156,9 +156,97 @@ describe("update release manifest", () => {
       "signed version for darwin-aarch64",
     );
   });
-  it("checks the repository version against the release tag", () => {
-    const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+  it("checks the repository version against the release tag", async () => {
+    const workspace = Bun.file("Cargo.toml");
+    const version = (await workspace.exists())
+      ? Bun.TOML.parse(await workspace.text()).workspace.package.version
+      : Bun.TOML.parse(await Bun.file("crates/amm-update/Cargo.toml").text()).package.version;
     expect(validateVersions(process.cwd(), `v${version}`)).toBe(version);
     expect(() => validateVersions(process.cwd(), "v999.0.0")).toThrow();
+  });
+});
+
+const gpuiFiles = [
+  ...files,
+  "update-aarch64-apple-darwin/AMM_aarch64.dmg",
+  "update-aarch64-apple-darwin/AMM_aarch64.dmg.sig",
+  "update-x86_64-apple-darwin/AMM_x64.dmg",
+  "update-x86_64-apple-darwin/AMM_x64.dmg.sig",
+].map((path) =>
+  path.replace(
+    "macos/ADOFAI Mod Manager.app",
+    path.includes("aarch64") ? "AMM_aarch64.app" : "AMM_x64.app",
+  ),
+);
+
+function gpui(inputs = gpuiFiles, sign = () => signature, readBytes = () => Buffer.from("abc")) {
+  return createGpuiManifest("0.3.0", "v0.3.0", "owner/repo", inputs, sign, readBytes);
+}
+
+describe("GPUI and bridge release", () => {
+  it("selects an exact os, arch and format and unwraps Tauri's signatures", () => {
+    const manifest = gpui();
+    expect(manifest.schema_version).toBe(1);
+    expect(manifest.assets.map(({ os, arch, format }) => [os, arch, format])).toEqual([
+      ["macos", "aarch64", "dmg"],
+      ["macos", "x86_64", "dmg"],
+      ["windows", "x86_64", "nsis"],
+      ["linux", "x86_64", "deb"],
+      ["linux", "x86_64", "rpm"],
+    ]);
+    expect(manifest.assets[0]).toMatchObject({
+      name: "AMM_aarch64.dmg",
+      size: 3,
+      signature: Buffer.from(signature, "base64").toString(),
+      sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      url: "https://github.com/owner/repo/releases/download/v0.3.0/AMM_aarch64.dmg",
+    });
+  });
+  it("fails closed on missing, empty, duplicate or wrongly signed packages", () => {
+    expect(() => gpui(gpuiFiles.slice(0, -1))).toThrow("darwin-x86_64");
+    expect(() => gpui([...gpuiFiles, ...gpuiFiles.slice(-2)])).toThrow("darwin-x86_64");
+    expect(() => gpui(gpuiFiles, () => signatureWithComment("version:0.2.6"))).toThrow(
+      "signed version",
+    );
+    expect(() => gpui(gpuiFiles, undefined, () => Buffer.alloc(0))).toThrow("Empty");
+  });
+  it("assembles both manifests from a full build and checks uploaded sizes and sidecars", () => {
+    const dir = mkdtempSync(join(tmpdir(), "amm-release-"));
+    try {
+      const input = join(dir, "in"),
+        output = join(dir, "out");
+      for (const path of gpuiFiles) {
+        mkdirSync(dirname(join(input, path)), { recursive: true });
+        writeFileSync(join(input, path), path.endsWith(".sig") ? signature : "abc");
+      }
+      assembleRelease("0.3.0", "v0.3.0", "owner/repo", input, output, "notes");
+      const parse = (name) => JSON.parse(readFileSync(join(output, name), "utf8"));
+      const latest = parse("latest.json"),
+        manifest = parse("gpui.json");
+      expect(latest.notes).toBe(manifest.notes);
+      expect(latest.pub_date).toBe(manifest.published_at);
+      expect(latest.platforms["darwin-aarch64"].url).toEndWith("/AMM_aarch64.app.tar.gz");
+      expect(latest.platforms["windows-x86_64"].url).toBe(manifest.assets[2].url);
+      expect(latest.platforms["linux-x86_64"]).toBeUndefined();
+      expect(readdirSync(output)).toHaveLength(9);
+      const assets = readdirSync(output).map((name) => ({
+        name,
+        state: "uploaded",
+        size: 3,
+        url: `https://github.com/owner/repo/releases/download/untagged-test/${name}`,
+      }));
+      const release = { tagName: "v0.3.0", isDraft: true, assets };
+      expect(verifyManifest(latest, release)).toBe(5);
+      expect(() => verifyGpuiManifest(manifest, release)).toThrow("gpui.json.minisig");
+      assets.push({ name: "gpui.json.minisig", size: 100, state: "uploaded" });
+      expect(verifyGpuiManifest(manifest, release)).toBe(5);
+      expect(() =>
+        verifyGpuiManifest({ ...manifest, assets: manifest.assets.slice(1) }, release),
+      ).toThrow("Missing GPUI");
+      assets.find(({ name }) => name.endsWith("dmg")).size = 4;
+      expect(() => verifyGpuiManifest(manifest, release)).toThrow("metadata mismatch");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
