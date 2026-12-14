@@ -4,6 +4,7 @@ pub mod shell;
 mod sidebar;
 mod status;
 pub mod ui;
+mod updates;
 
 use amm_core::settings::{Locale, Settings};
 use gpui::{App, AppContext, Application};
@@ -29,6 +30,14 @@ fn settings_path() -> anyhow::Result<PathBuf> {
         .ok_or_else(|| anyhow::anyhow!("Could not locate the OS configuration directory"))
 }
 
+fn preview_enabled() -> bool {
+    #[cfg(debug_assertions)]
+    if updates::preview().is_some() || pages::catalog::preview::name().is_some() {
+        return true;
+    }
+    pages::preview_enabled()
+}
+
 pub fn run() -> anyhow::Result<()> {
     let path = settings_path()?;
     let files = platform::archives(std::env::args_os().skip(1).map(PathBuf::from));
@@ -39,12 +48,13 @@ pub fn run() -> anyhow::Result<()> {
     // Must precede GPUI, including any startup update check or prompt.
     let runtime = tokio::runtime::Runtime::new()?;
     let prefs = Settings::load_or_import(&path, || {
-        if pages::preview_enabled() {
+        if preview_enabled() {
             return true;
         }
         runtime.block_on(status::existing_installation())
     });
     let locale = Locale::new(&prefs.language);
+    updates::prepare();
     let handle = runtime.handle().clone();
     let app = Application::new().with_assets(ui::Assets);
     let (tx, rx) = mpsc::channel();

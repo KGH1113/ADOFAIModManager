@@ -4,6 +4,7 @@ use crate::{
     platform::{self, Instance, window::Constraints},
     sidebar::Launch,
     ui::{self, theme::*},
+    updates,
 };
 use amm_core::{
     Runtime,
@@ -45,6 +46,7 @@ pub struct Shell {
     pub mods: pages::mods::State,
     pub logs: pages::logs::State,
     pub settings: pages::settings::State,
+    pub(crate) updates: updates::State,
     pub onboarding: pages::onboarding::State,
     focus: FocusHandle,
     bounds: Constraints,
@@ -63,13 +65,17 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
-        let preview = pages::preview_enabled();
+        let demo = updates::preview();
+        let preview = crate::preview_enabled();
+        let backend = Arc::default();
+        let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
         let mut shell = Self {
+            updates,
             prefs,
             locale,
             settings_file,
             io,
-            backend: Arc::default(),
+            backend,
             status: Value::Null,
             status_error: None,
             status_task: None,
@@ -80,7 +86,10 @@ impl Shell {
             page: Page::default(),
             compact: false,
             preview,
-            settings_open: false,
+            settings_open: demo.as_deref().is_some_and(|p| {
+                p.starts_with("61-")
+                    || matches!(p, "63-check-error" | "63-settings" | "64-settings")
+            }),
             onboarding_open: false,
             focus,
             bounds: Constraints::default(),
@@ -107,6 +116,8 @@ impl Shell {
         if !shell.preview || shell.status.is_null() {
             shell.refresh(cx);
         }
+        #[cfg(debug_assertions)]
+        pages::catalog::preview::init(&mut shell, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -138,6 +149,7 @@ impl Shell {
 
     pub fn save_preferences(&mut self, cx: &mut Context<Self>) {
         self.locale = Locale::new(&self.prefs.language);
+        self.updates.sync(&self.locale, &self.prefs, cx);
         if let Err(err) = self.prefs.save(&self.settings_file) {
             eprintln!("Settings: {err}");
             self.notify_user("operation.failed", "operation.retry", cx);
@@ -149,7 +161,11 @@ impl Shell {
     }
     /// One gate for page shortcuts and background ZIP queue dispatch.
     pub(crate) fn modal_open(&self) -> bool {
-        self.mods.modal() || self.settings_open || self.launch.confirm || self.installation.modal()
+        self.updates.migration_open
+            || self.mods.modal()
+            || self.settings_open
+            || self.launch.confirm
+            || self.installation.modal()
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.installation.navigating();
@@ -157,6 +173,9 @@ impl Shell {
             self.logs.invalidate();
         }
         self.page = page;
+        if page == Page::Catalog {
+            pages::catalog::enter(self, cx);
+        }
         self.launch.popover = false;
         cx.notify();
     }
@@ -200,7 +219,7 @@ impl Shell {
         future: impl Future<Output = Result<T, String>> + Send + 'static,
         done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
     ) -> bool {
-        if self.locked() || self.preview {
+        if self.locked() || self.preview || self.updates.blocking(cx) {
             return false;
         }
         self.busy = Some(label);
@@ -279,6 +298,19 @@ impl Shell {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke.key;
         let m = event.keystroke.modifiers;
+        if self.updates.blocking(cx) || self.updates.migration_open {
+            if key == "escape" {
+                if self.updates.blocking(cx) {
+                    self.updates.defer(cx);
+                } else {
+                    self.updates.migration_open = false;
+                    cx.notify();
+                }
+            }
+            if !matches!(key.as_str(), "w" | "q") {
+                return;
+            }
+        }
         if key == "escape" {
             // Match the visible overlay, never dismiss the one behind it.
             if self.mods.modal() {
@@ -321,7 +353,10 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.installation_tick(window, cx);
-        pages::mods::sync(self, cx);
+        if !self.updates.blocking(cx) {
+            pages::mods::sync(self, cx);
+        }
+        updates::sync_busy(self, cx);
         let mut root = div()
             .id("root")
             .track_focus(&self.focus)
@@ -340,6 +375,9 @@ impl Render for Shell {
             .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
                 s.enqueue(platform::archives(files.paths().to_vec()), cx)
             }));
+        if self.updates.blocking(cx) {
+            return root.child(updates::blocking(self, window, cx));
+        }
         // Keep a single feedback row. Overlays and onboarding have no workspace slot.
         let mut notice = self.notice.as_ref().map(|(title, message)| {
             row()
@@ -401,6 +439,7 @@ impl Render for Shell {
                     }),
             );
         }
+        root = root.children(updates::banner(self, cx));
         if self.launch.popover && self.option_warning() {
             root = root.child(self.launch_note(cx));
         }
@@ -413,6 +452,9 @@ impl Render for Shell {
         }
         if let Some(notice) = notice {
             root = root.child(notice.absolute().bottom_0().left_0().right_0());
+        }
+        if self.updates.migration_open {
+            root = root.child(updates::migration(self, cx));
         }
         root
     }

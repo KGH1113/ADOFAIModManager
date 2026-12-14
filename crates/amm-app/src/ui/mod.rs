@@ -300,11 +300,20 @@ pub fn select(
     on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
     let open = window.use_keyed_state(id, cx, |_, _| false);
+    let keyboard = window.use_keyed_state((id, 0_usize), cx, |_, cx| (cx.focus_handle(), selected));
+    let (focus, cursor) = keyboard.read(cx).clone();
+    let len = labels.len();
+    let change = Rc::new(on_change);
+    let choose = change.clone();
+    let keys = keyboard.clone();
+    let menu = open.clone();
     let toggle = open.clone();
     let active = *open.read(cx);
     let value = labels.get(selected).cloned().unwrap_or_default();
     let mut trigger = row()
         .id(id)
+        .track_focus(&focus)
+        .tab_stop(true)
         .w(u(width))
         .h(u(38.))
         .px(u(12.))
@@ -318,7 +327,42 @@ pub fn select(
         .cursor_pointer()
         .child(div().min_w_0().truncate().child(value))
         .child(icon("down", 16., MUTED))
-        .on_click(move |_, _, cx| {
+        .on_key_down(move |event, w, cx| {
+            let key = event.keystroke.key.as_str();
+            match key {
+                "up" | "down" if active && len > 0 => {
+                    let next = if key == "down" {
+                        cursor + 1
+                    } else {
+                        cursor + len - 1
+                    };
+                    keys.update(cx, |state, cx| {
+                        state.1 = next % len;
+                        cx.notify()
+                    });
+                }
+                "enter" | "space" | "up" | "down" => {
+                    if active && cursor < len {
+                        choose(cursor, w, cx);
+                    } else {
+                        keys.update(cx, |state, _| state.1 = selected);
+                    }
+                    menu.update(cx, |v, cx| {
+                        *v = !active;
+                        cx.notify()
+                    });
+                }
+                "escape" if active => menu.update(cx, |v, cx| {
+                    *v = false;
+                    cx.notify()
+                }),
+                _ => return,
+            }
+            cx.stop_propagation();
+        })
+        .on_click(move |_, w, cx| {
+            w.focus(&focus);
+            keyboard.update(cx, |state, _| state.1 = selected);
             toggle.update(cx, |value, cx| {
                 *value = !active;
                 cx.notify()
@@ -326,7 +370,6 @@ pub fn select(
         });
     if active {
         let close = open.clone();
-        let change = Rc::new(on_change);
         let options = scroll_area("choices").max_h(u(228.)).h_auto().children(
             labels.into_iter().enumerate().map(|(idx, label)| {
                 let change = change.clone();
@@ -339,6 +382,7 @@ pub fn select(
                     .rounded(u(6.))
                     .px(u(8.))
                     .h(u(32.))
+                    .when(cursor == idx, |e| e.bg(rgb(ACCENT)))
                     .hover(|s| s.bg(rgb(ACCENT)))
                     .child(div().min_w_0().truncate().child(label))
                     .when(selected, |e| e.child(icon("check", 16., PRIMARY)))
