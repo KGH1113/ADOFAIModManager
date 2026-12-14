@@ -100,6 +100,49 @@ class Fixture {
     for ($i = 0; $i -lt 50 -and !(Test-Path "$dest\args.txt"); $i++) { Start-Sleep -Milliseconds 100 }
     Assert-Equal ([IO.File]::ReadAllText("$dest\args.txt").Trim()) "$root\$korean" 'bridge relaunch arguments'
     Write-Output 'Passed fresh /S and Tauri passive relaunch'
+
+    # Tauri takeover, a fresh handler, and a later user change. Never use
+    # the real .zip or UserChoice keys, including when running on ROY.
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($case in 'self', 'other', 'changed', 'fresh') {
+        Reset-Product
+        $dest = "$root\$korean $case"
+        $zip = "$classes\.zip"
+        $progId = 'UMM Mod Archive'
+        New-Item -Path $zip -Force | Out-Null
+        if ($case -eq 'fresh') {
+            Set-Item -Path $zip -Value 'OtherZip'
+        } else {
+            Set-Item -Path $zip -Value $progId
+            $backup = if ($case -eq 'self') { $progId } else { 'OtherZip' }
+            Set-ItemProperty $zip 'UMM Mod Archive_backup' $backup
+        }
+        $desktop = $shell.CreateShortcut("$root\Desktop.lnk")
+        $desktop.TargetPath = "$dest\$exe"
+        $desktop.Save()
+        Invoke-Setup $installer "/S /UPDATE /D=$dest"
+        Assert-Equal (Get-Item $zip).GetValue('') $progId 'association'
+        if ($case -eq 'changed') {
+            Set-Item -Path $zip -Value 'NewZip'
+            foreach ($name in 'Desktop', 'Menu') {
+                $link = $shell.CreateShortcut("$root\$name.lnk")
+                $link.TargetPath = "$env:WINDIR\System32\notepad.exe"
+                $link.Save()
+            }
+        }
+        Invoke-Setup "$dest\uninstall.exe" '/S'
+        for ($i = 0; $i -lt 100 -and (Test-Path $uninstall); $i++) { Start-Sleep -Milliseconds 100 }
+        Assert-Equal (Test-Path $uninstall) $false 'uninstaller registration'
+        Assert-Equal (Test-Path "$classes\$progId") $false 'stale class'
+        $expected = switch ($case) { 'self' { '' } 'changed' { 'NewZip' } default { 'OtherZip' } }
+        Assert-Equal ([string](Get-Item $zip).GetValue('')) $expected "zip after $case"
+        foreach ($name in 'Desktop', 'Menu') {
+            $path = "$root\$name.lnk"
+            Assert-Equal (Test-Path $path) ($case -eq 'changed') "$name ownership"
+            if (Test-Path $path) { Remove-Item $path }
+        }
+    }
+    Write-Output 'Passed ZIP restoration and shortcut ownership'
 } finally {
     if (Test-Path $base) { Remove-Item -Recurse -Force $base }
     if (Test-Path $root) { Remove-Item -Recurse -Force $root }
