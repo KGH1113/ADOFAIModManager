@@ -26,7 +26,7 @@ pub struct AppUpdates {
     channel: Option<Channel>,
     updater: Option<Entity<Updater>>,
     observation: Option<Subscription>,
-    deadline: Option<Task<()>>,
+    deadline: Option<(Instant, Task<()>)>,
     periodic: Option<Task<()>>,
 }
 
@@ -145,22 +145,27 @@ impl AppUpdates {
     fn schedule(&mut self, cx: &mut Context<Self>) {
         self.periodic = None;
         if self.view().automatic && self.view().can_check() {
-            let delay = self.state.due_in(Instant::now());
+            let now = Instant::now();
+            let due = now + self.state.due_in(now);
             self.periodic = Some(cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(delay).await;
+                gpui::Timer::at(due).await;
                 let _ = this.update(cx, |this, cx| this.wake(cx));
             }));
         }
     }
 
     fn set_deadline(&mut self, duration: Duration, cx: &mut Context<Self>) {
-        self.deadline = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(duration).await;
+        // A relative dispatch_after timer can be coalesced by macOS.
+        // Also reject results queued after this deadline on a busy UI thread.
+        let at = Instant::now() + duration;
+        let task = cx.spawn(async move |this, cx| {
+            gpui::Timer::at(at).await;
             let _ = this.update(cx, |this, cx| {
                 let effect = this.state.timeout();
                 this.apply(effect, cx);
             });
-        }));
+        });
+        self.deadline = Some((at, task));
     }
 
     fn start_attempt(&mut self, cx: &mut Context<Self>) -> gpui_updater::Result<()> {
@@ -171,12 +176,19 @@ impl AppUpdates {
         let updater = cx.new(|cx| Updater::with_driver(driver, cx));
         self.observation = Some(cx.observe(&updater, |this, updater, cx| {
             let updater = updater.read(cx);
-            let effect = this.state.observe(updater.status(), updater.available());
+            let effect = if this
+                .deadline
+                .as_ref()
+                .is_some_and(|(at, _)| Instant::now() >= *at)
+            {
+                this.state.timeout()
+            } else {
+                this.state.observe(updater.status(), updater.available())
+            };
             this.apply(effect, cx);
         }));
         updater.update(cx, |updater, cx| updater.check(cx));
         self.updater = Some(updater);
-        self.set_deadline(CHECK_TIMEOUT, cx);
         Ok(())
     }
 
@@ -184,12 +196,14 @@ impl AppUpdates {
         match effect {
             Effect::Check => {
                 self.periodic = None;
+                self.set_deadline(CHECK_TIMEOUT, cx);
                 if let Err(error) = self.start_attempt(cx) {
                     self.state
                         .observe(&UpdateStatus::Errored(error.into()), None);
                 }
             }
             Effect::Download => {
+                self.set_deadline(DOWNLOAD_TIMEOUT, cx);
                 if let Some(updater) = &self.updater {
                     updater.update(cx, |updater, _| {
                         let release = updater.available().expect("Found has a release").clone();
@@ -198,7 +212,6 @@ impl AppUpdates {
                             .expect("AMM driver")
                             .download(release);
                     });
-                    self.set_deadline(DOWNLOAD_TIMEOUT, cx);
                 }
             }
             Effect::Install | Effect::Restart | Effect::Cancel => {
