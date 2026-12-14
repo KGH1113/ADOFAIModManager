@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 pub enum LinuxPackage {
     Deb,
     Rpm,
+    AppImage,
 }
 
 pub struct AppUpdates {
@@ -42,6 +43,15 @@ impl AppUpdates {
         cx: &mut Context<Self>,
     ) -> Self {
         let channel = Channel::for_build(linux);
+        #[cfg(feature = "test-updates")]
+        if std::env::var_os("AMM_PACKAGE_DIAGNOSTICS").is_some() {
+            eprintln!(
+                "AMM pid={} version={running} executable={:?} package={linux:?} updates={}",
+                std::process::id(),
+                std::env::current_exe(),
+                channel.is_some()
+            );
+        }
         let state = State::new(
             running,
             language.into(),

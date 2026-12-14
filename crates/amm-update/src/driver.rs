@@ -26,6 +26,7 @@ fn format_for(os: &str, arch: &str, linux: Option<LinuxPackage>) -> Option<&'sta
         ("windows", "x86_64", _) => Some("nsis"),
         ("linux", "x86_64", Some(LinuxPackage::Deb)) => Some("deb"),
         ("linux", "x86_64", Some(LinuxPackage::Rpm)) => Some("rpm"),
+        ("linux", "x86_64", Some(LinuxPackage::AppImage)) => Some("appimage"),
         _ => None,
     }
 }
@@ -86,14 +87,10 @@ impl Channel {
             .minisign_public_key(&self.key)
             .verification(Verification::Strict)
             .version_binding(VersionBinding::Required)
-            .code_signing(if cfg!(target_os = "macos") {
-                CodeSigning::Off
-            } else {
-                CodeSigning::MatchInstalled
-            });
+            .code_signing(CodeSigning::Off);
         // The package manager (or NSIS), not the app, writes to the final
         // destination. Probe write access only to our private staging area.
-        let config = if cfg!(target_os = "linux") {
+        let config = if self.needs_admin() || self.format == "nsis" {
             config.install_root(dir.path().join("package"))
         } else {
             config
@@ -102,12 +99,7 @@ impl Channel {
     }
 
     fn validate(&self, release: &Release) -> Result<()> {
-        let suffix = if self.format == "nsis" {
-            "exe"
-        } else {
-            self.format
-        };
-        if !release.asset.name.ends_with(&format!(".{suffix}"))
+        if !asset_matches(self.format, &release.asset.name)
             || release.asset.size == 0
             || release.signature.is_none()
         {
@@ -118,6 +110,15 @@ impl Channel {
             return Err(Error::InsecureUrl(release.asset.url.clone()));
         }
         Ok(())
+    }
+}
+
+fn asset_matches(format: &str, name: &str) -> bool {
+    match format {
+        "nsis" => name.ends_with("-setup.exe"),
+        "appimage" => name.ends_with(".AppImage"),
+        "dmg" | "deb" | "rpm" => name.ends_with(&format!(".{format}")),
+        _ => false,
     }
 }
 
@@ -165,12 +166,16 @@ impl Job {
                 .ok_or_else(|| Error::VerificationRequired("missing sha256".into()))?,
         )?;
         #[cfg(target_os = "linux")]
-        crate::linux::install(
-            self.channel
-                .linux
-                .ok_or(Error::UnsupportedPlatform("linux"))?,
-            artifact.path(),
-        )?;
+        match self
+            .channel
+            .linux
+            .ok_or(Error::UnsupportedPlatform("linux"))?
+        {
+            LinuxPackage::AppImage => {
+                self.engine.install(artifact)?;
+            }
+            package => crate::linux::install(package, artifact.path())?,
+        }
         #[cfg(target_os = "windows")]
         std::process::Command::new(artifact.path())
             .args(["/P", "/UPDATE", "/R"])
@@ -194,6 +199,10 @@ pub(super) struct Driver {
 impl Driver {
     pub(super) fn new(channel: Channel, version: Version, cx: &App) -> Result<Self> {
         let restart_path = gpui_updater::current_install_root()?;
+        #[cfg(target_os = "linux")]
+        if channel.linux == Some(LinuxPackage::AppImage) && !LinuxPackage::mounted_appimage() {
+            return Err(Error::Location("expected a mounted AppImage".into()));
+        }
         if cfg!(target_os = "macos") && !restart_path.extension().is_some_and(|ext| ext == "app") {
             return Err(Error::Location("expected a macOS app bundle".into()));
         }
@@ -277,6 +286,24 @@ impl UpdateDriver for Driver {
                     if cfg!(target_os = "windows") {
                         // NSIS /R relaunches after it has replaced all resources.
                         cx.quit();
+                    } else if cfg!(target_os = "linux") {
+                        // GPUI 0.2.2 interpolates the path into shell source. Pass
+                        // it as an argument instead, including spaces in AppImage paths.
+                        if std::process::Command::new("/bin/sh")
+                            .args([
+                                "-c",
+                                r#"while kill -0 "$1" 2>/dev/null; do sleep 0.1; done; exec "$2""#,
+                                "amm-restart",
+                            ])
+                            .arg(std::process::id().to_string())
+                            .arg(path)
+                            .env_remove("APPIMAGE")
+                            .env_remove("APPDIR")
+                            .spawn()
+                            .is_ok()
+                        {
+                            cx.quit();
+                        }
                     } else {
                         cx.set_restart_path(path);
                         cx.restart();
@@ -309,6 +336,15 @@ mod tests {
             format_for("linux", "x86_64", Some(LinuxPackage::Rpm)),
             Some("rpm")
         );
+        assert_eq!(
+            format_for("linux", "x86_64", Some(LinuxPackage::AppImage)),
+            Some("appimage")
+        );
+        assert!(asset_matches("appimage", "AMM.AppImage"));
+        assert!(!asset_matches("deb", "AMM.AppImage"));
+        assert!(!asset_matches("rpm", "AMM.deb"));
+        assert!(asset_matches("nsis", "AMM-setup.exe"));
+        assert!(!asset_matches("nsis", "bare.exe"));
         assert_eq!(format_for("linux", "x86_64", None), None);
         assert_eq!(
             format_for("linux", "aarch64", Some(LinuxPackage::Deb)),

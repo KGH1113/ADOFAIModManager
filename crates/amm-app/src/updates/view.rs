@@ -199,7 +199,8 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
             .child(muted(message(s, d.status, d.version.as_deref())))
             .when(d.phase != Phase::Installing, |e| e.child(later(s, cx)))
     };
-    body.child(
+    #[cfg(target_os = "macos")]
+    let body = body.child(
         div()
             .absolute()
             .top_0()
@@ -209,7 +210,8 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
             .on_mouse_down(MouseButton::Left, |_, w, _| {
                 platform::window::move_window(w)
             }),
-    )
+    );
+    body
 }
 
 pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {

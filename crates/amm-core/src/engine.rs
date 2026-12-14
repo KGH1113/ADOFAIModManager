@@ -96,12 +96,21 @@ fn engine_executable() -> Result<PathBuf, String> {
     Ok(executable)
 }
 
+fn payload_dir(dir: &std::path::Path, os: &str) -> PathBuf {
+    let sibling = dir.join("UMMPayload");
+    if sibling.is_dir() {
+        return sibling;
+    }
+    match os {
+        "macos" => dir.join("../Resources/UMMPayload"),
+        "linux" => dir.join("../lib/ADOFAI Mod Manager/UMMPayload"),
+        _ => sibling,
+    }
+}
+
 fn request_body(request: EngineRequest, downloaded: Option<PathBuf>) -> Result<Value, String> {
     let dir = engine_executable()?.parent().unwrap().to_path_buf();
-    let mut payload = dir.join("UMMPayload");
-    if !payload.is_dir() && cfg!(target_os = "macos") {
-        payload = dir.join("../Resources/UMMPayload");
-    }
+    let payload = payload_dir(&dir, std::env::consts::OS);
     Ok(serde_json::json!({
         "protocolVersion": 1, "action": request.action,
         "gamePath": request.game_path, "payloadDir": payload,
@@ -251,6 +260,21 @@ mod tests {
             assert_eq!(request.key_viewer_style, Some(style));
             assert_eq!(request.key_bindings.unwrap().len(), style as usize);
         }
+    }
+
+    #[test]
+    fn linux_payload_prefers_sibling_then_packaged_resources() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("bin");
+        let packaged = root.path().join("lib/ADOFAI Mod Manager/UMMPayload");
+        std::fs::create_dir(&bin).unwrap();
+        std::fs::create_dir_all(&packaged).unwrap();
+        assert_eq!(
+            payload_dir(&bin, "linux").canonicalize().unwrap(),
+            packaged.canonicalize().unwrap()
+        );
+        std::fs::create_dir(bin.join("UMMPayload")).unwrap();
+        assert_eq!(payload_dir(&bin, "linux"), bin.join("UMMPayload"));
     }
 
     #[test]
