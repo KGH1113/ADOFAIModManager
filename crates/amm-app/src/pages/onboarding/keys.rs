@@ -24,6 +24,9 @@ pub(super) struct Editor {
     pub selected: Option<usize>,
     path: Option<String>,
     hands: hands::Motion,
+    shortcut_caps: [motion::Tween; 4],
+    hover_caps: [motion::Tween; 16],
+    selected_caps: [motion::Tween; 16],
     pulse: Option<Instant>,
 }
 impl Editor {
@@ -515,6 +518,7 @@ pub(super) fn shortcut(
         }));
     for (i, &label) in labels.iter().enumerate() {
         let pressed = binding::shortcut_pressed(time, listening, i + 1 < labels.len());
+        let tint = ed.shortcut_caps[i].sample(pressed, 100., s.onboarding.reduced, w);
         if i > 0 {
             caps = caps.child(muted("+").text_size(u(18.)))
         }
@@ -534,9 +538,9 @@ pub(super) fn shortcut(
                     el.group_hover("shortcut", |st| st.border_color(rgb(PRIMARY)))
                 })
                 .when(listening || pressed, |el| el.border_color(rgb(PRIMARY)))
-                .when(pressed, |el| {
-                    el.top(u(4.)).bg(rgb(PRIMARY)).text_color(rgb(PRIMARY_TEXT))
-                })
+                .bg(motion::mix(rgb(CARD), rgb(PRIMARY), tint))
+                .text_color(motion::mix(rgb(FOREGROUND), rgb(PRIMARY_TEXT), tint))
+                .when(pressed, |el| el.top(u(4.)))
                 .child(label.to_owned()),
         );
     }
@@ -803,15 +807,17 @@ fn board(
             } else {
                 (width * 0.03).clamp(13., 18.)
             };
+            let ed = &s.onboarding.keys;
+            let raised =
+                ed.hover_caps[slot].sample(hover && !selected, 150., s.onboarding.reduced, w);
+            let lowered = ed.selected_caps[slot].sample(selected, 150., s.onboarding.reduced, w);
             let delta = if s.onboarding.reduced {
                 0.
-            } else if selected {
-                2.
-            } else if hover {
-                -2.
             } else {
-                0.
+                2. * (lowered - raised)
             };
+            let border = motion::mix(rgba(INPUT), rgba(0xb8e48066), raised);
+            let background = motion::mix(rgb(CARD), rgb(ACCENT), raised);
             row()
                 .id(("key-slot", slot))
                 .absolute()
@@ -823,20 +829,8 @@ fn board(
                 .rounded(u((width * 0.014).clamp(6., 9.)))
                 .border_1()
                 .border_b(u(3.))
-                .border_color(if selected {
-                    rgb(PRIMARY)
-                } else if hover {
-                    rgba(0xb8e48066)
-                } else {
-                    rgba(INPUT)
-                })
-                .bg(rgb(if selected {
-                    0x22291c
-                } else if hover {
-                    ACCENT
-                } else {
-                    CARD
-                }))
+                .border_color(motion::mix(border, rgb(PRIMARY), lowered))
+                .bg(motion::mix(background, rgb(0x22291c), lowered))
                 .text_size(u(font))
                 .line_height(u(font * 1.15))
                 .font_weight(FontWeight::SEMIBOLD)

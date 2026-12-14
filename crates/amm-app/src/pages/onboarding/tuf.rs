@@ -16,6 +16,8 @@ pub(super) struct Slides {
     focus: Focus,
     change: Option<(Slide, Difficulty, Instant)>,
     emblem: Option<Instant>,
+    modes: [motion::Tween; 3],
+    tiers: [motion::Tween; 3],
 }
 fn move_slide(s: &mut Shell, event: Navigation, cx: &mut Context<Shell>) {
     if s.locked() {
@@ -134,8 +136,16 @@ fn link(s: &Shell, key: &str, link: Link, cx: &Context<Shell>) -> Stateful<Div> 
     )
     .child(icon("external", 18., FOREGROUND))
 }
-fn chevron(s: &Shell, slide: Slide, next: bool, width: f32, cx: &Context<Shell>) -> Stateful<Div> {
+fn chevron(
+    s: &Shell,
+    slide: Slide,
+    next: bool,
+    width: f32,
+    w: &Window,
+    cx: &Context<Shell>,
+) -> Stateful<Div> {
     let enabled = !s.locked() && (next || slide != Slide::Home);
+    let amount = s.onboarding.hover[next as usize].amount(160., false, s.onboarding.reduced, w);
     let fg = if next { BRAND_TEXT } else { FOREGROUND };
     let key = if !next {
         "previousAction"
@@ -164,7 +174,19 @@ fn chevron(s: &Shell, slide: Slide, next: bool, width: f32, cx: &Context<Shell>)
             enabled,
             |el| {
                 el.cursor_pointer()
-                    .hover(|st| st.border_color(rgb(BRAND_TEXT)))
+                    .relative()
+                    .top(u(-2. * amount))
+                    .on_hover(motion::track(next as usize, 160., cx))
+                    .bg(motion::mix(
+                        rgb(if next { 0x22291c } else { ACCENT }),
+                        rgb(POPOVER),
+                        amount,
+                    ))
+                    .border_color(motion::mix(
+                        rgba(if next { 0xb8e48044 } else { INPUT }),
+                        rgb(BRAND_TEXT),
+                        amount,
+                    ))
                     .active(|st| st.opacity(0.75))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         move_slide(
@@ -454,7 +476,7 @@ pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> Any
             row()
                 .w_full()
                 .gap(u(gap))
-                .child(chevron(s, current, false, side, cx))
+                .child(chevron(s, current, false, side, w, cx))
                 .child(
                     div()
                         .relative()
@@ -474,7 +496,7 @@ pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> Any
                                 .child(body),
                         ),
                 )
-                .child(chevron(s, current, true, side, cx)),
+                .child(chevron(s, current, true, side, w, cx)),
         )
         .into_any_element()
 }
@@ -487,7 +509,7 @@ fn emblem(name: &str, size: f32) -> impl IntoElement {
         .size(u(size))
         .object_fit(ObjectFit::Contain)
 }
-fn modes(s: &Shell, d: &Difficulty, cx: &Context<Shell>) -> Div {
+fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
     row().gap(u(8.)).children(
         [
             (Mode::Main, "main"),
@@ -497,6 +519,8 @@ fn modes(s: &Shell, d: &Difficulty, cx: &Context<Shell>) -> Div {
         .into_iter()
         .map(|(mode, key)| {
             let on = d.mode() == mode;
+            let amount =
+                s.onboarding.tuf.modes[mode as usize].sample(on, 160., s.onboarding.reduced, w);
             row()
                 .id(key)
                 .flex_1()
@@ -505,8 +529,8 @@ fn modes(s: &Shell, d: &Difficulty, cx: &Context<Shell>) -> Div {
                 .gap(u(10.))
                 .rounded(u(8.))
                 .border_1()
-                .border_color(rgba(if on { 0xb8e48044 } else { INPUT }))
-                .bg(rgb(if on { 0x22291c } else { BACKGROUND }))
+                .border_color(motion::mix(rgba(INPUT), rgba(0xb8e48044), amount))
+                .bg(motion::mix(rgb(BACKGROUND), rgb(0x22291c), amount))
                 .when(on && s.onboarding.tuf.focus == Focus::Tabs, |el| {
                     el.border_color(rgb(RING))
                 })
@@ -577,13 +601,15 @@ fn special(s: &Shell, name: &str, cx: &Context<Shell>) -> Div {
                 })),
         )
 }
-fn tiers(s: &Shell, d: &Difficulty, color: u32, cx: &Context<Shell>) -> Div {
+fn tiers(s: &Shell, d: &Difficulty, color: u32, w: &Window, cx: &Context<Shell>) -> Div {
     row()
         .justify_center()
         .gap(u(4.))
         .children(d.tiers().iter().map(|&tier| {
             let label = format!("{tier:?}");
             let on = d.icon().starts_with(&label);
+            let amount =
+                s.onboarding.tuf.tiers[tier as usize].sample(on, 180., s.onboarding.reduced, w);
             row()
                 .id(("tier", tier as usize))
                 .px(u(8.))
@@ -591,9 +617,9 @@ fn tiers(s: &Shell, d: &Difficulty, color: u32, cx: &Context<Shell>) -> Div {
                 .gap(u(6.))
                 .border_1()
                 .rounded(u(7.))
-                .border_color(rgba(if on { (color << 8) | 0x55 } else { 0 }))
-                .when(on, |e| e.bg(rgba((color << 8) | 0x12)))
-                .text_color(rgb(if on { color } else { MUTED }))
+                .border_color(motion::mix(rgba(0), rgba((color << 8) | 0x55), amount))
+                .bg(motion::mix(rgba(0), rgba((color << 8) | 0x12), amount))
+                .text_color(motion::mix(rgb(MUTED), rgb(color), amount))
                 .text_size(u(11.))
                 .child(heading(label.clone(), 15.))
                 .child(dt(s, &format!("{label}.name")))
@@ -735,7 +761,7 @@ fn difficulty(
     let workspace = column()
         .h_full()
         .w(u(left))
-        .when(!other, |e| e.child(tiers(s, d, color, cx)))
+        .when(!other, |e| e.child(tiers(s, d, color, w, cx)))
         .child(badge)
         .child(if other {
             special(s, &name, cx)
@@ -780,7 +806,7 @@ fn difficulty(
                         .flex_1(),
                 ),
         )
-        .child(modes(s, d, cx))
+        .child(modes(s, d, w, cx))
         .child(
             row()
                 .items_start()

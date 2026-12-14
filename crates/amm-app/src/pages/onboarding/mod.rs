@@ -9,6 +9,7 @@ mod scenes;
 pub(crate) use keys::modifiers;
 mod batch;
 mod media;
+mod motion;
 #[cfg(debug_assertions)]
 mod preview;
 mod recommendations;
@@ -35,6 +36,7 @@ use std::time::{Duration, Instant};
 pub struct State {
     flow: model::State,
     language: bool,
+    hover: [motion::Hover; 2],
     transition: Option<Box<Outgoing>>,
     alpha: alpha::Guide,
     keys: keys::Editor,
@@ -247,6 +249,7 @@ fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
         None
     };
     state.language = false;
+    state.hover = Default::default();
     state.details = false;
     state.keys.blur();
     state.keys.read = None;
@@ -477,11 +480,11 @@ fn scene(
 ) -> AnyElement {
     match s.onboarding.flow.step {
         Step::Welcome => scenes::welcome(s, area, cx),
-        Step::Experience => scenes::experience(s, area, cx),
+        Step::Experience => scenes::experience(s, area, window, cx),
         Step::Alpha => alpha::render(s, g, area, window, cx),
         Step::Installation => install::render(s, g, area, window, cx),
         Step::Ready => scenes::ready(s, g, area, cx),
-        Step::Route => scenes::route(s, g, area, cx),
+        Step::Route => scenes::route(s, g, area, window, cx),
         Step::Element => tour::render(s, g, area, window, cx),
         Step::ModSettings => keys::shortcut(s, g, area, window, cx),
         Step::ElementKeys | Step::KeyBindings => keys::render(s, g, area, window, cx),

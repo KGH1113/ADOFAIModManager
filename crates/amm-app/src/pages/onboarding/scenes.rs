@@ -22,7 +22,7 @@ pub(super) fn welcome(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn experience(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement {
+pub(super) fn experience(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> AnyElement {
     let c = s.compact;
     let choices = [
         ("returning", "puzzle", Event::Returning),
@@ -41,39 +41,62 @@ pub(super) fn experience(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement 
                 .flex()
                 .gap(u(16.))
                 .mt(u(if c { 16. } else { 28. }))
-                .children(choices.into_iter().map(|(name, glyph, event)| {
-                    let label = |key: &str| s.t(&format!("onboarding.{name}.{key}"));
-                    card()
-                        .id(name)
-                        .flex_1()
-                        .min_w_0()
-                        .p(u(if c { 20. } else { 24. }))
-                        .child(icon(glyph, 24., MUTED))
-                        .child(heading(label("title"), 20.).mt(u(if c { 12. } else { 24. })))
-                        .child(
-                            muted(label("description"))
-                                .line_height(u(22.))
-                                .mt(u(10.))
-                                .flex_grow(),
-                        )
-                        .child(
-                            row()
-                                .mt(u(if c { 16. } else { 24. }))
-                                .pt(u(if c { 12. } else { 16. }))
-                                .border_t_1()
-                                .border_color(rgba(BORDER))
-                                .text_color(rgb(BRAND_TEXT))
-                                .text_size(u(13.))
-                                .justify_between()
-                                .child(label("action"))
-                                .child(icon("right", 18., BRAND_TEXT)),
-                        )
-                        .when(!s.locked(), |e| {
-                            e.cursor_pointer()
-                                .hover(|st| st.bg(rgb(0x22291c)).border_color(rgba(0x7ccf0055)))
-                                .on_click(cx.listener(move |s, _, _, cx| send(s, event, cx)))
-                        })
-                })),
+                .children(
+                    choices
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, (name, glyph, event))| {
+                            let t = s.onboarding.hover[index].amount(
+                                150.,
+                                false,
+                                s.onboarding.reduced,
+                                w,
+                            );
+                            let label = |key: &str| s.t(&format!("onboarding.{name}.{key}"));
+                            card()
+                                .id(name)
+                                .flex_1()
+                                .min_w_0()
+                                .p(u(if c { 20. } else { 24. }))
+                                .child(icon(glyph, 24., MUTED))
+                                .child(heading(label("title"), 20.).mt(u(if c {
+                                    12.
+                                } else {
+                                    24.
+                                })))
+                                .child(
+                                    muted(label("description"))
+                                        .line_height(u(22.))
+                                        .mt(u(10.))
+                                        .flex_grow(),
+                                )
+                                .child(
+                                    row()
+                                        .mt(u(if c { 16. } else { 24. }))
+                                        .pt(u(if c { 12. } else { 16. }))
+                                        .border_t_1()
+                                        .border_color(rgba(BORDER))
+                                        .text_color(rgb(BRAND_TEXT))
+                                        .text_size(u(13.))
+                                        .justify_between()
+                                        .child(label("action"))
+                                        .child(icon("right", 18., BRAND_TEXT)),
+                                )
+                                .when(!s.locked(), |e| {
+                                    e.cursor_pointer()
+                                        .bg(motion::mix(rgb(CARD), rgb(0x22291c), t))
+                                        .border_color(motion::mix(
+                                            rgba(BORDER),
+                                            rgba(0x7ccf0055),
+                                            t,
+                                        ))
+                                        .on_hover(motion::track(index, 150., cx))
+                                        .on_click(
+                                            cx.listener(move |s, _, _, cx| send(s, event, cx)),
+                                        )
+                                })
+                        }),
+                ),
         )
         .into_any_element()
 }
@@ -165,11 +188,19 @@ pub(super) fn ready(
         .into_any_element()
 }
 
-pub(super) fn route(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -> AnyElement {
+pub(super) fn route(
+    s: &Shell,
+    g: &Installation,
+    a: Area,
+    w: &Window,
+    cx: &Context<Shell>,
+) -> AnyElement {
     let unsupported = platform(s) == Platform::Linux && !present(g, Mod::Element);
     let small = a.height <= 620.;
     let width = a.w.min(860.);
     let hero = ((width - 2.) * 1.15 / 2.15_f32).min((a.h - 175.) * 16. / 9.);
+    let shift = |i: usize| 3. * s.onboarding.hover[i].amount(150., true, s.onboarding.reduced, w);
+    let tint = s.onboarding.hover[1].amount(150., false, s.onboarding.reduced, w);
     let next = if unsupported {
         button(
             "element-unsupported",
@@ -181,13 +212,21 @@ pub(super) fn route(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -
             |_, _, _| {},
         )
     } else {
-        advance(
-            s,
-            cx,
-            "onboarding.route.element.next",
-            Event::Choose(Route::Element),
+        button(
+            "choose-element",
             Variant::Primary,
+            ButtonSize::Normal,
+            None,
+            s.t("onboarding.route.element.next"),
+            !s.locked(),
+            cx.listener(|s, _, _, cx| send(s, Event::Choose(Route::Element), cx)),
         )
+        .child(
+            icon("right", 18., PRIMARY_TEXT)
+                .relative()
+                .left(u(shift(0))),
+        )
+        .on_hover(motion::track(0, 150., cx))
     };
     let names = Route::Jrp
         .mods()
@@ -260,10 +299,17 @@ pub(super) fn route(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -
                         .child(heading(s.t("onboarding.route.jrp"), 14.))
                         .child(muted(names).text_size(u(12.)).line_height(u(18.))),
                 )
-                .child(div().px(u(9.)).child(icon("right", 18., FOREGROUND)))
+                .child(
+                    div()
+                        .px(u(9.))
+                        .relative()
+                        .left(u(shift(1)))
+                        .child(icon("right", 18., FOREGROUND)),
+                )
                 .when(!s.locked(), |e| {
                     e.cursor_pointer()
-                        .hover(|st| st.bg(rgb(CARD)))
+                        .bg(motion::mix(rgb(BACKGROUND), rgb(CARD), tint))
+                        .on_hover(motion::track(1, 150., cx))
                         .on_click(cx.listener(|s, _, _, cx| send(s, Event::Choose(Route::Jrp), cx)))
                 }),
         )
