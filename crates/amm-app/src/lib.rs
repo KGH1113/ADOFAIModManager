@@ -59,7 +59,20 @@ pub fn run() -> anyhow::Result<()> {
         }
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
-                cx.quit()
+                // X11 dispatches WM_DELETE_WINDOW while borrowing the client.
+                // App::defer still runs inside that dispatch. Quit on the next
+                // event-loop turn so GPUI can finish tearing down the window.
+                #[cfg(target_os = "linux")]
+                cx.spawn(async |cx| {
+                    let _ = cx.update(|cx| {
+                        if cx.windows().is_empty() {
+                            cx.quit();
+                        }
+                    });
+                })
+                .detach();
+                #[cfg(not(target_os = "linux"))]
+                cx.quit();
             }
         })
         .detach();
