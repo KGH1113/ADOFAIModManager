@@ -21,6 +21,7 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 - **0.2.2 유지**. 로컬 소스 관리 비용이 생기지만 기존 플랫폼 API와 macOS 오프스크린 캡처를 유지할 수 있다. Wayland에서 키맵을 받기 전에 오는 보조 키·일반 키 이벤트만 건너뛴다. 키맵을 받은 뒤에는 기존 코드로 처리한다. 가상 키보드가 사라진 뒤에도 이 순서가 가능하다. [Zed 이슈 64660](https://github.com/zed-industries/zed/issues/64660)
 - **0.3 계열 전환 보류**. [gpui-pre 0.3.16](https://crates.io/crates/gpui-pre/0.3.16)과 [gpui-updater-pre 0.4.4](https://crates.io/crates/gpui-updater-pre/0.4.4)를 비교했다. 플랫폼이 별도 패키지로 분리돼 창 생성과 캡처 도구를 함께 이식해야 한다. [gpui-pre-linux 0.3.16](https://crates.io/crates/gpui-pre-linux/0.3.16)에도 `Modifiers`와 `Key`에서 키맵을 곧바로 꺼내는 문제가 남아 있다.
 - **마지막 창 닫기**. [Zed의 수정](https://github.com/zed-industries/zed/commit/d9ad6aff67e47de43abb270d22de75dd950f1b48)은 X11 상태를 빌린 범위 밖에서 닫기 콜백을 호출한다. AMM은 Linux에서 다음 이벤트 루프 차례에 열린 창이 없는지 다시 확인한 뒤 종료한다. 같은 이벤트 안에 실행될 수 있는 `App::defer`는 피한다.
+- **X11 파일 드롭**. 외부 파일도 GPUI가 마우스 이동·버튼 해제 이벤트로 바꾼 뒤 좌표로 드롭 대상을 찾는다. 루트 요소의 `on_drop`도 이 판정을 거친다. [Zed의 좌표 수정](https://github.com/zed-industries/zed/commit/46375fbf64574f01dc08fd2d2998aa7bbb7f0377)을 반영해 Xdnd의 창 기준 물리 좌표를 배율로 나눈다. 모달이나 일반 마우스 이벤트를 가로채지 않는다.
 
 수정판으로 옮길 때는 루트의 GPUI 패치 줄과 `vendor/gpui/`를 제거하고 잠금 파일을 갱신한다. `cargo tree -i gpui`로 버전이 하나인지 확인하고 X11 닫기·첫 화면·2배 드롭, Wayland 가상 키보드 분리, macOS 오프스크린 캡처를 다시 확인한다. 업데이터 본문 읽기 제한 패치는 별도로 관리한다.
 
