@@ -18,19 +18,44 @@ MimeType=application/zip;
 
 // Include dynamically loaded libraries for Vulkan, Wayland and font discovery.
 const debDeps = [
-  "libc6", "libgcc-s1", "libxcb1", "libxcb-xkb1", "libxkbcommon0", "libxkbcommon-x11-0",
-  "libwayland-client0", "libwayland-cursor0", "libvulkan1", "libfontconfig1", "libfreetype6",
-  "libdbus-1-3", "libssl3 | libssl3t64", "zlib1g", "libicu70 | libicu72 | libicu74 | libicu76 | libicu78",
+  "libc6",
+  "libgcc-s1",
+  "libxcb1",
+  "libxcb-xkb1",
+  "libxkbcommon0",
+  "libxkbcommon-x11-0",
+  "libwayland-client0",
+  "libwayland-cursor0",
+  "libvulkan1",
+  "libfontconfig1",
+  "libfreetype6",
+  "libdbus-1-3",
+  "libssl3 | libssl3t64",
+  "zlib1g",
+  "libicu70 | libicu72 | libicu74 | libicu76 | libicu78",
 ];
 const rpmLibs = [
-  "libc.so.6", "libgcc_s.so.1", "libxcb.so.1", "libxcb-xkb.so.1", "libxkbcommon.so.0",
-  "libxkbcommon-x11.so.0", "libwayland-client.so.0", "libwayland-cursor.so.0", "libvulkan.so.1",
-  "libfontconfig.so.1", "libfreetype.so.6", "libdbus-1.so.3", "libssl.so.3", "libz.so.1",
+  "libc.so.6",
+  "libgcc_s.so.1",
+  "libxcb.so.1",
+  "libxcb-xkb.so.1",
+  "libxkbcommon.so.0",
+  "libxkbcommon-x11.so.0",
+  "libwayland-client.so.0",
+  "libwayland-cursor.so.0",
+  "libvulkan.so.1",
+  "libfontconfig.so.1",
+  "libfreetype.so.6",
+  "libdbus-1.so.3",
+  "libssl.so.3",
+  "libz.so.1",
 ];
 
 function deb(tree, dest, version) {
   mkdirSync(join(tree, "DEBIAN"));
-  writeFileSync(join(tree, "DEBIAN/control"), `Package: ${executable}
+  writeFileSync(
+    join(tree, "DEBIAN/control"),
+    `Package: ${executable}
 Version: ${version}
 Architecture: amd64
 Maintainer: kgh
@@ -39,8 +64,11 @@ Section: utils
 Depends: ${debDeps.join(", ")}
 Recommends: pkexec | policykit-1, zenity | kdialog, xdg-desktop-portal
 Description: ${description}
-`);
-  execFileSync("dpkg-deb", ["--root-owner-group", "-Zxz", "-z4", "--build", tree, dest], { stdio: "inherit" });
+`,
+  );
+  execFileSync("dpkg-deb", ["--root-owner-group", "-Zxz", "-z4", "--build", tree, dest], {
+    stdio: "inherit",
+  });
 }
 
 function rpm(tree, dest, version, stage) {
@@ -48,7 +76,9 @@ function rpm(tree, dest, version, stage) {
   for (const dir of ["BUILD", "RPMS", "SOURCES", "SPECS", "SRPMS", "BUILDROOT"])
     mkdirSync(join(top, dir), { recursive: true });
   const spec = join(top, "SPECS", "amm.spec");
-  writeFileSync(spec, `%global debug_package %{nil}
+  writeFileSync(
+    spec,
+    `%global debug_package %{nil}
 %global _build_id_links none
 %global __os_install_post %{nil}
 Name: ${executable}
@@ -76,21 +106,28 @@ cp -a "$AMM_TREE/usr" "%{buildroot}/"
 "/usr/lib/${product}"
 "/usr/share/applications/${product}.desktop"
 /usr/share/icons/hicolor/*/apps/${executable}.png
-`);
+`,
+  );
   execFileSync("rpmbuild", ["--define", `_topdir ${top}`, "-bb", spec], {
-    stdio: "inherit", env: { ...process.env, AMM_TREE: tree },
+    stdio: "inherit",
+    env: { ...process.env, AMM_TREE: tree },
   });
   copyFileSync(join(top, "RPMS", "x86_64", `${executable}-${version}-1.x86_64.rpm`), dest);
 }
 
 function appImage(tree, dest, png) {
-  writeFileSync(join(tree, "AppRun"), `#!/bin/sh
+  writeFileSync(
+    join(tree, "AppRun"),
+    `#!/bin/sh
 exec "$APPDIR/usr/bin/${executable}" "$@"
-`, { mode: 0o755 });
+`,
+    { mode: 0o755 },
+  );
   copyFileSync(png, join(tree, `${executable}.png`));
   writeFileSync(join(tree, `${executable}.desktop`), desktop);
   execFileSync(process.env.APPIMAGETOOL || "appimagetool", [tree, dest], {
-    stdio: "inherit", env: { ...process.env, ARCH: "x86_64", APPIMAGE_EXTRACT_AND_RUN: "1" },
+    stdio: "inherit",
+    env: { ...process.env, ARCH: "x86_64", APPIMAGE_EXTRACT_AND_RUN: "1" },
   });
   chmodSync(dest, 0o755);
 }
@@ -112,7 +149,12 @@ packageDesktop("linux", ({ version, stage, out, populate }) => {
     writeFileSync(join(share, "applications", `${product}.desktop`), desktop);
     let png;
     for (const size of [32, 128, 256]) {
-      const dir = join(share, "icons/hicolor", `${size}x${size}${size === 256 ? "@2" : ""}`, "apps");
+      const dir = join(
+        share,
+        "icons/hicolor",
+        `${size}x${size}${size === 256 ? "@2" : ""}`,
+        "apps",
+      );
       mkdirSync(dir, { recursive: true });
       png = join(dir, executable + ".png");
       execFileSync("convert", [icon, "-resize", `${size}x${size}`, png]);
