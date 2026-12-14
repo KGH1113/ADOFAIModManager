@@ -1,13 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  cpSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -15,36 +8,15 @@ import { pathToFileURL } from "node:url";
 // `update-<build>/`) and its update file. Add the architecture suffix to
 // older macOS bundle names that do not already include it.
 // Linux installs look up `linux-x86_64-<bundle>` first, then `linux-x86_64`.
-const targets = {
+export const targets = {
   "darwin-aarch64": { build: "aarch64-apple-darwin", suffix: ".app.tar.gz", arch: "aarch64" },
   "darwin-x86_64": { build: "x86_64-apple-darwin", suffix: ".app.tar.gz", arch: "x64" },
   "windows-x86_64": { build: "x86_64-pc-windows-msvc", suffix: ".exe" },
   "linux-x86_64-deb": { build: "x86_64-unknown-linux-gnu", suffix: ".deb" },
   "linux-x86_64-rpm": { build: "x86_64-unknown-linux-gnu", suffix: ".rpm" },
+  // Tauri 2.12 uses the stamped bundle first. Never offer a Linux fallback.
+  "linux-x86_64-appimage": { build: "x86_64-unknown-linux-gnu", suffix: ".AppImage" },
 };
-// The AppImage updater writes whatever it downloads over the running AppImage
-// and cannot move an install to deb or rpm. The AppImage therefore ships one
-// last time, with the release that asks its users to reinstall, under the plain
-// key AppImage installs fall back to. Later manifests omit that key, because
-// pointing it at a package would overwrite the AppImage with that package.
-// Never repurpose that fallback key for a native package.
-export const LAST_APPIMAGE_VERSION = "0.2.6";
-const appImageTarget = {
-  "linux-x86_64": { build: "x86_64-unknown-linux-gnu", suffix: ".AppImage" },
-};
-
-function compareVersions(left, right) {
-  const [a, b] = [left, right].map((version) => version.split(".").map(Number));
-  return a.map((part, index) => part - b[index]).find((difference) => difference !== 0) ?? 0;
-}
-
-export function shipsAppImage(version) {
-  return compareVersions(version, LAST_APPIMAGE_VERSION) <= 0;
-}
-
-export function linuxBundles(version) {
-  return shipsAppImage(version) ? "appimage,deb,rpm" : "deb,rpm";
-}
 
 // GitHub normalizes spaces and special characters in uploaded asset names.
 // Normalize before copying and constructing URLs so the manifest matches exactly.
@@ -52,12 +24,11 @@ export function releaseAssetName(path) {
   return basename(path).replace(/[^A-Za-z0-9._-]/g, ".");
 }
 
-export function selectArtifacts(files, version) {
-  const wanted = shipsAppImage(version) ? { ...targets, ...appImageTarget } : targets;
-  return selectSigned(files, wanted);
+export function selectArtifacts(files) {
+  return selectSigned(files, targets);
 }
 
-// The GPUI channel takes a signed DMG for each Mac. NSIS and the two
+// The GPUI channel takes a signed DMG for each Mac. NSIS and all three
 // Linux packages are shared byte-for-byte with the Tauri bridge.
 const gpuiTargets = {
   ...targets,
@@ -75,11 +46,7 @@ function selectSigned(files, wanted) {
     );
     if (matches.length !== 1) throw new Error(`Expected one signed artifact for ${platform}`);
     const name = releaseAssetName(matches[0]);
-    if (
-      platform === "windows-x86_64" &&
-      !name.endsWith("-setup.exe") &&
-      !matches[0].split(/[\\/]/).includes("nsis")
-    )
+    if (platform === "windows-x86_64" && !name.endsWith("-setup.exe"))
       throw new Error("Expected an NSIS installer, refusing a bare Windows executable");
     if (
       arch &&
@@ -119,7 +86,7 @@ function validateRelease(version, tag, repository) {
 export function createManifest(version, tag, repository, files, readSignature) {
   validateRelease(version, tag, repository);
   const platforms = {};
-  for (const { platform, source, asset } of selectArtifacts(files, version)) {
+  for (const { platform, source, asset } of selectArtifacts(files)) {
     const signature = readSignature(`${source}.sig`).trim();
     if (!signature) throw new Error(`Empty signature for ${platform}`);
     validateSignedVersion(signature, version, platform);
@@ -193,7 +160,7 @@ export function assembleRelease(version, tag, repository, input, output, notes) 
   const date = new Date().toISOString();
   mkdirSync(output, { recursive: true });
   if (readdirSync(output).length) throw new Error("Expected empty release output directory");
-  const selected = [...selectArtifacts(files, version), ...selectSigned(files, gpuiTargets)];
+  const selected = [...selectArtifacts(files), ...selectSigned(files, gpuiTargets)];
   const outputs = new Map();
   for (const { source, asset } of selected) {
     if (outputs.has(asset) && outputs.get(asset) !== source)
@@ -211,11 +178,9 @@ export function assembleRelease(version, tag, repository, input, output, notes) 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const linuxOnly = process.argv[2] === "--linux-bundles";
-  const [tag, input, output, notesFile] = process.argv.slice(linuxOnly ? 3 : 2);
+  const [tag, input, output, notesFile] = process.argv.slice(2);
   const version = validateVersions(process.cwd(), tag);
-  if (linuxOnly) console.log(linuxBundles(version));
-  else if (input && output) {
+  if (input && output) {
     const notes = notesFile ? readFileSync(notesFile, "utf8") : "";
     assembleRelease(version, tag, process.env.GITHUB_REPOSITORY, input, output, notes);
   }
