@@ -337,3 +337,25 @@ fn shows_update_lookup_failures_and_allows_retry() {
     assert_eq!(results.available, 0);
     assert_eq!(results.results.unwrap().len(), 1);
 }
+
+#[test]
+fn distinguishes_summary_and_detail_validation_and_accepts_nullable_metadata() {
+    let mut item = json!({"slug":"a","id":-1.0,"name":"","version":null,"likes":0.5,"tags":null,"assignees":[{"name":null}],"versions":[{"id":4,"version":""}]});
+    assert_eq!(parse_list(json!([item])).unwrap()[0].likes, 0.5);
+    assert!(parse_detail("a", json!({"mod":item})).is_err());
+    item["versions"] = json!(null);
+    item["latestVersion"] = json!({"id":3,"version":"v1"});
+    assert_eq!(
+        parse_detail("a", json!({"mod":item}))
+            .unwrap()
+            .versions
+            .len(),
+        1
+    );
+    for bad in [
+        json!([1, "a", "A"]),
+        json!({"id":1,"slug":"a","name":"A","tags":[[1,"Tag"]]}),
+    ] {
+        assert!(parse_detail("a", json!({"mod":bad})).is_err())
+    }
+}

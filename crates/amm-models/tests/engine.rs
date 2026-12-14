@@ -72,3 +72,18 @@ fn rejects_wrong_shapes_and_out_of_range_integers() {
     }
     assert!(parse(json!([true, true])).is_err());
 }
+
+#[test]
+fn rejects_serde_tagged_object_in_place_of_a_string_and_non_nullable_array_fields() {
+    for status in [
+        json!({"injectionMethod":{"none":null}}),
+        json!({"alphaInstalled":null}),
+    ] {
+        assert!(parse(json!({"ok":true,"detected":true,"status":status})).is_err())
+    }
+    let mut m = json!({"id":"a","name":"","version":"","path":"","installed":true,"enabled":false,"status":"","managerVersion":null});
+    let response = |m: &serde_json::Value| parse(json!({"ok":true,"detected":true,"mods":[m]}));
+    assert!(response(&m).unwrap().mods[0].requirements.is_empty());
+    m["requirements"] = json!(null);
+    assert!(response(&m).is_err());
+}

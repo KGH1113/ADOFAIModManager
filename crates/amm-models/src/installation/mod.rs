@@ -6,7 +6,12 @@ use crate::engine::{EngineResponse, LaunchOptionResult, LogEntry};
 use regex::Regex;
 use std::sync::LazyLock;
 pub mod failure;
+pub mod launch;
+mod manager;
+pub mod overview;
+pub mod umm;
 pub use failure::{Code, Failure};
+pub use manager::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Set,
@@ -171,8 +176,3 @@ pub fn describe_update(current: Option<&str>, next: Option<&str>) -> String {
         n.into()
     }
 }
-mod manager;
-pub use manager::*;
-pub mod launch;
-pub mod overview;
-pub mod umm;

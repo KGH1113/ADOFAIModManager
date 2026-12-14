@@ -148,13 +148,25 @@ pub struct LaunchOptionResult {
 object!(LaunchOptionResult);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String")]
 pub enum InjectionMethod {
     #[default]
     None,
     Assembly,
     Doorstop,
     Both,
+}
+impl TryFrom<String> for InjectionMethod {
+    type Error = &'static str;
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "none" => Ok(Self::None),
+            "assembly" => Ok(Self::Assembly),
+            "doorstop" => Ok(Self::Doorstop),
+            "both" => Ok(Self::Both),
+            _ => Err("unknown injection method"),
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(remote = "Self", rename_all = "camelCase")]
@@ -210,7 +222,7 @@ fn modifiers<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
     }
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd, Deserialize, Serialize)]
-#[serde(try_from = "StyleNumber", into = "u8")]
+#[serde(try_from = "SafeInteger", into = "u8")]
 #[repr(u8)]
 pub enum KeyViewerStyle {
     Key4 = 4,
@@ -228,10 +240,10 @@ impl From<KeyViewerStyle> for u8 {
 }
 #[derive(Deserialize)]
 #[serde(transparent)]
-struct StyleNumber(#[serde(deserialize_with = "integer")] i64);
-impl TryFrom<StyleNumber> for KeyViewerStyle {
+struct SafeInteger(#[serde(deserialize_with = "integer")] i64);
+impl TryFrom<SafeInteger> for KeyViewerStyle {
     type Error = &'static str;
-    fn try_from(n: StyleNumber) -> Result<Self, Self::Error> {
+    fn try_from(n: SafeInteger) -> Result<Self, Self::Error> {
         STYLES
             .into_iter()
             .find(|s| *s as i64 == n.0)
@@ -240,7 +252,7 @@ impl TryFrom<StyleNumber> for KeyViewerStyle {
 }
 
 fn keys<'de, D: Deserializer<'de>, const N: usize>(d: D) -> Result<[u32; N], D::Error> {
-    let keys = Vec::<StyleNumber>::deserialize(d)?
+    let keys = Vec::<SafeInteger>::deserialize(d)?
         .into_iter()
         .map(|n| match n.0 {
             v @ 0..=0x10fff => Ok(v as u32),
