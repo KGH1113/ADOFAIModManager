@@ -8,6 +8,8 @@
     <Nullable>enable</Nullable>
     <PublishAot>true</PublishAot>
     <SelfContained>true</SelfContained>
+    <!-- Keep Native AOT and ILCompiler on a patched runtime without downgrading newer SDKs. -->
+    <RuntimeFrameworkVersion Condition="$([MSBuild]::VersionLessThan('$(BundledNETCoreAppPackageVersion)', '10.0.16'))">10.0.16</RuntimeFrameworkVersion>
     <InvariantGlobalization>false</InvariantGlobalization>
     <StripSymbols>true</StripSymbols>
     <IlcGenerateStackTraceData>true</IlcGenerateStackTraceData>
