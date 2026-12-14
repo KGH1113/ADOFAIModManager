@@ -103,6 +103,7 @@ impl Shell {
         })
         .detach();
         shell.refresh(cx);
+        pages::onboarding::initialize(&mut shell, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -271,6 +272,10 @@ impl Shell {
             }
             return;
         }
+        if pages::onboarding::key_down(self, event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" {
             self.installation.escape(self.busy.is_some());
             self.settings_open = false;
@@ -314,6 +319,7 @@ impl Render for Shell {
             .text_color(rgb(FOREGROUND))
             .bg(rgb(BACKGROUND))
             .on_key_down(cx.listener(Self::key_down))
+            .on_modifiers_changed(cx.listener(pages::onboarding::modifiers))
             .drag_over::<ExternalPaths>(|style, _, _, _| {
                 style.border_2().border_color(rgb(PRIMARY))
             })
