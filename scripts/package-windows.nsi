@@ -7,9 +7,21 @@ SetCompressor /SOLID lzma
 !include "LogicLib.nsh"
 !define PRODUCT "ADOFAI Mod Manager"
 !define EXE "adofai-mod-manager.exe"
+!ifdef TEST_ROOT
+  ; Test-only namespace. The harness never writes to AMM's keys, shell
+  ; associations, desktop or Start menu, even on an existing install.
+  !define KEY "Software\${TEST_ID}\Product"
+  !define UNINST "Software\${TEST_ID}\Uninstall"
+  !define CLASSES "Software\${TEST_ID}\Classes"
+  !define MENU "${TEST_ROOT}\Menu.lnk"
+  !define DEFAULT_DIR "${TEST_ROOT}\Default"
+!else
 !define KEY "Software\kgh\${PRODUCT}"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCT}"
 !define CLASSES "Software\Classes"
+!define MENU "$SMPROGRAMS\${PRODUCT}.lnk"
+!define DEFAULT_DIR "$LOCALAPPDATA\${PRODUCT}"
+!endif
 !define PROGID "UMM Mod Archive"
 !define MUI_ICON "${FILES}\AMM.ico"
 !define MUI_UNICON "${FILES}\AMM.ico"
@@ -19,7 +31,7 @@ SetCompressor /SOLID lzma
 
 Name "${PRODUCT}"
 OutFile "${OUTPUT}"
-InstallDir "$LOCALAPPDATA\${PRODUCT}"
+InstallDir "${DEFAULT_DIR}"
 InstallDirRegKey HKCU "${KEY}" ""
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${PRODUCT}"
@@ -75,13 +87,25 @@ Function .onInit
       StrCpy $Relaunch 1
     ClearErrors
     ${If} $Passive == 1
+    ${OrIf} ${Silent}
       SetAutoClose true
+      ; A silent Tauri installation may have no language value. Never let
+      ; the failed optional read poison a subsequent file operation.
       ReadRegStr $1 HKCU "${KEY}" "Installer Language"
-      StrCmp $1 "" +2
-        StrCpy $LANGUAGE $1
+      ${If} $1 != "${LANG_KOREAN}"
+      ${AndIf} $1 != "${LANG_ENGLISH}"
+      ${AndIf} $1 != "${LANG_SIMPCHINESE}"
+        System::Call 'kernel32::GetUserDefaultUILanguage() i.r1'
+        ${If} $1 != "${LANG_KOREAN}"
+        ${AndIf} $1 != "${LANG_SIMPCHINESE}"
+          StrCpy $1 "${LANG_ENGLISH}"
+        ${EndIf}
+      ${EndIf}
+      StrCpy $LANGUAGE $1
     ${Else}
       !insertmacro MUI_LANGDLL_DISPLAY
     ${EndIf}
+    ClearErrors
 FunctionEnd
 
 ; The Tauri caller supplies no pid. Test the actual installed image for
@@ -123,7 +147,9 @@ FunctionEnd
 !macroend
 
 Section
+  ClearErrors
   SetOutPath "$INSTDIR"
+  IfErrors failed
   GetTempFileName $Stage "$INSTDIR"
   IfErrors failed
   Delete "$Stage"
@@ -154,7 +180,7 @@ Section
   WriteRegStr HKCU "${UNINST}" "DisplayIcon" "$INSTDIR\AMM.ico"
   WriteRegDWORD HKCU "${UNINST}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST}" "NoRepair" 1
-  CreateShortCut "$SMPROGRAMS\${PRODUCT}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\AMM.ico"
+  CreateShortCut "${MENU}" "$INSTDIR\${EXE}" "" "$INSTDIR\AMM.ico"
   IfErrors failed
 
   ReadRegStr $0 HKCU "${CLASSES}\.zip" ""
@@ -199,7 +225,7 @@ FunctionEnd
 
 Section "Uninstall"
   Call un.WaitForExit
-  Delete "$SMPROGRAMS\${PRODUCT}.lnk"
+  Delete "${MENU}"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\UMMInstallerEngine.exe"
   Delete "$INSTDIR\AMM.ico"

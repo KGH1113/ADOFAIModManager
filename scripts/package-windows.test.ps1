@@ -1,0 +1,106 @@
+# Run with Windows PowerShell or pwsh. This compiles only the fixture build
+# of the production installer. All registry and shell paths are isolated.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$testId = "AMM-NsisTests-$([guid]::NewGuid().ToString('N'))"
+$root = Join-Path ([IO.Path]::GetTempPath()) $testId
+$base = "HKCU:\Software\$testId"
+$key = "$base\Product"
+$uninstall = "$base\Uninstall"
+$classes = "$base\Classes"
+$files = "$root\files"
+$installer = "$root\amm-test-setup.exe"
+$korean = ([string][char]0xD55C) + [char]0xAE00 + " QA"
+$exe = 'adofai-mod-manager.exe'
+$nsis = @(
+    $env:MAKENSIS
+    "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+    "$env:LOCALAPPDATA\tauri\NSIS\makensis.exe"
+    (Get-Command makensis.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (!$nsis) { throw "NSIS 3 is required" }
+
+function Assert-Equal($actual, $expected, $label) {
+    if ($actual -ne $expected) { throw "$label expected [$expected], got [$actual]" }
+}
+
+function Invoke-Setup($program, $arguments, $exitCode = 0) {
+    $process = Start-Process -FilePath $program -ArgumentList $arguments -PassThru
+    if (!$process.WaitForExit(15000)) {
+        $process.Kill()
+        throw "Installer blocked on $arguments"
+    }
+    Assert-Equal $process.ExitCode $exitCode $arguments
+}
+
+function Reset-Product {
+    if (Test-Path $base) { Remove-Item -Recurse -Force $base }
+    New-Item -Path $key -Force | Out-Null
+}
+
+function Build-Installer {
+    & $nsis /V2 '/DVERSION=0.4.1' "/DFILES=$files" "/DOUTPUT=$installer" "/DTEST_ID=$testId" "/DTEST_ROOT=$root" "$PSScriptRoot\package-windows.nsi"
+    Assert-Equal $LASTEXITCODE 0 'makensis'
+}
+
+try {
+    New-Item -ItemType Directory -Path "$files\UMMPayload", "$files\ThirdPartyNotices" -Force | Out-Null
+    foreach ($item in 'UMMPayload\payload.dll','ThirdPartyNotices\notice.txt','UMMInstallerEngine.exe') {
+        [IO.File]::WriteAllText("$files\$item", 'new')
+    }
+    Add-Type -AssemblyName System.Drawing
+    $icon = [Drawing.Icon]::ExtractAssociatedIcon("$env:WINDIR\System32\notepad.exe")
+    $stream = [IO.File]::Create("$files\AMM.ico")
+    try { $icon.Save($stream) } finally { $stream.Dispose(); $icon.Dispose() }
+    # A harmless stand-in lets us verify /R and /ARGS without launching AMM.
+    [IO.File]::WriteAllText("$root\fixture.cs", @'
+using System;
+using System.IO;
+class Fixture {
+    static void Main(string[] args) {
+        File.WriteAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "args.txt"), args);
+    }
+}
+'@)
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$files\$exe" "$root\fixture.cs"
+    Assert-Equal $LASTEXITCODE 0 'fixture compiler'
+    Build-Installer
+
+    Add-Type 'using System.Runtime.InteropServices; public class AmmTestLocale { [DllImport("kernel32.dll")] public static extern ushort GetUserDefaultUILanguage(); }'
+    $fallback = [AmmTestLocale]::GetUserDefaultUILanguage()
+    if ($fallback -notin 1042,2052) { $fallback = 1033 }
+    $n = 0
+    foreach ($flags in '/S','/P','/UPDATE','/S /P','/S /UPDATE','/P /UPDATE','/S /P /UPDATE') {
+        foreach ($language in '', '1042') {
+            foreach ($folder in 'English QA', $korean) {
+                foreach ($override in $true, $false) {
+                    Reset-Product
+                    $dest = "$root\$folder $n"
+                    $argsLine = $flags
+                    if ($override) { $argsLine += " /D=$dest" }
+                    else { Set-Item -Path $key -Value $dest }
+                    if ($language) { Set-ItemProperty $key 'Installer Language' $language }
+                    Invoke-Setup $installer $argsLine
+                    Assert-Equal (Test-Path "$dest\$exe") $true "Missing executable for $argsLine"
+                    Assert-Equal (Get-ItemPropertyValue $uninstall DisplayVersion) '0.4.1' 'version'
+                    $expected = if ($language) { $language } else { [string]$fallback }
+                    Assert-Equal (Get-ItemPropertyValue $key 'Installer Language') $expected 'language'
+                    $n++
+                }
+            }
+        }
+    }
+    Write-Output "Passed $n silent and passive combinations"
+    Reset-Product
+    Invoke-Setup $installer '/S'
+    Assert-Equal (Test-Path "$root\Default\$exe") $true 'fresh /S'
+    $dest = "$root\Default"
+    Remove-ItemProperty $key 'Installer Language'
+    Invoke-Setup $installer ('/P /UPDATE /R /ARGS "' + "$root\$korean" + '"')
+    for ($i = 0; $i -lt 50 -and !(Test-Path "$dest\args.txt"); $i++) { Start-Sleep -Milliseconds 100 }
+    Assert-Equal ([IO.File]::ReadAllText("$dest\args.txt").Trim()) "$root\$korean" 'bridge relaunch arguments'
+    Write-Output 'Passed fresh /S and Tauri passive relaunch'
+} finally {
+    if (Test-Path $base) { Remove-Item -Recurse -Force $base }
+    if (Test-Path $root) { Remove-Item -Recurse -Force $root }
+}

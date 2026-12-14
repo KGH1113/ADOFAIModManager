@@ -2,6 +2,10 @@ name: Release
 on:
   push:
     tags: ['v*']
+  pull_request:
+    paths:
+      - 'scripts/package-windows.*'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       create_draft:
@@ -16,6 +20,15 @@ concurrency:
 env:
   RELEASE_TAG: ${{ github.ref_name }}
 jobs:
+  nsis-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: choco install nsis -y --no-progress
+      - name: Exercise silent installs and Tauri takeover with isolated Windows fixtures
+        run: ./scripts/package-windows.test.ps1
   packages:
     if: github.ref_type == 'tag'
     strategy:
@@ -92,7 +105,7 @@ jobs:
             release-build/*.AppImage
           if-no-files-found: error
   sign:
-    needs: packages
+    needs: [packages, nsis-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
