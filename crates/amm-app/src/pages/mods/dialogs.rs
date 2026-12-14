@@ -1,5 +1,5 @@
 use super::*;
-use amm_models::{mods::app_mods::short_path, operations::Operations};
+use amm_models::operations::Operations;
 
 pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     if let Some(error) = &s.mods.error {
@@ -315,12 +315,10 @@ fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<An
                 )
                 .child(
                     div()
-                        .id(SharedString::from(format!("path-{key}")))
                         .min_w_0()
                         .flex_1()
                         .font_family(mono())
-                        .tooltip(tooltip(path.to_owned()))
-                        .child(sliding_text(key, short_path(path), w, cx)),
+                        .child(sliding_text(key, path.to_owned(), w, cx)),
                 ),
         );
     }

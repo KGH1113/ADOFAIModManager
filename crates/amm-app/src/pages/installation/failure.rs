@@ -165,7 +165,7 @@ fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
     cx.notify();
 }
 
-fn details(s: &Shell, f: &Failure, cx: &mut Context<Shell>) -> Div {
+fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>) -> Div {
     let table = column()
         .p(u(12.))
         .gap(u(6.))
@@ -186,7 +186,11 @@ fn details(s: &Shell, f: &Failure, cx: &mut Context<Shell>) -> Div {
                         .font_family(super::mono_font())
                         .text_size(u(12.))
                         .line_height(u(18.))
-                        .child(value),
+                        .child(if f.path.as_ref() == Some(&value) {
+                            sliding_text("umm-failure-path", value, window, cx).into_any_element()
+                        } else {
+                            value.into_any_element()
+                        }),
                 )
         }));
     column().gap(u(6.)).mt(u(4.)).child(table).child(
@@ -219,7 +223,7 @@ fn details(s: &Shell, f: &Failure, cx: &mut Context<Shell>) -> Div {
     )
 }
 
-pub(super) fn guide(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
+pub(super) fn guide(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
     let update = &s.installation.manager.update;
     let f = update.failure.as_ref()?;
     let platform = s.installation.platform();
@@ -254,7 +258,9 @@ pub(super) fn guide(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
                     cx.notify();
                 })),
         )
-        .when(s.installation.details, |e| e.child(details(s, f, cx)));
+        .when(s.installation.details, |e| {
+            e.child(details(s, f, window, cx))
+        });
     let mut footer = actions().child(cancel(s, "common.close", cx));
     let allowed = guide
         .actions

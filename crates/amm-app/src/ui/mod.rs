@@ -1,7 +1,11 @@
+mod motion;
+mod sliding_text;
+pub(crate) use motion::{bezier, reduce_motion};
+pub use sliding_text::sliding_text;
 pub mod theme;
 use gpui::{prelude::*, *};
 use rust_embed::RustEmbed;
-use std::{borrow::Cow, rc::Rc, time::Instant};
+use std::{borrow::Cow, rc::Rc};
 use theme::*;
 
 #[derive(RustEmbed)]
@@ -183,15 +187,38 @@ pub fn icon_button(
 }
 struct Hint(SharedString);
 impl Render for Hint {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        // GPUI sizes a tooltip as a separate root with indefinite available space.
+        // Give the label a definite width so wrapping contributes to its height.
+        let rem = window.rem_size();
+        let limit = (u(420.).to_pixels(rem).min(window.viewport_size().width)
+            - u(20.).to_pixels(rem)
+            - px(2.))
+        .floor()
+        .max(px(1.));
+        let mut run = window.text_style().to_run(self.0.len());
+        run.font = body_font();
+        let width = window
+            .text_system()
+            .shape_text(
+                self.0.clone(),
+                u(12.).to_pixels(rem),
+                &[run],
+                Some(limit),
+                None,
+            )
+            .ok()
+            .and_then(|lines| lines.iter().map(|line| line.width().ceil()).max())
+            .unwrap_or(limit);
         popover()
-            .max_w(u(480.))
             .px(u(10.))
             .py(u(6.))
             .font(body_font())
             .text_size(u(12.))
+            .line_height(u(18.))
             .text_color(rgb(FOREGROUND))
-            .child(self.0.clone())
+            .overflow_hidden()
+            .child(div().w(width).whitespace_normal().child(self.0.clone()))
     }
 }
 pub fn tooltip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView {
@@ -415,67 +442,4 @@ pub fn select(
         );
     }
     trigger
-}
-
-/// One line at rest, then pan the full shaped path under a clipping mask.
-pub fn sliding_text(
-    id: &'static str,
-    text: String,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement {
-    let hover = window.use_keyed_state(id, cx, |_, _| None::<Instant>);
-    let start = *hover.read(cx);
-    let label: SharedString = text.replace(['\r', '\n'], " ").into();
-    let line = div()
-        .id(id)
-        .w_full()
-        .h(u(18.))
-        .text_color(rgb(MUTED))
-        .text_size(u(12.))
-        .line_height(u(18.))
-        .overflow_hidden()
-        .on_hover(move |over, _, cx| {
-            hover.update(cx, |t, cx| {
-                *t = over.then(Instant::now);
-                cx.notify()
-            })
-        });
-    line.child(
-        canvas(
-            |_, _, _| (),
-            move |bounds, _, window, cx| {
-                let style = window.text_style();
-                let shape = |text: SharedString| {
-                    let run = style.to_run(text.len());
-                    window.text_system().shape_line(
-                        text,
-                        style.font_size.to_pixels(window.rem_size()),
-                        &[run],
-                        None,
-                    )
-                };
-                let mut shaped = shape(label.clone());
-                let mut origin = bounds.origin;
-                let remaining = shaped.width - bounds.size.width;
-                if remaining > px(0.) {
-                    if let Some(start) = start {
-                        let progress = (start.elapsed().as_secs_f32()
-                            / (f32::from(remaining) / 70.).clamp(1.2, 6.))
-                        .min(1.);
-                        if progress < 1. {
-                            window.request_animation_frame();
-                        }
-                        origin.x -= remaining * progress;
-                    } else {
-                        let available = bounds.size.width - shape("…".into()).width;
-                        let cut = shaped.index_for_x(available).unwrap_or(0);
-                        shaped = shape(format!("{}…", &label[..cut]).into());
-                    }
-                }
-                let _ = shaped.paint(origin, bounds.size.height, window, cx);
-            },
-        )
-        .size_full(),
-    )
 }

@@ -160,12 +160,7 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
                 "folder",
                 if running { WARNING } else { MUTED },
                 s.t("얼불춤"),
-                div()
-                    .id("path-hint")
-                    .child(value)
-                    .when_some(s.game_path(), |el, path| {
-                        el.tooltip(tooltip(path.to_owned()))
-                    }),
+                value,
             )
             .child(choose),
         )

@@ -34,7 +34,7 @@ impl Shell {
     }
 }
 
-pub(crate) fn overlay(s: &Shell, _window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
+pub(crate) fn overlay(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
     let state = &s.installation;
     if s.launch.confirm {
         return Some(no_option(s, cx));
@@ -43,7 +43,7 @@ pub(crate) fn overlay(s: &Shell, _window: &mut Window, cx: &mut Context<Shell>) 
         return Some(confirm(s, action, cx));
     }
     if state.manager.update.details_open {
-        return failure::guide(s, cx);
+        return failure::guide(s, window, cx);
     }
     Some(match state.manager.update.dialog? {
         Dialog::Account => accounts(s, cx),

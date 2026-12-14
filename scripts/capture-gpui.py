@@ -35,7 +35,20 @@ def prepare_gpui(source):
         write_changed(dest / "src" / file, text)
 
     # Window::present is private. A hidden window has no guaranteed display link.
-    patch("window.rs", [("self.needs_present.set(true);", "self.present();", 1)])
+    # dispatch_event returns a private type. Inject one local move after the
+    # first layout, where GPUI already has hitboxes, without moving the OS cursor.
+    present = """self.present();
+        static HOVER: std::sync::Once = std::sync::Once::new();
+        HOVER.call_once(|| {
+            if let Ok(coords) = std::env::var("AMM_CAPTURE_HOVER") {
+                let (x, y) = coords.split_once(',').expect("Expected AMM_CAPTURE_HOVER=x,y");
+                let position = point(px(x.parse().unwrap()), px(y.parse().unwrap()));
+                self.dispatch_event(PlatformInput::MouseMove(crate::MouseMoveEvent {
+                    position, ..Default::default()
+                }), cx);
+            }
+        });"""
+    patch("window.rs", [("self.needs_present.set(true);", present, 1)])
     # Keep the normal scene encoder. Supply our own texture instead of a screen drawable.
     patch("platform/mac/metal_renderer.rs", [
         ("impl MetalRenderer {", 'include!("capture.rs");\nimpl MetalRenderer {', 1),

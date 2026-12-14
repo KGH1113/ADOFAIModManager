@@ -28,6 +28,7 @@ rtk sips -g pixelWidth -g pixelHeight "$out/en/1120x780/41-list.png" "$out/ko/90
 - `AMM_CONFIG_DIR`의 `settings.json`을 읽고 장면별 임시 프로필에 설정을 복사한다. 자동 업데이트를 끄며 원래 설정은 그대로 둔다. 프로필을 생략하면 온보딩을 마친 임시 프로필과 시스템 언어를 쓴다. `--lang ko`, `en`, `es`, `zh`, `system`으로 언어만 덮어쓸 수 있다.
 - `AMM_PREVIEW`를 셸에 그대로 전달한다. 예를 들어 `installation:26-accounts`, `mods:41-list`, `mods:60-umm`, `50-list`, `61-settings`, `62-ready`를 쓴다. 현재 로그 장면은 모드 미리보기에서 준비하므로 `60-umm`도 된다. 셸이 미리보기 모드로 인식하지 않는 값은 창을 만들기 전에 거부한다. 각 페이지가 접두사만 검사하는 경우 장면 이름에 오타가 있으면 그 페이지의 기본 상태가 나올 수 있다.
 - `AMM_SIZE`는 기본값 `1120x780` 또는 `900x560`이다. 화면 배율이 2배이면 논리 픽셀 크기로 축소한다. 실제 뷰포트가 요청한 크기와 다르면 오류로 종료한다.
+- `AMM_CAPTURE_HOVER=x,y`로 첫 레이아웃 직후 창 왼쪽 위에서 논리 픽셀 단위로 마우스 이동을 한 번 보낸다. 시스템 포인터는 움직이지 않는다. 긴 경로의 끝을 보려면 `AMM_PREVIEW=installation:long-path AMM_SIZE=900x560 AMM_CAPTURE_HOVER=356,324 rtk bun run capture --delay-ms 6800 --lang ko "$out/path.png"`를 실행한다. 1120×780에서는 `356,400`을 쓴다.
 - 이미지가 늦게 나타나면 `--delay-ms 700`처럼 대기 시간을 늘린다. 기본값은 300밀리초다. PNG 형식과 크기를 확인한 뒤 같은 이름의 결과 파일을 교체한다.
 
 ## 여러 장면을 한 번에 저장하기
