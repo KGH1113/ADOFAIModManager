@@ -85,6 +85,12 @@ pub fn run() -> anyhow::Result<()> {
                 shell
             });
             window.activate_window();
+            // X11 may consume the initial expose while presenting the first
+            // frame at a new size. Request another paint after that frame.
+            #[cfg(target_os = "linux")]
+            window.on_next_frame(|window, _| {
+                window.on_next_frame(|window, _| window.refresh());
+            });
             root
         })
         .expect("Unable to create ADOFAI Mod Manager window");

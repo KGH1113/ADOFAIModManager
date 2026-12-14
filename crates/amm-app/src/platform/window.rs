@@ -47,8 +47,20 @@ pub fn options(cx: &App) -> WindowOptions {
 #[derive(Default)]
 pub struct Constraints {
     last_area: Option<Bounds<Pixels>>,
+    #[cfg(any(target_os = "linux", test))]
+    last_resize: Option<(Size<Pixels>, Size<Pixels>)>,
 }
 impl Constraints {
+    #[cfg(any(target_os = "linux", test))]
+    fn request_resize(&mut self, current: Size<Pixels>, target: Size<Pixels>) -> bool {
+        // i3 can acknowledge a resize with the same tiled size. Repeating
+        // ConfigureWindow in that callback can starve the first paint.
+        let request = (current != target).then_some((current, target));
+        let changed = request != self.last_resize;
+        self.last_resize = request;
+        request.is_some() && changed
+    }
+
     pub fn apply(&mut self, window: &mut Window, cx: &App) {
         let first = self.last_area.is_none();
         let area = native::work_area(window).or_else(|| window.display(cx).map(|d| d.bounds()));
@@ -78,7 +90,11 @@ impl Constraints {
         if changed {
             native::apply(window, area, target, min, max, first);
         }
-        if target != current {
+        #[cfg(target_os = "linux")]
+        let resize = self.request_resize(current, target);
+        #[cfg(not(target_os = "linux"))]
+        let resize = target != current;
+        if resize {
             window.resize(target);
         }
     }
@@ -263,5 +279,22 @@ mod native {
         _: Size<Pixels>,
         _: bool,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Constraints, px, size};
+
+    #[test]
+    fn a_tiling_manager_can_reject_a_resize_without_a_configure_loop() {
+        let mut constraints = Constraints::default();
+        let tiled = size(px(959.), px(539.));
+        let target = size(px(936.), px(516.));
+        assert!(constraints.request_resize(tiled, target));
+        assert!(!constraints.request_resize(tiled, target));
+        assert!(constraints.request_resize(size(px(960.), px(540.)), target));
+        assert!(!constraints.request_resize(target, target));
+        assert!(constraints.request_resize(tiled, target));
     }
 }
