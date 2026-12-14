@@ -50,7 +50,7 @@ fn failure(code: &str) -> Failure {
         "drive":"/","freeBytes":2200000,"requiredBytes":10300000});
     Failure::engine(&amm_models::engine::parse(raw).unwrap(), at)
 }
-fn mock_snapshot(name: &str) -> Value {
+pub(super) fn mock_snapshot(name: &str) -> Value {
     if name.starts_with("20-") {
         return json!({"ok":false,"detected":false});
     }
@@ -265,6 +265,21 @@ impl Shell {
 
     pub(super) fn mock_effect(&mut self, effect: Effect, cx: &mut Context<Self>) {
         self.umm_hold();
+        // Leave each visible stage on screen during interactive preview runs.
+        if matches!(
+            effect,
+            Effect::QuitSteam(_) | Effect::Execute { .. } | Effect::OpenSteam(_)
+        ) {
+            cx.spawn(async move |this, cx| {
+                gpui::Timer::after(std::time::Duration::from_millis(800)).await;
+                let _ = this.update(cx, |s, cx| s.apply_mock(effect, cx));
+            })
+            .detach();
+        } else {
+            self.apply_mock(effect, cx);
+        }
+    }
+    fn apply_mock(&mut self, effect: Effect, cx: &mut Context<Self>) {
         let next = match effect {
             Effect::CheckSteam => self
                 .installation
@@ -314,6 +329,15 @@ impl Shell {
                     .update
                     .steam_returned(Some(true), now());
                 self.status["launch"]["steamRunning"] = json!(true);
+                if let Some(l) = self
+                    .installation
+                    .manager
+                    .game
+                    .as_mut()
+                    .and_then(|g| g.launch.as_mut())
+                {
+                    l.steam_running = true;
+                }
                 None
             }
             Effect::LaunchGame {
@@ -333,10 +357,33 @@ impl Shell {
         after: bool,
         cx: &mut Context<Self>,
     ) {
+        let steam = steam.or_else(|| self.status["launch"]["steamRunning"].as_bool());
+        let at = now();
         self.installation
             .manager
             .launch
-            .start(Some(path), steam, now());
+            .start(Some(path), steam, at);
+        cx.spawn(async move |this, cx| {
+            for game in [false, true] {
+                gpui::Timer::after(std::time::Duration::from_millis(1100)).await;
+                let _ = this.update(cx, |s, cx| {
+                    if s.preview
+                        && s.installation
+                            .manager
+                            .launch
+                            .launching
+                            .as_ref()
+                            .is_some_and(|a| a.at == at)
+                    {
+                        s.status["gameRunning"] = json!(game);
+                        s.status["launch"]["steamRunning"] = json!(true);
+                        s.update_launch_state(game, true, cx);
+                        cx.notify();
+                    }
+                });
+            }
+        })
+        .detach();
         if after {
             self.after_launch(true, cx);
         }
