@@ -44,17 +44,21 @@ fn bundled(id: &str, version: &str, conflict: bool) -> Value {
     json!({"id":id,"folder":id,"name":id,"version":version,"alreadyInstalled":conflict})
 }
 
+pub(crate) fn scene() -> Option<String> {
+    let name = std::env::var("AMM_PREVIEW").ok()?;
+    let name = name.strip_prefix("mods:").unwrap_or(&name);
+    let (group, _) = name.split_once('-')?;
+    matches!(group, "40" | "41" | "42" | "43" | "60").then(|| name.to_owned())
+}
+
 pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
-    let Ok(name) = std::env::var("AMM_PREVIEW") else {
+    let Some(name) = scene() else {
         return;
     };
-    let name = name.strip_prefix("mods:").unwrap_or(&name);
+    let name = name.as_str();
     let Some((group, state)) = name.split_once('-') else {
         return;
     };
-    if !matches!(group, "40" | "41" | "42" | "43" | "60") {
-        return;
-    }
     s.preview = true;
     s.onboarding_open = false;
     s.page = Page::Mods;
@@ -118,7 +122,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
         }
         _ => {}
     }
-    s.status = if state == "missing" {
+    let data = if state == "missing" {
         json!({"ok":false,"detected":false})
     } else {
         json!({"ok":true,"detected":true,"gameRunning":state.starts_with("running"),
@@ -126,6 +130,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
           "managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"doorstop"},
           "launch":{"steamFound":true,"required":true,"state":"set","steamRunning":true},"mods":mods,"appMods":bundle})
     };
+    s.installation_status(data);
     s.mods.sync_game(&s.status);
     if group == "42" {
         if state == "failure" {

@@ -26,7 +26,7 @@ pub(super) fn start(
     updating: Option<&InstalledMod>,
     cx: &mut Context<Shell>,
 ) {
-    if s.preview || !can_change(s) || s.mods.modal() {
+    if s.preview || !can_change(s) || s.modal_open() {
         return;
     }
     let mut manager = s.mods.manager();

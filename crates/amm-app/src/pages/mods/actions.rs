@@ -46,6 +46,7 @@ pub(super) fn message(f: &Failure) -> String {
 pub(super) fn fail(s: &mut Shell, error: String) {
     if error == "game_running" {
         s.status["gameRunning"] = json!(true);
+        s.installation.manager.set_running(true);
     }
     if error != "cancelled" {
         s.mods.error = Some(error);
@@ -66,6 +67,7 @@ pub(super) fn apply_list(s: &mut Shell, mut data: Value) {
             map.remove(key);
         }
     }
+    s.sync_installation();
 }
 
 pub(super) fn refresh_list(s: &mut Shell, cx: &mut Context<Shell>) {

@@ -74,7 +74,7 @@ impl Shell {
         launch_after: bool,
         cx: &mut Context<Self>,
     ) {
-        if self.installation_locked() || self.installation.modal() {
+        if self.installation_locked() || self.modal_open() {
             return;
         }
         let state = &mut self.installation;

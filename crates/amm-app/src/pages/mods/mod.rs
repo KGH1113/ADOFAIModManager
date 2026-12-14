@@ -197,13 +197,7 @@ pub(crate) fn sync(s: &mut Shell, cx: &mut Context<Shell>) {
         s.mods.menu = false;
         s.mods.entered = false;
     }
-    if s.preview
-        || s.locked()
-        || s.status_task.is_some()
-        || s.mods.modal()
-        || s.settings_open
-        || s.launch.confirm
-    {
+    if s.preview || s.locked() || s.status_task.is_some() || s.modal_open() || s.launch_pending() {
         return;
     }
     if !s.imports.is_empty() {
@@ -233,7 +227,7 @@ pub(crate) fn workspace_status(
         return None;
     }
     let toast = moves::toast(s, w, cx);
-    let success = s.mods.notice.is_some();
+    let success = toast.is_none() && s.mods.notice.is_some();
     if toast.is_none() && !success {
         return None;
     }

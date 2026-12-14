@@ -66,9 +66,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus);
         let demo = updates::preview();
-        let preview = demo.is_some() || pages::installation::preview_enabled();
-        #[cfg(debug_assertions)]
-        let preview = preview || pages::catalog::preview::name().is_some();
+        let preview = crate::preview_enabled();
         let backend = Arc::default();
         let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
         let mut shell = Self {
@@ -120,10 +118,6 @@ impl Shell {
         }
         #[cfg(debug_assertions)]
         pages::catalog::preview::init(&mut shell, cx);
-        #[cfg(debug_assertions)]
-        if shell.preview && !pages::installation::preview_enabled() {
-            shell.sync_installation();
-        }
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -165,11 +159,19 @@ impl Shell {
     pub fn locked(&self) -> bool {
         self.busy.is_some() || self.pending_import
     }
+    /// One gate for page shortcuts and background ZIP queue dispatch.
+    pub(crate) fn modal_open(&self) -> bool {
+        self.updates.migration_open
+            || self.mods.modal()
+            || self.settings_open
+            || self.launch.confirm
+            || self.installation.modal()
+    }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.installation.navigating();
         if self.page == Page::Logs && page != self.page {
             self.logs.invalidate();
         }
-        self.installation.navigating();
         self.page = page;
         if page == Page::Catalog {
             pages::catalog::enter(self, cx);
@@ -238,7 +240,11 @@ impl Shell {
                 self.imports.push_back(path);
             }
         }
-        self.navigate(Page::Mods, cx);
+        if self.modal_open() {
+            cx.notify();
+        } else {
+            self.navigate(Page::Mods, cx);
+        }
     }
     pub fn pick_archive(&self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
@@ -305,31 +311,32 @@ impl Shell {
                 return;
             }
         }
-        if key == "escape" && pages::mods::escape(self, cx) {
-            return;
-        }
-        if !self.settings_open && self.installation.modal() {
-            if key == "escape" {
-                self.installation.escape(self.busy.is_some());
-                cx.notify();
-            }
-            return;
-        }
         if key == "escape" {
-            self.installation.escape(self.busy.is_some());
-            self.settings_open = false;
-            self.launch.dismiss();
+            // Match the visible overlay, never dismiss the one behind it.
+            if self.mods.modal() {
+                pages::mods::escape(self, cx);
+                return;
+            }
+            if self.settings_open {
+                self.settings_open = false;
+            } else if self.launch.confirm {
+                self.launch.dismiss();
+            } else if !self.installation.escape(self.busy.is_some())
+                && !pages::mods::escape(self, cx)
+            {
+                self.launch.dismiss();
+            }
             cx.notify();
         } else if (m.platform || m.control) && !m.alt && !m.shift {
             match key.as_str() {
-                _ if self.mods.modal() && key != "w" && key != "q" => {}
-                "," if !self.launch.confirm => {
+                "w" => window.remove_window(),
+                "q" if cfg!(target_os = "macos") => cx.quit(),
+                _ if self.modal_open() => {}
+                "," => {
                     self.settings_open = true;
                     cx.notify();
                 }
-                "w" => window.remove_window(),
-                "q" if cfg!(target_os = "macos") => cx.quit(),
-                _ if !self.onboarding_open && !self.settings_open && !self.launch.confirm => {
+                _ if !self.onboarding_open => {
                     if let Some((page, ..)) = key
                         .parse::<usize>()
                         .ok()
@@ -347,8 +354,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.installation_tick(window, cx);
-        if !self.updates.blocking(cx) && !self.updates.migration_open && !self.installation.modal()
-        {
+        if !self.updates.blocking(cx) {
             pages::mods::sync(self, cx);
         }
         updates::sync_busy(self, cx);
@@ -381,16 +387,21 @@ impl Render for Shell {
                 Page::Mods => pages::mods::render(self, window, cx),
                 Page::Logs => pages::logs::render(self, window, cx),
             };
-            let status = pages::installation::status_bar(self, cx)
-                .map(IntoElement::into_any_element)
-                .or_else(|| pages::mods::workspace_status(self, window, cx));
+            // A short-lived global notice uses the same space as the page status.
+            let status = if self.notice.is_some() {
+                None
+            } else {
+                pages::installation::status_bar(self, cx)
+                    .map(IntoElement::into_any_element)
+                    .or_else(|| pages::mods::workspace_status(self, window, cx))
+            };
             root = root.child(
                 row().size_full().child(self.sidebar(cx)).child(
                     column()
                         .h_full()
                         .flex_1()
                         .min_w_0()
-                        .child(column().min_h_0().flex_1().overflow_hidden().child(page))
+                        .child(column().flex_1().min_h_0().overflow_hidden().child(page))
                         .children(status),
                 ),
             );
@@ -413,11 +424,13 @@ impl Render for Shell {
         if self.launch.popover && self.option_warning() {
             root = root.child(self.launch_note(cx));
         }
-        root = root.children(pages::installation::overlay(self, window, cx));
-        if self.settings_open {
+        if self.mods.modal() {
+            root = root.children(pages::mods::overlay(self, window, cx));
+        } else if self.settings_open {
             root = root.child(pages::settings::render(self, window, cx));
+        } else {
+            root = root.children(pages::installation::overlay(self, window, cx));
         }
-        root = root.children(pages::mods::overlay(self, window, cx));
         if let Some((title, message)) = &self.notice {
             root = root.child(
                 row()
