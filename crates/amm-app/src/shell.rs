@@ -114,7 +114,11 @@ impl Shell {
             }
         })
         .detach();
-        shell.refresh(cx);
+        #[cfg(debug_assertions)]
+        pages::mods::preview::prepare(&mut shell, cx);
+        if !shell.preview || shell.status.is_null() {
+            shell.refresh(cx);
+        }
         #[cfg(debug_assertions)]
         pages::catalog::preview::init(&mut shell, cx);
         if demo.is_some() {
@@ -162,6 +166,9 @@ impl Shell {
         self.busy.is_some() || self.pending_import
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        if self.page == Page::Logs && page != self.page {
+            self.logs.invalidate();
+        }
         self.page = page;
         if page == Page::Catalog {
             pages::catalog::enter(self, cx);
@@ -298,11 +305,15 @@ impl Shell {
             }
         }
         if key == "escape" {
+            if pages::mods::escape(self, cx) {
+                return;
+            }
             self.settings_open = false;
             self.launch.dismiss();
             cx.notify();
         } else if (m.platform || m.control) && !m.alt && !m.shift {
             match key.as_str() {
+                _ if self.mods.modal() && key != "w" && key != "q" => {}
                 "," => {
                     self.settings_open = true;
                     cx.notify();
@@ -326,6 +337,9 @@ impl Shell {
 }
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.updates.blocking(cx) && !self.updates.migration_open {
+            pages::mods::sync(self, cx);
+        }
         updates::sync_busy(self, cx);
         let mut root = div()
             .id("root")
@@ -356,11 +370,16 @@ impl Render for Shell {
                 Page::Mods => pages::mods::render(self, window, cx),
                 Page::Logs => pages::logs::render(self, window, cx),
             };
+            let status = pages::mods::workspace_status(self, window, cx);
             root = root.child(
-                row()
-                    .size_full()
-                    .child(self.sidebar(cx))
-                    .child(column().h_full().flex_1().min_w_0().child(page)),
+                row().size_full().child(self.sidebar(cx)).child(
+                    column()
+                        .h_full()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().flex_1().min_h_0().overflow_hidden().child(page))
+                        .children(status),
+                ),
             );
         }
         #[cfg(target_os = "macos")]
@@ -387,6 +406,7 @@ impl Render for Shell {
         if self.settings_open {
             root = root.child(pages::settings::render(self, window, cx));
         }
+        root = root.children(pages::mods::overlay(self, window, cx));
         if let Some((title, message)) = &self.notice {
             root = root.child(
                 row()
