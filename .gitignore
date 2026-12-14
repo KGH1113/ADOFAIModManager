@@ -1,13 +1,6 @@
 # Desktop build outputs
 .DS_Store
-node_modules/
-/frontend/dist/
-/src-tauri/target/
-/src-tauri/gen/
-/src-tauri/binaries/
-/src-tauri/resources/
-/src-tauri/icons/
-/frontend/public/assets/
+/target/
 /build/
 /dist/
 
@@ -27,7 +20,6 @@ node_modules/
 
 # Local logs and temporary files
 /output/
-/.playwright-cli/
 /JipperResourcePack/
 *.log
 *.tmp
@@ -44,4 +36,3 @@ node_modules/
 .env
 .env.*
 !.env.example
-/target/

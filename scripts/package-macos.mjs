@@ -25,12 +25,19 @@ const { values } = parseArgs({
     engine: { type: "string" },
   },
 });
-const { binary, version, arch } = values;
+const { arch } = values;
+const release = join(process.env.CARGO_TARGET_DIR || join(root, "target"), "release");
+const binary = values.binary ?? join(release, "adofai-mod-manager");
+const version = values.version ?? JSON.parse(
+  execFileSync("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"], {
+    cwd: root, encoding: "utf8",
+  }),
+).packages.find((pkg) => pkg.name === "adofai-mod-manager")?.version;
 if (process.platform !== "darwin" || !["arm64", "x64"].includes(arch))
   throw new Error("Requires macOS and --arch arm64 or x64");
 if (!binary || !/^\d+\.\d+\.\d+$/.test(version ?? ""))
   throw new Error(
-    "Usage: package-macos.mjs --binary PATH --version X.Y.Z [--out DIR] [--engine PATH]",
+    "Usage: package-macos.mjs [--binary PATH] [--version X.Y.Z] [--out DIR] [--engine PATH]",
   );
 
 const product = "ADOFAI Mod Manager";
@@ -137,7 +144,9 @@ mkdirSync(output, { recursive: true });
 if (readdirSync(output).length > 0)
   throw new Error(`Expected an empty output directory: ${output}`);
 checkMachO(resolve(binary), rid);
-const engine = values.engine ? resolve(values.engine) : publishEngine(rid);
+const engine = values.engine
+  ? resolve(values.engine)
+  : values.binary ? publishEngine(rid) : join(release, "UMMInstallerEngine");
 checkMachO(engine, rid);
 const stage = mkdtempSync(join(output, ".stage-"));
 try {

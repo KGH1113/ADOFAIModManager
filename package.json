@@ -4,25 +4,16 @@
   "private": true,
   "type": "module",
   "packageManager": "bun@1.3.11",
-  "workspaces": [
-    "frontend"
-  ],
   "scripts": {
-    "dev": "bun scripts/desktop.mjs dev",
-    "build": "bun scripts/desktop.mjs build",
     "prepare:desktop": "bun scripts/prepare-desktop.mjs",
-    "build:linux": "bun scripts/desktop.mjs build --bundles deb,rpm,appimage",
-    "frontend:dev": "bun run --cwd frontend dev",
-    "frontend:build": "bun run --cwd frontend build",
-    "typecheck": "bun run --cwd frontend typecheck",
-    "check": "bun run --cwd frontend check",
-    "test": "bun run --cwd frontend test",
+    "dev": "bun run prepare:desktop && cargo run --locked -p adofai-mod-manager",
+    "build": "bun scripts/prepare-desktop.mjs --release && cargo build --locked --release -p adofai-mod-manager",
+    "package:macos": "bun run build && bun scripts/package-macos.mjs",
+    "capture": "python3 scripts/capture-gpui.py",
+    "test": "cargo test --locked --workspace",
+    "check:desktop": "cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && bun run test",
     "check:engine": "dotnet run --project Engine/NativeUmm.Checks -p:NuGetAudit=false",
-    "check:desktop": "cargo test --manifest-path src-tauri/Cargo.toml",
     "check:release": "bun test scripts/prepare-update-release.test.mjs",
-    "tauri": "tauri"
-  },
-  "devDependencies": {
-    "@tauri-apps/cli": "^2.10.0"
+    "check": "bun run check:desktop && bun run check:engine && bun run check:release"
   }
 }
