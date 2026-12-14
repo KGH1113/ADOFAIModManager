@@ -66,7 +66,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus);
         let demo = updates::preview();
-        let preview = crate::preview_enabled();
+        let preview = pages::preview_enabled();
         let backend = Arc::default();
         let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
         let mut shell = Self {
