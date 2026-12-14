@@ -53,7 +53,7 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub(crate) fn new(
+    pub fn new(
         settings_file: PathBuf,
         prefs: Settings,
         locale: Locale,
