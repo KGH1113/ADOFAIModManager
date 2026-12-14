@@ -32,7 +32,6 @@ pub struct State {
     search: Option<Entity<search::Input>>,
     title: Option<FocusHandle>,
     return_id: Option<String>,
-    download: Option<download::Active>,
     preview: bool,
 }
 
@@ -110,6 +109,7 @@ fn refresh(s: &mut Shell, cx: &mut Context<Shell>) {
         |s, result, _| {
             if let Ok(items) = &result {
                 s.catalog.images.prune(items);
+                s.mods.set_catalog(items.clone());
                 s.catalog
                     .details
                     .retain(|key, _| items.iter().any(|m| &m.id == key));

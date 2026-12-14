@@ -194,7 +194,7 @@ pub(crate) fn preview() -> Option<String> {
 pub(crate) fn sync_busy(s: &Shell, cx: &mut App) {
     let busy = Busy {
         engine: s.busy.is_some() || s.status_task.is_some(),
-        mod_download: s.busy == Some("catalog.downloading"),
+        mod_download: s.mods.download().is_some() || s.busy == Some("catalog.downloading"),
         import_confirmation: s.pending_import || !s.imports.is_empty(),
     };
     if s.updates.controller.read(cx).view().busy != busy {

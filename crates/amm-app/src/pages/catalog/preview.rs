@@ -22,6 +22,14 @@ pub(crate) fn name() -> Option<String> {
         .filter(|p| matches!(p.split_once('-'), Some(("50" | "51" | "52", _))))
 }
 
+pub(super) fn downloading() -> Option<&'static str> {
+    match name().as_deref() {
+        Some("50-progress") => Some("jalib"),
+        Some("51-progress") => Some(Recommendation::Chatter.info().slug),
+        _ => None,
+    }
+}
+
 pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     let Some(p) = name() else { return };
     s.preview = true;
@@ -51,16 +59,26 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     s.catalog
         .list
         .finish(catalog::parse_list(serde_json::Value::Array(data)).map_err(|e| e.to_string()));
+    if let Some(items) = &s.catalog.list.data {
+        s.mods.set_catalog(items.clone());
+    }
+    if downloading().is_some() {
+        s.busy = Some("catalog.downloading");
+    }
     if p.starts_with("51-") || p.starts_with("52-") {
         let id = Recommendation::Chatter.info().slug;
         s.catalog.browser.select(Some(id.into()));
         s.catalog.title = Some(cx.focus_handle());
         detail(s, id, &p);
-        if p == "51-progress" {
-            download::mock(s, id, cx)
+        if p == "51-confirm" {
+            let item = s.catalog.details[id]
+                .data
+                .as_ref()
+                .unwrap()
+                .download(s.catalog.browser.version_id.as_deref())
+                .unwrap();
+            crate::pages::mods::from_catalog(s, &item, cx);
         }
-    } else if p == "50-progress" {
-        download::mock(s, "jalib", cx)
     } else if p == "50-search" || p == "50-empty" {
         s.catalog.browser.set_filter(catalog::Filter {
             search: if p == "50-search" {
