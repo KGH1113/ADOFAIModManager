@@ -9,5 +9,16 @@ pub enum Platform {
     Macos,
     Linux,
 }
+pub mod catalog;
+pub mod mods;
 pub mod onboarding;
 mod schema;
+/// 쿼리 결과를 새 값으로 간주하는 시간과 추가 시도 횟수.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueryPolicy {
+    pub stale_ms: u64,
+    pub retries: u8,
+}
+pub fn page_active(visible: bool, focused: bool, require_focus: bool) -> bool {
+    visible && (!require_focus || focused)
+}
