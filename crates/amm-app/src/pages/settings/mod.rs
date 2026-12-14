@@ -94,14 +94,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         None,
         s.t("manager.returnToWelcome"),
         !s.locked(),
-        cx.listener(|s, _, _, cx| {
-            if !s.locked() {
-                s.settings_open = false;
-                s.onboarding = Default::default();
-                s.onboarding_open = true;
-                cx.notify();
-            }
-        }),
+        cx.listener(|s, _, _, cx| crate::pages::onboarding::replay(s, cx)),
     )
     .child(icon("right", 16., FOREGROUND));
     let content = column()
