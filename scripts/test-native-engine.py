@@ -34,12 +34,12 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     mod.mkdir(parents=True)
     (mod / "Info.json").write_text(json.dumps({"Id": "AdofaiTweaks", "DisplayName": "ADOFAI Tweaks", "Version": "2.9.3"}))
 
-    def request(action, **extra):
+    def request(action, *, expect_ok=True, **extra):
         env = {**os.environ, "ADOFAI_MOD_MANAGER_DATA": str(root / "app-data")}
         result = subprocess.run([str(engine)], input=json.dumps({"protocolVersion": 1, "gamePath": str(game), "payloadDir": str(payload), "action": action, **extra}, ensure_ascii=False), encoding="utf-8", capture_output=True, env=env)
-        assert result.returncode == 0, (action, result.stdout, result.stderr)
+        assert result.returncode == (0 if expect_ok else 1), (action, result.stdout, result.stderr)
         response = json.loads(result.stdout)
-        assert response.get("ok"), response
+        assert response.get("ok") is expect_ok, response
         return response
 
     status = request("status")
@@ -99,6 +99,18 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     request("onboardingsetup", presetKind="jrp-key-sync")
     jrp_settings = mods / "JipperResourcePack/Settings.json"
     assert json.loads(jrp_settings.read_text())["Feature"]["KeyViewer"]["Setting"]["AutoSetupKeyLimit"] is True
+    keys = [97, 98, 99, 100]
+    request("savejrpkeys", keyViewerStyle=4, keyBindings=keys)
+    assert request("jrpkeys")["keyBindings"]["layouts"]["4"] == keys
+    # Protocol v1 rejects newer, unrecognized layouts without overwriting settings.
+    jrp_info = jrp_settings.with_name("Info.json")
+    supported = jrp_info.read_text()
+    before_keys = jrp_settings.read_bytes()
+    jrp_info.write_text(supported.replace("1.5.2.0", "1.6.0.0"))
+    refused = request("savejrpkeys", keyViewerStyle=4, keyBindings=list(reversed(keys)), expect_ok=False)
+    assert "Unsupported JipperResourcePack settings version: 1.6.0.0" in refused["error"], refused
+    assert jrp_settings.read_bytes() == before_keys
+    jrp_info.write_text(supported)
     request("onboardingsetup", presetKind="tuf-overlay")
     tuf_settings = mods / "TUFHelper/Settings.json"
     tuf_config = json.loads(tuf_settings.read_text())
@@ -119,4 +131,4 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     assert (managed / "UnityModManager/Params.xml").is_file()
     request("removemod", path=str(mods / "Sample"))
     assert not (mods / "Sample").exists()
-print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update and Doorstop detection, file requests, install failure codes, presets, onboarding, ZIP import, toggle, removal, backup and explicit-path checks passed.")
+print("Native AOT Korean UTF-8 paths, bundled payload lookup, status, UMM update and Doorstop detection, file requests, install failure codes, presets, onboarding, JRP version handling, ZIP import, toggle, removal, backup and explicit-path checks passed.")
