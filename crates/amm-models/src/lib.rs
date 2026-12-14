@@ -22,3 +22,14 @@ pub struct QueryPolicy {
 pub fn page_active(visible: bool, focused: bool, require_focus: bool) -> bool {
     visible && (!require_focus || focused)
 }
+pub mod installation;
+pub mod operations;
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Page {
+    #[default]
+    Install,
+    Catalog,
+    Mods,
+    Logs,
+}
