@@ -70,7 +70,11 @@ impl Locale {
         } else {
             lang.into()
         };
-        let lang = raw.split(['-', '_']).next().unwrap_or("en");
+        let lang = raw
+            .split(['-', '_'])
+            .next()
+            .filter(|s| matches!(*s, "es" | "ko" | "zh"))
+            .unwrap_or("en");
         let mut dict = HashMap::<String, String>::new();
         macro_rules! add {
             ($l:literal) => {{
@@ -93,6 +97,9 @@ impl Locale {
             lang: lang.into(),
             dict,
         }
+    }
+    pub fn language(&self) -> &str {
+        &self.lang
     }
     pub fn has(&self, key: &str) -> bool {
         self.dict.contains_key(key)
@@ -144,6 +151,39 @@ mod tests {
             "새 버전이 나왔어요"
         );
     }
+    #[test]
+    fn locale_keys_are_in_sync() {
+        use std::collections::BTreeSet;
+        fn keys(data: &str) -> BTreeSet<String> {
+            serde_json::from_str::<HashMap<String, String>>(data)
+                .unwrap()
+                .into_keys()
+                .collect()
+        }
+        macro_rules! check {
+            ($name:literal) => {{
+                let en = keys(include_str!(concat!("../locales/en/", $name)));
+                assert_eq!(en, keys(include_str!(concat!("../locales/es/", $name))));
+                assert_eq!(en, keys(include_str!(concat!("../locales/ko/", $name))));
+                assert_eq!(en, keys(include_str!(concat!("../locales/zh/", $name))));
+            }};
+        }
+        check!("common.json");
+        check!("element-tour.json");
+    }
+
+    #[test]
+    fn english_plurals_and_fallback() {
+        let l = Locale::new("fr-CA");
+        assert_eq!(l.language(), "en");
+        assert_eq!(l.format("mods.count", &[("count", "1")]), "1 mod installed");
+        assert_eq!(
+            l.format("mods.count", &[("count", "2")]),
+            "2 mods installed"
+        );
+        assert_eq!(Locale::new("es-MX").language(), "es");
+    }
+
     #[test]
     fn all_locales_interpolate() {
         for lang in ["ko-KR", "zh-Hans", "es-ES", "en", "fr"] {

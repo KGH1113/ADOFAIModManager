@@ -153,25 +153,23 @@ pub async fn run(request: EngineRequest, downloaded: Option<PathBuf>) -> Result<
     parse_response(&output.stdout, &output.stderr)
 }
 
-/// Asks the engine only whether ADOFAI is running. The engine reads the process list and
-/// nothing else, so this need not wait for an install that holds the engine lock.
+/// One read-only process list snapshot, independent of the mutation lock.
+pub async fn running() -> Result<(bool, bool), String> {
+    let response = run(EngineRequest::only(Action::Gamerunning), None).await?;
+    let game = response["gameRunning"]
+        .as_bool()
+        .ok_or("engine_invalid_response: Missing gameRunning")?;
+    let steam = response["steamRunning"]
+        .as_bool()
+        .ok_or("engine_invalid_response: Missing steamRunning")?;
+    Ok((game, steam))
+}
 pub async fn game_running() -> Result<bool, String> {
-    let response = run(EngineRequest::only(Action::Gamerunning), None).await?;
-    response["gameRunning"].as_bool().ok_or_else(|| {
-        "engine_invalid_response: The installation engine did not say whether the game is running."
-            .into()
-    })
+    running().await.map(|(game, _)| game)
 }
-
-/// Asks the engine only whether Steam is running, which the app watches while Steam quits.
 pub async fn steam_running() -> Result<bool, String> {
-    let response = run(EngineRequest::only(Action::Gamerunning), None).await?;
-    response["steamRunning"].as_bool().ok_or_else(|| {
-        "engine_invalid_response: The installation engine did not say whether Steam is running."
-            .into()
-    })
+    running().await.map(|(_, steam)| steam)
 }
-
 /// Runs one install with administrator rights after the user accepts the UAC prompt.
 /// Elevated processes cannot inherit our pipes, so the request and response go through files.
 #[cfg(windows)]

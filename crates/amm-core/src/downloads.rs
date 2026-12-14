@@ -11,7 +11,7 @@ const ATTEMPTS: u32 = 3;
 #[derive(Default)]
 pub struct Downloads {
     pub files: Mutex<HashMap<String, TempPath>>,
-    pub pending: Mutex<HashMap<String, CancellationToken>>,
+    pub pending: std::sync::Mutex<HashMap<String, CancellationToken>>,
 }
 
 pub fn https_url(raw: &str) -> Result<reqwest::Url, String> {
@@ -61,7 +61,7 @@ fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(120))
-        .user_agent("ADOFAIModManager/0.2")
+        .user_agent("ADOFAIModManager/0.3.2")
         .redirect(reqwest::redirect::Policy::limited(5))
         .build()
         .map_err(|e| e.to_string())
@@ -438,6 +438,23 @@ fn is_zip(bytes: &[u8]) -> bool {
         bytes,
         [0x50, 0x4b, 3, 4] | [0x50, 0x4b, 5, 6] | [0x50, 0x4b, 7, 8]
     )
+}
+
+pub async fn image(url: &str) -> Result<Vec<u8>, String> {
+    let url = https_url(url)?;
+    let client = client()?;
+    retry(|| read_catalog(client.get(url.clone()), MAX_CATALOG)).await
+}
+pub fn download_url(slug: &str, version: &str) -> Result<String, String> {
+    let mut url = catalog_detail_url(slug)?;
+    {
+        let mut path = url.path_segments_mut().map_err(|_| "Invalid path")?;
+        if !version.is_empty() {
+            path.push(version);
+        }
+        path.push("download");
+    }
+    Ok(url.to_string())
 }
 
 #[cfg(test)]
@@ -838,21 +855,4 @@ mod tests {
         assert!(is_zip(&[0x50, 0x4b, 3, 4]));
         assert!(!is_zip(b"<htm"));
     }
-}
-
-pub async fn image(url: &str) -> Result<Vec<u8>, String> {
-    let url = https_url(url)?;
-    let client = client()?;
-    retry(|| read_catalog(client.get(url.clone()), MAX_CATALOG)).await
-}
-pub fn download_url(slug: &str, version: &str) -> Result<String, String> {
-    let mut url = catalog_detail_url(slug)?;
-    {
-        let mut path = url.path_segments_mut().map_err(|_| "Invalid path")?;
-        if !version.is_empty() {
-            path.push(version);
-        }
-        path.push("download");
-    }
-    Ok(url.to_string())
 }
