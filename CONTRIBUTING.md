@@ -1,5 +1,29 @@
 # Contributing
 
+## 개발 환경
+
+[README](README.md#개발)의 플랫폼별 도구를 준비한 뒤 저장소 루트에서 `bun run dev`를 실행합니다. 화면은 `crates/amm-app/src/pages/<page>/`에, UI와 독립적인 규칙은 `amm-models`에 둡니다. 문구는 `crates/amm-core/locales/`의 네 언어 파일에서 읽습니다. [화면 개발 가이드](docs/gpui-rewrite/architecture.md)에 상태, 비동기 요청, 취소와 오류 안내 방식을 정리했습니다.
+
+작업을 마치면 `bun run check`로 아래 검사를 한 번에 실행할 수 있습니다. `scripts/test-native-engine.py`는 별도의 임시 게임 폴더에서 쓰기와 복원을 검사합니다. 실제 게임에 대한 쓰기는 복사본으로 옮기고 Steam 설정을 바꾸지 마세요.
+
+## Development and checks
+
+Follow the [platform setup](README.md#development) and run `bun run dev` at the project root. Put GPUI views under `crates/amm-app/src/pages/` and test domain logic in `amm-models`. Keep the four locale directories under `crates/amm-core/locales/` in sync. Commit the workspace lockfile if dependencies change. Keep `libc` at 0.2.189 for GPUI 0.2.2 on Linux.
+
+Use `bun run check` for the standard checks, or run them individually. For sidecar changes, also run the last two commands to exercise protocol v1 in a temporary game fixture. Append `.exe` to the engine path on Windows. Use disposable copies for any game writes and keep Steam settings untouched.
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+bun run check:engine
+bun run check:release
+bun run prepare:desktop
+python3 scripts/test-native-engine.py target/debug/UMMInstallerEngine
+```
+
+화면 변경 시 1120×780과 900×560에서 한국어와 영어를 확인하고 [기능 대응표](docs/gpui-rewrite/parity.md)에 남은 차이를 기록하세요. For UI changes, check Korean and English at both sizes. The [macOS capture guide](docs/gpui-rewrite/capture.md) covers isolated preview scenes. Include the commands and remaining device checks in your PR.
+
 ## 커밋 규칙
 
 이 프로젝트는 [Conventional Commits](https://www.conventionalcommits.org/) 형식을 사용합니다.
