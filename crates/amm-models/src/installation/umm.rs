@@ -1,0 +1,532 @@
+//! UMM 작업의 상태 전이. Effect는 UI가 수행하고 그 결과를 Manager로 돌려준다.
+//! Steam 종료부터 재시작 요청까지는 같은 작업 잠금을 유지한다.
+use super::{
+    Account, Action, Code, Failure, Installation, Launch, LaunchState, Manager, Outcome,
+    WriteOption,
+};
+use crate::Page;
+use serde_json::Value;
+
+pub const STEAM_QUIT_TIMEOUT_MS: u64 = 30_000;
+pub const STEAM_RETURN_TIMEOUT_MS: u64 = 30_000;
+pub const STEAM_POLL_MS: u64 = 1_000;
+pub const STEAM_CHECK_MS: u64 = 4_000;
+pub const DONE_MS: u64 = 4_500;
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Idle,
+    Updating,
+    Done,
+    Failed,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Source {
+    #[default]
+    Toast,
+    Page,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Update,
+    Install,
+    Repair,
+    Option,
+}
+impl Kind {
+    fn action(self) -> Action {
+        match self {
+            Self::Update => Action::Update,
+            Self::Install => Action::Install,
+            Self::Repair => Action::Repair,
+            Self::Option => Action::Option,
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Quit,
+    Install,
+    Relaunch,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialog {
+    Account,
+    Quit,
+    StillOpen,
+    Manual,
+}
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    /// 확인 실패 또는 4초 시간 초과는 None으로 전달한다.
+    CheckSteam,
+    Load(Value),
+    Execute {
+        request: Value,
+        elevated: bool,
+    },
+    QuitSteam(String),
+    OpenSteam(String),
+    LaunchGame {
+        path: String,
+        steam_was_running: Option<bool>,
+    },
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+enum Waiting {
+    #[default]
+    None,
+    Account,
+    Check {
+        fresh: bool,
+    },
+    Refresh,
+    Quit,
+    Execute,
+    Launch,
+    Reopen,
+}
+#[derive(Debug)]
+enum Finish {
+    Success {
+        manual: Option<String>,
+        inexact: bool,
+    },
+    Failure(Failure),
+    Cancelled,
+}
+#[derive(Debug, Default)]
+pub struct UmmUpdate {
+    pub phase: Phase,
+    pub source: Source,
+    pub kind: Kind,
+    pub failure: Option<Failure>,
+    pub elevated: bool,
+    pub dismissed: bool,
+    pub details_open: bool,
+    pub step: Option<Step>,
+    pub dialog: Option<Dialog>,
+    pub account: Option<Account>,
+    pub reserved: bool,
+    pub starting: bool,
+    pub quit_steam: bool,
+    pub manual_reason: Option<String>,
+    pub restore_inexact: bool,
+    pub launch_after: bool,
+    pub completed: Option<Kind>,
+    pub steam_not_back: bool,
+    path: String,
+    waiting: Waiting,
+    finish: Option<Finish>,
+    quit_deadline: Option<u64>,
+    return_deadline: Option<u64>,
+}
+impl UmmUpdate {
+    pub fn open_manual(&mut self, reason: Option<&str>) {
+        self.dialog = Some(Dialog::Manual);
+        self.manual_reason = Some(reason.unwrap_or("skipped").into());
+    }
+    /// welcome의 계속 버튼을 눌렀을 때만 true를 반환한다.
+    pub fn close_dialog(&mut self, continue_welcome: bool) -> bool {
+        let manual = self.dialog.take() == Some(Dialog::Manual);
+        if !manual {
+            self.launch_after = false;
+            if self.phase == Phase::Idle {
+                self.step = None
+            }
+        }
+        manual && continue_welcome
+    }
+    pub fn cancel_quit(&mut self) {
+        self.phase = Phase::Idle;
+        self.step = None;
+        self.launch_after = false;
+    }
+    pub fn cancel(&mut self) {
+        self.phase = Phase::Idle;
+        self.failure = None;
+        self.launch_after = false;
+    }
+    pub fn dismiss(&mut self) {
+        self.cancel();
+        self.dismissed = true;
+        self.details_open = false;
+    }
+    pub fn close_details(&mut self) {
+        self.details_open = false;
+        if self.source == Source::Page {
+            self.phase = Phase::Idle;
+            self.failure = None
+        }
+    }
+    pub fn finish(&mut self) {
+        self.phase = Phase::Idle
+    }
+    pub fn toast(&self, g: &Installation, page: Page, welcome: bool) -> Option<Kind> {
+        if welcome || page == Page::Install || !g.installed {
+            return None;
+        }
+        match self.phase {
+            Phase::Idle if !self.dismissed && g.update_available && !g.kept() => Some(Kind::Update),
+            Phase::Idle
+                if !self.dismissed
+                    && self.dialog.is_none()
+                    && g.needs_option()
+                    && (g.kept()
+                        || (!g.update_available
+                            && g.launch
+                                .as_ref()
+                                .is_some_and(|l| l.state == LaunchState::Missing))) =>
+            {
+                Some(Kind::Option)
+            }
+            Phase::Updating => Some(self.kind),
+            Phase::Failed | Phase::Done if self.source == Source::Toast => Some(self.kind),
+            _ => None,
+        }
+    }
+    /// 재시작 후 감시는 잠금과 별개다. true이면 감시를 종료한다.
+    pub fn steam_returned(&mut self, running: Option<bool>, now: u64) -> bool {
+        let Some(deadline) = self.return_deadline else {
+            return true;
+        };
+        if running.unwrap_or(true) || now >= deadline {
+            self.steam_not_back = running == Some(false);
+            self.return_deadline = None;
+            return true;
+        }
+        false
+    }
+}
+impl Manager {
+    pub fn start_umm(&mut self, source: Source, kind: Kind, launch_after: bool) -> Option<Effect> {
+        self.begin_umm(source, kind, launch_after, false)
+    }
+    fn begin_umm(
+        &mut self,
+        source: Source,
+        kind: Kind,
+        launch_after: bool,
+        retry: bool,
+    ) -> Option<Effect> {
+        let path = self.path().filter(|p| !p.is_empty())?.to_string();
+        let u = &mut self.update;
+        if self.operations.busy() || u.starting || u.phase == Phase::Updating || u.dialog.is_some()
+        {
+            return None;
+        }
+        u.path = path;
+        u.kind = kind;
+        u.source = source;
+        u.launch_after = launch_after;
+        u.failure = None;
+        u.manual_reason = None;
+        u.restore_inexact = false;
+        u.completed = None;
+        u.steam_not_back = false;
+        if !retry {
+            u.elevated = false;
+            u.quit_steam = false
+        }
+        let Some(launch) = self
+            .game
+            .as_ref()
+            .and_then(|g| g.launch.as_ref())
+            .filter(|l| l.writable())
+        else {
+            return self.execute_umm(WriteOption::Auto);
+        };
+        if launch.account_ambiguous
+            && u.account
+                .as_ref()
+                .and_then(|a| a.for_path(Some(&u.path)))
+                .is_none()
+        {
+            u.dialog = Some(Dialog::Account);
+            return None;
+        }
+        u.starting = true;
+        u.waiting = Waiting::Check { fresh: false };
+        Some(Effect::CheckSteam)
+    }
+    pub fn retry_umm(&mut self) -> Option<Effect> {
+        let u = &mut self.update;
+        u.details_open = false;
+        u.phase = Phase::Idle;
+        u.dialog = None;
+        let args = (u.source, u.kind, u.launch_after);
+        self.begin_umm(args.0, args.1, args.2, true)
+    }
+    pub fn retry_elevated(&mut self) -> Option<Effect> {
+        self.update.elevated = true;
+        self.execute_umm(WriteOption::Auto)
+    }
+    pub fn pick_account(&mut self, id: String) -> Option<Effect> {
+        let u = &mut self.update;
+        if u.path.is_empty() || u.starting {
+            return None;
+        }
+        u.account = Some(Account {
+            id,
+            path: u.path.clone(),
+        });
+        u.starting = true;
+        u.dialog = None;
+        u.waiting = Waiting::Account;
+        Some(Effect::Load(self.load(Some(&self.update.path))))
+    }
+    /// 계정 변경 또는 종료 안내 전 새로 고침. 읽기 실패 시 직전 상태를 유지한다.
+    pub fn umm_loaded(&mut self, result: Option<Installation>) -> Option<Effect> {
+        let u = &mut self.update;
+        if !matches!(u.waiting, Waiting::Account | Waiting::Refresh) {
+            return None;
+        }
+        let fresh = result.is_some();
+        if let Some(game) = result {
+            self.game = Some(game);
+            self.changes.cancel_status = true;
+        }
+        if u.waiting == Waiting::Refresh {
+            u.starting = false;
+            u.dialog = Some(Dialog::Quit);
+            u.waiting = Waiting::None;
+            return None;
+        }
+        let l = self.game.as_ref().and_then(|g| g.launch.as_ref());
+        if !fresh || l.is_some_and(Launch::writable) {
+            u.waiting = Waiting::Check { fresh };
+            return Some(Effect::CheckSteam);
+        }
+        u.starting = false;
+        u.waiting = Waiting::None;
+        if u.kind != Kind::Option {
+            return self.execute_umm(WriteOption::Auto);
+        }
+        u.phase = Phase::Idle;
+        let after = std::mem::take(&mut u.launch_after);
+        if !l.is_some_and(|l| l.state == LaunchState::Set) {
+            u.open_manual(l.and_then(|l| l.reason.as_deref()));
+            return None;
+        }
+        after.then(|| Effect::LaunchGame {
+            path: u.path.clone(),
+            steam_was_running: None,
+        })
+    }
+    pub fn steam_checked(&mut self, running: Option<bool>) -> Option<Effect> {
+        let Waiting::Check { fresh } = self.update.waiting else {
+            return None;
+        };
+        if !running.unwrap_or(true) {
+            self.update.starting = false;
+            self.update.waiting = Waiting::None;
+            return self.execute_umm(WriteOption::Write);
+        }
+        if !fresh {
+            self.update.waiting = Waiting::Refresh;
+            return Some(Effect::Load(self.load(Some(&self.update.path))));
+        }
+        self.update.starting = false;
+        self.update.waiting = Waiting::None;
+        self.update.dialog = Some(Dialog::Quit);
+        None
+    }
+    fn reserve(&mut self) -> bool {
+        if !self.operations.begin(self.update.kind.action().label()) {
+            return false;
+        }
+        self.update.reserved = true;
+        true
+    }
+    fn release(&mut self) {
+        if std::mem::take(&mut self.update.reserved) {
+            self.operations.finish(None)
+        }
+    }
+    fn execute_umm(&mut self, option: WriteOption) -> Option<Effect> {
+        if self.update.path.is_empty() || (!self.update.reserved && !self.reserve()) {
+            return None;
+        }
+        let u = &mut self.update;
+        u.phase = Phase::Updating;
+        u.failure = None;
+        u.details_open = false;
+        u.dialog = None;
+        u.waiting = Waiting::Execute;
+        if u.quit_steam {
+            u.step = Some(Step::Install)
+        }
+        let account = u.account.as_ref().and_then(|a| a.for_path(Some(&u.path)));
+        Some(Effect::Execute {
+            request: u.kind.action().request(&u.path, account, option),
+            elevated: u.elevated && u.kind != Kind::Option,
+        })
+    }
+    pub fn paste_instead(&mut self) -> Option<Effect> {
+        self.update.dialog = None;
+        if self.update.kind == Kind::Option {
+            self.update.open_manual(None);
+            None
+        } else {
+            self.execute_umm(WriteOption::Skip)
+        }
+    }
+    pub fn quit_steam(&mut self) -> Option<Effect> {
+        self.update.dialog = None;
+        if !self.reserve() {
+            return None;
+        }
+        let u = &mut self.update;
+        u.phase = Phase::Updating;
+        u.step = Some(Step::Quit);
+        u.quit_steam = true;
+        u.waiting = Waiting::Quit;
+        Some(Effect::QuitSteam(u.path.clone()))
+    }
+    /// 종료 요청 자체의 성공 여부와 관계없이 1초마다 확인을 시작한다.
+    pub fn quit_sent(&mut self, now: u64) {
+        self.update.quit_deadline = Some(now + STEAM_QUIT_TIMEOUT_MS)
+    }
+    pub fn quit_poll(&mut self, running: Option<bool>, now: u64) -> Option<Effect> {
+        let u = &mut self.update;
+        if u.waiting != Waiting::Quit {
+            return None;
+        }
+        let deadline = u.quit_deadline?;
+        let cancelled = u.step != Some(Step::Quit);
+        if running == Some(false) {
+            u.quit_deadline = None;
+            if cancelled {
+                u.finish = Some(Finish::Cancelled);
+                return Some(self.reopen_steam());
+            }
+            return self.execute_umm(WriteOption::Write);
+        }
+        if now >= deadline {
+            u.quit_deadline = None;
+            u.waiting = Waiting::None;
+            if cancelled {
+                u.quit_steam = false
+            } else {
+                u.phase = Phase::Idle;
+                u.step = None;
+                u.dialog = Some(Dialog::StillOpen)
+            }
+            self.release()
+        }
+        None
+    }
+    /// 엔진 결과는 기존 읽기를 취소하고 교체한다. 로그 새로 고침 요청도 함께 발생한다.
+    pub fn umm_result(&mut self, result: Result<Installation, Box<Failure>>) -> Option<Effect> {
+        let u = &mut self.update;
+        if u.waiting != Waiting::Execute {
+            return None;
+        }
+        match result {
+            Ok(game) => {
+                let launch = game.launch.as_ref();
+                let outcome = game.launch_result.as_ref().map(|v| v.outcome);
+                let manual = outcome == Some(Outcome::Manual)
+                    || (outcome == Some(Outcome::Skipped) && launch.is_some_and(|l| l.required))
+                    || (u.launch_after && !launch.is_some_and(|l| l.state == LaunchState::Set));
+                let reason = manual.then(|| {
+                    game.launch_result
+                        .as_ref()
+                        .and_then(|v| v.reason.clone())
+                        .or_else(|| launch.and_then(|l| l.reason.clone()))
+                        .unwrap_or_else(|| "skipped".into())
+                });
+                u.finish = Some(Finish::Success {
+                    manual: reason,
+                    inexact: !game.game_files_restored,
+                });
+                self.game = Some(game);
+                self.changes.cancel_status = true;
+                self.changes.reload_logs = true;
+                if u.quit_steam {
+                    u.step = Some(Step::Relaunch)
+                }
+                if u.launch_after && !manual {
+                    u.waiting = Waiting::Launch;
+                    return Some(Effect::LaunchGame {
+                        path: u.path.clone(),
+                        steam_was_running: Some(false),
+                    });
+                }
+            }
+            Err(f) => u.finish = Some(Finish::Failure(*f)),
+        }
+        if u.quit_steam {
+            return Some(self.reopen_steam());
+        }
+        self.complete_umm();
+        None
+    }
+    /// steam_run 요청이 실패한 경우에만 Steam 홈을 별도로 연다.
+    pub fn launch_sent(&mut self, success: bool) -> Option<Effect> {
+        if !success {
+            self.launch.failed()
+        }
+        if self.update.waiting != Waiting::Launch {
+            return None;
+        }
+        if !success && self.update.quit_steam {
+            return Some(self.reopen_steam());
+        }
+        self.complete_umm();
+        None
+    }
+    pub fn reopen_steam(&mut self) -> Effect {
+        let u = &mut self.update;
+        u.steam_not_back = false;
+        u.waiting = Waiting::Reopen;
+        Effect::OpenSteam(u.path.clone())
+    }
+    pub fn steam_open_sent(&mut self, now: u64) {
+        if self.update.waiting != Waiting::Reopen {
+            return;
+        }
+        self.update.return_deadline = Some(now + STEAM_RETURN_TIMEOUT_MS);
+        self.complete_umm()
+    }
+    fn complete_umm(&mut self) {
+        let u = &mut self.update;
+        u.waiting = Waiting::None;
+        u.step = None;
+        u.quit_steam = false;
+        u.starting = false;
+        match u.finish.take() {
+            Some(Finish::Success { manual, inexact }) => {
+                u.phase = if manual.is_some() && u.kind == Kind::Option {
+                    Phase::Idle
+                } else {
+                    Phase::Done
+                };
+                u.completed = Some(u.kind);
+                u.restore_inexact = inexact;
+                u.launch_after = false;
+                if let Some(reason) = manual {
+                    u.open_manual(Some(&reason))
+                } else if u.source == Source::Page {
+                    self.operations.notice = Some(match u.kind {
+                        Kind::Update => "umm.update.done",
+                        Kind::Option => "launch.toast.optionDone",
+                        _ => "operation.complete",
+                    })
+                }
+            }
+            Some(Finish::Failure(f)) if f.code == Code::GameRunning => {
+                u.phase = Phase::Idle;
+                self.set_running(true);
+            }
+            Some(Finish::Failure(f)) => {
+                u.phase = Phase::Failed;
+                u.failure = Some(f);
+                u.details_open = u.source == Source::Page;
+            }
+            Some(Finish::Cancelled) | None => {}
+        }
+        self.release();
+    }
+}
