@@ -1,0 +1,18 @@
+[package]
+name = "amm-update"
+version = "0.3.2"
+edition = "2024"
+rust-version = "1.98"
+publish = false
+
+[features]
+test-updates = []
+
+[dependencies]
+gpui = { version = "=0.2.2", features = ["runtime_shaders"] }
+gpui-updater = "=0.4.4"
+tempfile = "3"
+
+[[example]]
+name = "update-fixture"
+required-features = ["test-updates"]

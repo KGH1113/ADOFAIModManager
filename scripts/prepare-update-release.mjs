@@ -1,10 +1,20 @@
-import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Updater platform -> the release build that produces it (downloaded into
-// `update-<build>/`) and its update file. Both macOS builds produce an
-// identically named .app.tar.gz, so `arch` keeps their release assets apart.
+// `update-<build>/`) and its update file. Add the architecture suffix to
+// older macOS bundle names that do not already include it.
 // Linux installs look up `linux-x86_64-<bundle>` first, then `linux-x86_64`.
 const targets = {
   "darwin-aarch64": { build: "aarch64-apple-darwin", suffix: ".app.tar.gz", arch: "aarch64" },
@@ -18,7 +28,7 @@ const targets = {
 // last time, with the release that asks its users to reinstall, under the plain
 // key AppImage installs fall back to. Later manifests omit that key, because
 // pointing it at a package would overwrite the AppImage with that package.
-// Keep in sync with frontend/src/components/updates/appimage-migration.tsx.
+// Never repurpose that fallback key for a native package.
 export const LAST_APPIMAGE_VERSION = "0.2.6";
 const appImageTarget = {
   "linux-x86_64": { build: "x86_64-unknown-linux-gnu", suffix: ".AppImage" },
@@ -45,6 +55,18 @@ export function releaseAssetName(path) {
 
 export function selectArtifacts(files, version) {
   const wanted = shipsAppImage(version) ? { ...targets, ...appImageTarget } : targets;
+  return selectSigned(files, wanted);
+}
+
+// The GPUI channel takes a signed DMG for each Mac. NSIS and the two
+// Linux packages are shared byte-for-byte with the Tauri bridge.
+const gpuiTargets = {
+  ...targets,
+  "darwin-aarch64": { ...targets["darwin-aarch64"], suffix: ".dmg" },
+  "darwin-x86_64": { ...targets["darwin-x86_64"], suffix: ".dmg" },
+};
+
+function selectSigned(files, wanted) {
   return Object.entries(wanted).map(([platform, { build, suffix, arch }]) => {
     const matches = files.filter(
       (file) =>
@@ -54,7 +76,21 @@ export function selectArtifacts(files, version) {
     );
     if (matches.length !== 1) throw new Error(`Expected one signed artifact for ${platform}`);
     const name = releaseAssetName(matches[0]);
-    const asset = arch ? `${name.slice(0, -suffix.length)}_${arch}${suffix}` : name;
+    if (
+      platform === "windows-x86_64" &&
+      !name.endsWith("-setup.exe") &&
+      !matches[0].split(/[\\/]/).includes("nsis")
+    )
+      throw new Error("Expected an NSIS installer, refusing a bare Windows executable");
+    if (
+      arch &&
+      ["aarch64", "x64"].some((other) => other !== arch && name.endsWith(`_${other}${suffix}`))
+    )
+      throw new Error(`Mismatched macOS architecture for ${platform}`);
+    const asset =
+      arch && !name.endsWith(`_${arch}${suffix}`)
+        ? `${name.slice(0, -suffix.length)}_${arch}${suffix}`
+        : name;
     return { platform, source: matches[0], asset };
   });
 }
@@ -74,11 +110,15 @@ export function validateSignedVersion(signature, version, platform) {
   }
 }
 
-export function createManifest(version, tag, repository, files, readSignature) {
+function validateRelease(version, tag, repository) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || tag !== `v${version}`) {
     throw new Error("Release tag must match the stable application version (vX.Y.Z).");
   }
   if (!/^[\w.-]+\/[\w.-]+$/.test(repository)) throw new Error("Invalid repository");
+}
+
+export function createManifest(version, tag, repository, files, readSignature) {
+  validateRelease(version, tag, repository);
   const platforms = {};
   for (const { platform, source, asset } of selectArtifacts(files, version)) {
     const signature = readSignature(`${source}.sig`).trim();
@@ -92,6 +132,40 @@ export function createManifest(version, tag, repository, files, readSignature) {
   return { version, platforms };
 }
 
+export function createGpuiManifest(
+  version,
+  tag,
+  repository,
+  files,
+  readSignature,
+  readBytes = readFileSync,
+) {
+  validateRelease(version, tag, repository);
+  const assets = selectSigned(files, gpuiTargets).map(({ platform, source, asset }) => {
+    const signature = readSignature(`${source}.sig`).trim();
+    validateSignedVersion(signature, version, platform);
+    const [target, arch, pkg] = platform.split("-");
+    const os = target === "darwin" ? "macos" : target;
+    const format = pkg ?? (os === "macos" ? "dmg" : "nsis");
+    const bytes = readBytes(source);
+    if (!bytes.length) throw new Error(`Empty update file for ${platform}`);
+    return {
+      name: asset,
+      url: `https://github.com/${repository}/releases/download/${tag}/${asset}`,
+      os,
+      arch,
+      format,
+      size: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      // The Tauri CLI wraps the entire four-line minisign text in base64.
+      signature: Buffer.from(signature, "base64").toString("utf8"),
+    };
+  });
+  if (new Set(assets.map((asset) => asset.name)).size !== assets.length)
+    throw new Error("Duplicate GPUI asset name");
+  return { schema_version: 1, version, assets };
+}
+
 function walk(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
@@ -100,38 +174,56 @@ function walk(directory) {
 }
 
 export function validateVersions(root, tag) {
-  const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
-  const versions = [
-    JSON.parse(readFileSync(join(root, "frontend/package.json"), "utf8")).version,
-    JSON.parse(readFileSync(join(root, "src-tauri/tauri.conf.json"), "utf8")).version,
-    readFileSync(join(root, "src-tauri/Cargo.toml"), "utf8").match(/^version = "([^"]+)"/m)?.[1],
-  ];
-  if (versions.some((value) => value !== version) || tag !== `v${version}`) {
-    throw new Error("Release tag and all four application versions must match.");
-  }
+  // The app inherits the workspace version. During the migration the
+  // standalone updater crate can also run these tests before integration.
+  const workspace = existsSync(join(root, "Cargo.toml"));
+  const manifest = workspace ? "Cargo.toml" : "crates/amm-update/Cargo.toml";
+  const { packages } = JSON.parse(
+    execFileSync(
+      "cargo",
+      ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", manifest],
+      { cwd: root, encoding: "utf8" },
+    ),
+  );
+  const pkg = workspace ? "adofai-mod-manager" : "amm-update";
+  const version = packages.find((entry) => entry.name === pkg)?.version;
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version) || tag !== `v${version}`)
+    throw new Error("Release tag must match the stable Cargo application version.");
   return version;
 }
 
+export function assembleRelease(version, tag, repository, input, output, notes) {
+  const files = walk(input);
+  const readSignature = (path) => readFileSync(path, "utf8");
+  const legacy = createManifest(version, tag, repository, files, readSignature);
+  const gpui = createGpuiManifest(version, tag, repository, files, readSignature);
+  const date = new Date().toISOString();
+  mkdirSync(output, { recursive: true });
+  if (readdirSync(output).length) throw new Error("Expected empty release output directory");
+  const selected = [...selectArtifacts(files, version), ...selectSigned(files, gpuiTargets)];
+  const outputs = new Map();
+  for (const { source, asset } of selected) {
+    if (outputs.has(asset) && outputs.get(asset) !== source)
+      throw new Error(`Duplicate release asset: ${asset}`);
+    if (statSync(source).size === 0) throw new Error(`Empty update file: ${asset}`);
+    outputs.set(asset, source);
+  }
+  for (const [name, source] of outputs) cpSync(source, join(output, name));
+  for (const [name, data] of [
+    ["latest.json", { ...legacy, notes, pub_date: date }],
+    ["gpui.json", { ...gpui, notes, published_at: date }],
+  ]) {
+    writeFileSync(join(output, name), `${JSON.stringify(data, null, 2)}\n`);
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const args = process.argv.slice(2);
-  // `--linux-bundles vX.Y.Z` prints the Linux bundles that release builds.
-  const linuxOnly = args[0] === "--linux-bundles";
-  const [tag, input, output, notesFile] = linuxOnly ? args.slice(1) : args;
+  const linuxOnly = process.argv[2] === "--linux-bundles";
+  const [tag, input, output, notesFile] = process.argv.slice(linuxOnly ? 3 : 2);
   const version = validateVersions(process.cwd(), tag);
   if (linuxOnly) console.log(linuxBundles(version));
-  if (!linuxOnly && input && output) {
-    const files = walk(input);
-    const manifest = createManifest(version, tag, process.env.GITHUB_REPOSITORY, files, (path) =>
-      readFileSync(path, "utf8"),
-    );
-    mkdirSync(output, { recursive: true });
-    if (notesFile) manifest.notes = readFileSync(notesFile, "utf8");
-    // Signatures ship inside latest.json; the updater never downloads .sig files.
-    for (const { source, asset } of selectArtifacts(files, version))
-      cpSync(source, join(output, asset));
-    // Include the macOS first-install DMGs (named per architecture) alongside the updater archives.
-    for (const file of files.filter((path) => path.endsWith(".dmg")))
-      cpSync(file, join(output, releaseAssetName(file)));
-    writeFileSync(join(output, "latest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  else if (input && output) {
+    const notes = notesFile ? readFileSync(notesFile, "utf8") : "";
+    assembleRelease(version, tag, process.env.GITHUB_REPOSITORY, input, output, notes);
   }
 }
