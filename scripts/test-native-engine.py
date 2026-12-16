@@ -92,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     assert request("preset", modId="AdofaiTweaks", presetKind="tweaks")["preset"] == [True, False, True]
     assert "<Preserved>custom</Preserved>" in settings.read_text()
     assert Path(str(settings) + ".amm-backup").read_text() == original
-    for mod_id, version in [("JipperResourcePack", "1.5.2.0"), ("KeyboardChatterBlocker", "0.1.2"), ("TUFHelper", "3.1.1")]:
+    for mod_id, version in [("JipperResourcePack", "1.5.2.0"), ("KeyboardChatterBlocker", "0.1.2"), ("TUFHelper", "3.2.0")]:
         directory = mods / mod_id
         directory.mkdir(parents=True)
         (directory / "Info.json").write_text(json.dumps({"Id": mod_id, "DisplayName": mod_id, "Version": version}))
@@ -102,13 +102,16 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     keys = [97, 98, 99, 100]
     request("savejrpkeys", keyViewerStyle=4, keyBindings=keys)
     assert request("jrpkeys")["keyBindings"]["layouts"]["4"] == keys
-    # Protocol v1 rejects newer, unrecognized layouts without overwriting settings.
+    # JRP 1.6.0.0 keeps the 1.5.2 key layout, so saves work; unchecked later versions are refused untouched.
     jrp_info = jrp_settings.with_name("Info.json")
     supported = jrp_info.read_text()
-    before_keys = jrp_settings.read_bytes()
     jrp_info.write_text(supported.replace("1.5.2.0", "1.6.0.0"))
-    refused = request("savejrpkeys", keyViewerStyle=4, keyBindings=list(reversed(keys)), expect_ok=False)
-    assert "Unsupported JipperResourcePack settings version: 1.6.0.0" in refused["error"], refused
+    request("savejrpkeys", keyViewerStyle=4, keyBindings=list(reversed(keys)))
+    assert request("jrpkeys")["keyBindings"]["layouts"]["4"] == list(reversed(keys))
+    before_keys = jrp_settings.read_bytes()
+    jrp_info.write_text(supported.replace("1.5.2.0", "1.7.0.0"))
+    refused = request("savejrpkeys", keyViewerStyle=4, keyBindings=keys, expect_ok=False)
+    assert "Unsupported JipperResourcePack settings version: 1.7.0.0" in refused["error"], refused
     assert jrp_settings.read_bytes() == before_keys
     jrp_info.write_text(supported)
     request("onboardingsetup", presetKind="tuf-overlay")

@@ -99,7 +99,7 @@
 | 1.6.0.0 | `savejrpkeys`가 `Unsupported JipperResourcePack settings version: 1.6.0.0.`을 반환했다. 새 파일을 만들지 않았고 기존 설정도 바꾸지 않았다. |
 | 1.5.2.0 | Key4에 `[97, 98, 99, 100]`을 저장하고 `jrpkeys`에서 같은 배열을 읽었다. |
 
-엔진의 `OnboardingSetupService`가 허용하는 버전은 1.5.2.0·1.5.3.0이다. 1.6.0.0 지원은 별도 호환성 작업이다. [엔진 검사](../../scripts/test-native-engine.py)에 정상 저장과 거부 시 기존 파일 보존 검사를 추가했다.
+엔진의 `OnboardingSetupService`는 설정 구조를 확인한 버전 범위만 허용한다. JRP는 1.5.2 이상 1.7 미만(1.6.0.0은 필드만 추가), TUFHelper는 3.1.1 이상 3.3 미만(3.2.0도 `IngameElementsSettings` 유지), EnhancedCountdown은 0.2 이상 0.4 미만이다. 그보다 새 버전은 파일을 쓰지 않고 거부한다. [엔진 검사](../../scripts/test-native-engine.py)에 정상 저장과 거부 시 기존 파일 보존 검사를 추가했다.
 
 ## 2026-12-14 배포 결정과 검증 범위
 
