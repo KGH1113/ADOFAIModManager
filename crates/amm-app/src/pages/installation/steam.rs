@@ -61,6 +61,9 @@ fn latest_stage(tail: &str) -> Option<SteamStage> {
         id.parse::<u64>().ok()?;
         Some(action)
     })?;
+    if action.starts_with("waiting for user response to ") {
+        return Some(SteamStage::WaitingForUser);
+    }
     match action
         .strip_prefix("changed task to ")?
         .split_whitespace()
@@ -109,6 +112,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(log.stage(), None);
+    }
+
+    #[test]
+    fn steam_cloud_prompt_pauses_the_launch_until_steam_moves_on() {
+        let waiting = r#"[2026-12-16 05:15:13] GameAction [AppID 977950, ActionID 1] : LaunchApp waiting for user response to SynchronizingCloud "syncfailed""#;
+        let cloud = DOWNLOAD.replace("DownloadingDepots", "SynchronizingCloud");
+        assert_eq!(
+            latest_stage(&format!("{cloud}{waiting}")),
+            Some(SteamStage::WaitingForUser)
+        );
+        assert_eq!(
+            latest_stage(&format!("{waiting}\n{cloud}")),
+            Some(SteamStage::Preparing)
+        );
+        assert_eq!(latest_stage(&waiting.replace("977950", "12345")), None);
     }
 
     #[test]

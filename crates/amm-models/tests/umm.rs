@@ -570,6 +570,25 @@ fn steam_depot_preparation_prevents_duplicate_launches_and_extends_the_wait() {
     assert!(m.launch.timer(70_100).is_none());
 }
 #[test]
+fn waiting_for_a_steam_prompt_pauses_the_budget_without_resending() {
+    use launch::{Effect, SteamStage};
+    let mut l = launch::GameLaunch::default();
+    l.start(None, Some(false), 100);
+    l.steam_seen(10_100);
+    l.steam_stage(Some(SteamStage::WaitingForUser), 17_100);
+    assert!(l.waiting_for_user());
+    assert_eq!(l.timer(60_100), None);
+    l.steam_stage(Some(SteamStage::WaitingForUser), 300_100);
+    assert_eq!(l.timer(917_100), None);
+    l.steam_stage(None, 917_100);
+    assert!(!l.waiting_for_user());
+    assert_eq!(l.timer(960_099), None);
+    assert_eq!(l.timer(960_100), Some(Effect::FinalCheck));
+    l.checked(100, Effect::FinalCheck, Some(true));
+    assert!(!l.failed && l.launching.is_none());
+}
+
+#[test]
 fn a_stuck_steam_stage_is_bounded_and_does_not_extend_the_next_attempt() {
     use launch::{Effect, SteamStage};
     let mut l = launch::GameLaunch::default();

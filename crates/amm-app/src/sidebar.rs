@@ -142,7 +142,11 @@ impl Shell {
         } else {
             "launch.button.title"
         });
-        let subtitle = self.t(&format!("launch.button.sub.{status}"));
+        let subtitle = if self.installation.manager.launch.waiting_for_user() {
+            self.t("launch.toast.failedHint")
+        } else {
+            self.t(&format!("launch.button.sub.{status}"))
+        };
         container.child(
             row()
                 .id("launch")

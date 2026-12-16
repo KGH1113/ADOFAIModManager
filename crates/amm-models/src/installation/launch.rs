@@ -11,6 +11,7 @@ pub const STEAM_POLL_MS: u64 = 2_000;
 pub enum SteamStage {
     Preparing,
     Downloading,
+    WaitingForUser,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
@@ -42,6 +43,8 @@ pub struct Attempt {
     pub steam_at: Option<u64>,
     pub resent: bool,
     stage: Option<SteamStage>,
+    waiting_since: Option<u64>,
+    timer_start: u64,
     timeout_ms: u64,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +107,8 @@ impl GameLaunch {
             steam_at: None,
             resent: false,
             stage: None,
+            waiting_since: None,
+            timer_start: now,
             timeout_ms: LAUNCH_TIMEOUT_MS,
         });
         self.failed = false;
@@ -125,22 +130,40 @@ impl GameLaunch {
             a.steam_at = Some(now)
         }
     }
+    pub fn waiting_for_user(&self) -> bool {
+        self.launching
+            .as_ref()
+            .is_some_and(|a| a.waiting_since.is_some())
+    }
     /// Steam accepted this URI. Never resend it while waiting for depots.
     /// Leave one settle interval to observe the game after preparation ends.
     pub fn steam_stage(&mut self, stage: Option<SteamStage>, now: u64) {
         let Some(a) = &mut self.launching else { return };
         a.stage = stage;
+        // Explicit Steam prompts have no deadline. Preserve the attempt ID
+        // and resume the remaining budget after the user responds.
+        if stage == Some(SteamStage::WaitingForUser) {
+            a.steam_at = None;
+            a.waiting_since.get_or_insert(now);
+            return;
+        }
+        if let Some(since) = a.waiting_since.take() {
+            a.timer_start = a.timer_start.saturating_add(now.saturating_sub(since));
+        }
         if stage.is_some() {
             a.steam_at = None;
             a.timeout_ms = now
-                .saturating_sub(a.at)
+                .saturating_sub(a.timer_start)
                 .saturating_add(STEAM_SETTLE_MS)
                 .clamp(LAUNCH_TIMEOUT_MS, MAX_PREPARATION_MS);
         }
     }
     pub fn timer(&self, now: u64) -> Option<Effect> {
         let a = self.launching.as_ref()?;
-        if now.saturating_sub(a.at) >= a.timeout_ms {
+        if a.waiting_since.is_some() {
+            return None;
+        }
+        if now.saturating_sub(a.timer_start) >= a.timeout_ms {
             return Some(Effect::FinalCheck);
         }
         if !a.resent
