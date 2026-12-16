@@ -1,6 +1,6 @@
 //! Local packaging smoke test. Compile A and B with different
 //! AMM_EXAMPLE_VERSION values. Only an explicit flag approves installation.
-use amm_update::{AppUpdates, Phase, Version};
+use amm_effects::updater::{AppUpdates, Phase, Version};
 use gpui::{
     Application, Bounds, Context, Entity, Window, WindowBounds, WindowOptions, div, prelude::*, px,
     size,

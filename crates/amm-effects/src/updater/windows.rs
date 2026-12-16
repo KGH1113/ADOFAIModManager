@@ -284,7 +284,7 @@ mod tests {
         let child = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "windows::tests::interrupted_retry_is_cleaned_on_restart",
+                "updater::windows::tests::interrupted_retry_is_cleaned_on_restart",
                 "--nocapture",
             ])
             .env(CHILD, temp.path())

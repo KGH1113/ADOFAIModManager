@@ -115,7 +115,7 @@ pub(super) fn install(package: LinuxPackage, file: &Path, language: &str) -> Res
         askpass(
             Path::new("/usr/bin/zenity").is_file(),
             Path::new("/usr/bin/kdialog").is_file(),
-            &amm_domain::i18n::Locale::new(language, amm_effects::os::system_locale().as_deref())
+            &amm_domain::i18n::Locale::new(language, crate::os::system_locale().as_deref())
                 .t("updates.installPassword"),
         )
     })

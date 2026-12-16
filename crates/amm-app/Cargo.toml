@@ -5,11 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 
 [features]
-test-updates = ["amm-update/test-updates"]
+test-updates = ["amm-effects/test-updates"]
 
 [dependencies]
 amm-effects = { path = "../amm-effects" }
-amm-update = { path = "../amm-update" }
 amm-domain = { path = "../amm-domain" }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

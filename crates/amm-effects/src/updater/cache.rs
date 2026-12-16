@@ -36,7 +36,7 @@ fn private_directory(path: &Path) -> io::Result<()> {
     }
     builder.recursive(true).create(path)?;
     #[cfg(windows)]
-    let plain = crate::windows::plain_dir(path);
+    let plain = crate::updater::windows::plain_dir(path);
     #[cfg(not(windows))]
     let plain = fs::symlink_metadata(path)?.is_dir();
     if !plain {

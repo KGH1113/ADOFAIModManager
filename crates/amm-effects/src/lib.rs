@@ -2,6 +2,7 @@ pub mod engine;
 pub mod net;
 pub mod os;
 pub mod storage;
+pub mod updater;
 
 use engine::{Action, EngineRequest};
 use net::downloads::{self, Downloads};

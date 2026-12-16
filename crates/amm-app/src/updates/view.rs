@@ -4,7 +4,9 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_update::{CONFIRM_DESCRIPTION_KEY, CONFIRM_TITLE_KEY, LATER_KEY, NOTES_KEY, Phase};
+use amm_effects::updater::{
+    CONFIRM_DESCRIPTION_KEY, CONFIRM_TITLE_KEY, LATER_KEY, NOTES_KEY, Phase,
+};
 use gpui::{prelude::*, *};
 use std::sync::{Arc, LazyLock};
 

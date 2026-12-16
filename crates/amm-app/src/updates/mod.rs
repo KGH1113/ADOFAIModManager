@@ -6,7 +6,7 @@ mod view;
 use crate::shell::Shell;
 use amm_domain::{i18n::Locale, settings::Settings};
 use amm_effects::Runtime;
-use amm_update::{AppUpdates, Busy, LinuxPackage, Phase};
+use amm_effects::updater::{AppUpdates, Busy, LinuxPackage, Phase};
 use gpui::{prelude::*, *};
 pub(crate) use settings::{Control, activate_control, controls, settings};
 use std::{net::UdpSocket, sync::Arc, time::Duration};

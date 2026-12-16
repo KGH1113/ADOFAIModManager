@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
+[features]
+test-updates = []
+
 [dependencies]
 amm-domain = { path = "../amm-domain" }
 serde.workspace = true
@@ -15,6 +18,12 @@ tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 sys-locale = "0.3"
 dirs = "6"
+gpui.workspace = true
+gpui-updater.workspace = true
 crc32c = "0.6"
 integer-encoding = "4"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+
+[[example]]
+name = "update-fixture"
+required-features = ["test-updates"]

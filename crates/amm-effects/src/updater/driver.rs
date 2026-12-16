@@ -1,4 +1,4 @@
-use crate::{
+use super::{
     LinuxPackage,
     cache::{self, Cache},
 };
@@ -140,7 +140,7 @@ struct Job {
     cache_dir: Option<std::path::PathBuf>,
     cancel: CancelToken,
     #[cfg(windows)]
-    verified: OnceLock<crate::windows::Verified>,
+    verified: OnceLock<crate::updater::windows::Verified>,
     #[cfg(not(windows))]
     verified: OnceLock<gpui_updater::Artifact>,
     _dir: tempfile::TempDir,
@@ -157,7 +157,7 @@ impl Job {
             return Err(Error::Cancelled);
         }
         #[cfg(windows)]
-        let guard = crate::windows::begin_download(self._dir.path())?;
+        let guard = crate::updater::windows::begin_download(self._dir.path())?;
         let cache = self.cache();
         if let Some(cache) = &cache {
             let _ = cache.seed(release, self._dir.path());
@@ -179,7 +179,8 @@ impl Job {
                 }
             })?;
         #[cfg(windows)]
-        let artifact = crate::windows::stage_verified(self._dir.path(), artifact.path(), guard)?;
+        let artifact =
+            crate::updater::windows::stage_verified(self._dir.path(), artifact.path(), guard)?;
         if let Some(cache) = cache
             && !self.cancel.is_cancelled()
             && cache.publish(&release.version, artifact.as_ref()).is_err()
@@ -240,10 +241,10 @@ impl Job {
             LinuxPackage::AppImage => {
                 self.engine.install(artifact)?;
             }
-            package => crate::linux::install(package, file, language)?,
+            package => crate::updater::linux::install(package, file, language)?,
         }
         #[cfg(target_os = "windows")]
-        crate::windows::handoff(self._dir.path(), file, |installer| {
+        crate::updater::windows::handoff(self._dir.path(), file, |installer| {
             std::process::Command::new(installer)
                 .args(["/P", "/UPDATE", "/R"])
                 .spawn()
@@ -278,7 +279,7 @@ impl Driver {
             return Err(Error::Location("expected a macOS app bundle".into()));
         }
         #[cfg(windows)]
-        let dir = crate::windows::stage_in(&std::env::temp_dir())?;
+        let dir = crate::updater::windows::stage_in(&std::env::temp_dir())?;
         #[cfg(not(windows))]
         let dir = tempfile::tempdir()?;
         let engine = channel.engine(version, &dir);
@@ -370,7 +371,7 @@ impl UpdateDriver for Driver {
         // immediately as well as letting the engine observe cancellation.
         #[cfg(windows)]
         if self.job.verified.get().is_none() {
-            crate::windows::remove_partial(self.job._dir.path());
+            crate::updater::windows::remove_partial(self.job._dir.path());
         }
     }
 

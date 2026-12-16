@@ -9,7 +9,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_update::{
+use amm_effects::updater::{
     AUTO_UPDATE_HINT_KEY, AUTO_UPDATE_KEY, LinuxPackage, NOTES_KEY, NOTIFY_HINT_KEY, NOTIFY_KEY,
     Phase,
 };
