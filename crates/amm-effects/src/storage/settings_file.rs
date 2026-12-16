@@ -1,6 +1,6 @@
 //! Reads and writes `settings.json`, and imports the Tauri-era data on the first run.
+use super::legacy::{self, LegacyData};
 use amm_domain::settings::{ID, Settings};
-use amm_legacy::LegacyData;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -18,7 +18,7 @@ pub fn load(path: &Path) -> Option<Settings> {
 /// Run before creating the first window, with the profile lock held.
 /// A saved language and auto-update preference must precede the first check.
 pub fn load_or_import(path: &Path, installed: impl FnOnce() -> bool) -> Settings {
-    load_with(path, amm_legacy::read, installed)
+    load_with(path, legacy::read, installed)
 }
 
 fn load_with(
@@ -120,14 +120,14 @@ mod tests {
             &path,
             || {
                 Some(LegacyData {
-                    preferences: Some(amm_legacy::Preferences {
+                    preferences: Some(legacy::Preferences {
                         completed: true,
                         welcome_seen: false,
                         game_path: Some("게임.app".into()),
-                        language: amm_legacy::Language::Ko,
+                        language: legacy::Language::Ko,
                         auto_update: false,
                     }),
-                    steam_account: Some(amm_legacy::SteamAccount {
+                    steam_account: Some(legacy::SteamAccount {
                         id: "0012".into(),
                         path: "게임.app".into(),
                     }),
@@ -161,7 +161,7 @@ mod tests {
             || {
                 Some(LegacyData {
                     preferences: None,
-                    steam_account: Some(amm_legacy::SteamAccount {
+                    steam_account: Some(legacy::SteamAccount {
                         id: "12".into(),
                         path: "game".into(),
                     }),
