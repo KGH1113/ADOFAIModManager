@@ -4,10 +4,10 @@
 
 ## 새 앱이 가져올 데이터
 
-`crates/amm-legacy`의 `amm_legacy::read() -> Option<LegacyData>`가 현재 사용자의 앱 전용 저장소를 찾는다. 별도 입력, 웹뷰, GPUI가 필요 없다. 앱은 GPUI 초기화 전에 프로필 잠금을 잡은 상태에서 동기적으로 이관을 마치고 언어를 결정한다. 이 함수는 원본과 새 설정 모두에 쓰지 않는다.
+`crates/amm-effects/src/storage/legacy`의 `read() -> Option<LegacyData>`가 현재 사용자의 앱 전용 저장소를 찾는다. 별도 입력, 웹뷰, GPUI가 필요 없다. 앱은 GPUI 초기화 전에 프로필 잠금을 잡은 상태에서 동기적으로 이관을 마치고 언어를 결정한다. 이 함수는 원본과 새 설정 모두에 쓰지 않는다.
 
-1. 먼저 `amm-core`가 관리하는 새 `settings.json`을 확인한다. 파일이 없을 때만 이관한다. 손상되었거나 접근할 수 없는 기존 파일은 이관 대상으로 간주하지 않으며 기본값으로 시작한다. 첫 이관은 구버전 앱을 닫은 상태가 가장 안정적이다.
-2. `Some(data)`이면 `preferences`와 `steam_account`를 독립적으로 적용한다. 한쪽의 JSON이 깨져도 다른 쪽은 살린다. [Settings::load_or_import](../../crates/amm-core/src/settings.rs)가 새 형식으로 변환하고 같은 디렉터리의 임시 파일을 원자적으로 교체한다. 저장 실패 시에도 이관 결과를 현재 세션에 사용한다.
+1. 먼저 `amm-effects`의 `storage::settings_file`이 관리하는 새 `settings.json`을 확인한다. 파일이 없을 때만 이관한다. 손상되었거나 접근할 수 없는 기존 파일은 이관 대상으로 간주하지 않으며 기본값으로 시작한다. 첫 이관은 구버전 앱을 닫은 상태가 가장 안정적이다.
+2. `Some(data)`이면 `preferences`와 `steam_account`를 독립적으로 적용한다. 한쪽의 JSON이 깨져도 다른 쪽은 살린다. [settings_file::load_or_import](../../crates/amm-effects/src/storage/settings_file.rs)가 새 형식으로 변환하고 같은 디렉터리의 임시 파일을 원자적으로 교체한다. 저장 실패 시에도 이관 결과를 현재 세션에 사용한다.
 3. `None`은 미설치, 접근 불가, 손상, 두 키 모두 해독 불가를 포함한다. `preferences`만 없는 경우도 동일하게 기본값에서 시작한다. 이 경우 저장된 게임 경로가 없으므로 [기존 설치 확인](../../crates/amm-app/src/status.rs)에서 읽기 전용 `status`로 게임을 자동 감지한다. 이관 중에는 최대 3초만 기다리며 엔진 오류, 시간 초과, 유효하지 않은 응답은 모두 첫 방문으로 처리한다. 일반 화면의 상태 갱신은 독립적으로 진행한다. 유효한 UMM 설치가 확인되면 `welcome_seen = true`로 재방문 처리한다. 실제 완료 기록이 없으면 `completed`는 기본값으로 둔다. UMM도 없으면 첫 안내를 열 수 있도록 두 값 모두 거짓으로 둔다. 첫 안내 표시와 설정에서 다시 열기는 온보딩 화면에서 처리한다.
 4. 경로는 선택 힌트로만 쓴다. 선택 경로가 유효하지 않으면 자동 감지나 폴더 선택으로 돌아간다. 저장된 계정은 **현재 게임 경로와 정확히 일치할 때만** 전달한다. 불일치하거나 다시 모호해지면 계정 선택을 다시 받는다. 이관 과정에서는 Steam 실행 옵션, 게임 파일, 모드, ElementNote에 쓰지 않는다.
 
@@ -69,9 +69,9 @@
 
 ### 이 Mac에서 확인한 결과
 
-원본은 파일 복사에만 사용했다. 임시 폴더에 DB 본체, WAL, SHM을 복사한 뒤 복사본을 읽기 전용으로 검사했다. `origin`도 복사본에서 확인했다. `ItemTable`에는 `adofai-mod-manager.preferences.v1` 한 건이 있었다. `version`은 정수, `state.completed`·`state.welcomeSeen`·`state.autoUpdate`는 불리언, `state.language`는 문자열, `state.gamePath`는 null이었다. `adofai-mod-manager.steam-account.v1`은 없었다. 별도의 일회성 호출에서도 `amm_legacy::read()`가 설정을 해독하고 계정은 없음으로 반환했다. 원본 값과 DB는 저장소나 테스트에 넣지 않았다.
+원본은 파일 복사에만 사용했다. 임시 폴더에 DB 본체, WAL, SHM을 복사한 뒤 복사본을 읽기 전용으로 검사했다. `origin`도 복사본에서 확인했다. `ItemTable`에는 `adofai-mod-manager.preferences.v1` 한 건이 있었다. `version`은 정수, `state.completed`·`state.welcomeSeen`·`state.autoUpdate`는 불리언, `state.language`는 문자열, `state.gamePath`는 null이었다. `adofai-mod-manager.steam-account.v1`은 없었다. 별도의 일회성 호출에서도 `legacy::read()`가 설정을 해독하고 계정은 없음으로 반환했다. 원본 값과 DB는 저장소나 테스트에 넣지 않았다.
 
-`crates/amm-legacy/src/tests.rs`는 테스트마다 생성한 데이터로만 동작한다. 완료 플래그와 누락 필드, 다국어 경로·서로게이트, 열린 SQLite의 아직 반영되지 않은 WAL, GTK의 두 경로, 다른 원점, LevelDB 테이블과 로그 순서·삭제, 손상·부재, 읽기 전후 원본 바이트를 검사한다.
+`crates/amm-effects/src/storage/legacy/tests.rs`는 테스트마다 생성한 데이터로만 동작한다. 완료 플래그와 누락 필드, 다국어 경로·서로게이트, 열린 SQLite의 아직 반영되지 않은 WAL, GTK의 두 경로, 다른 원점, LevelDB 테이블과 로그 순서·삭제, 손상·부재, 읽기 전후 원본 바이트를 검사한다.
 
 ## 웹뷰 밖에서 쓰는 데이터
 
@@ -93,7 +93,7 @@
 
 ### 엔진에 위임하는 변경
 
-`api/engine/engine-gateway.ts`와 `src-tauri/src/engine.rs`를 거쳐 `Engine/NativeUmm.Cli/Protocol/EngineRequestHandler.cs`가 처리한다. 아래 경로의 시작은 `Engine/NativeUmm.Infrastructure/`다. 이 목록은 소스에서 확인했으며 실제 게임과 Steam에 쓰기 작업을 실행하지 않았다.
+`api/engine/engine-gateway.ts`와 `src-tauri/src/engine.rs`를 거쳐 `engine/NativeUmm.Cli/Protocol/EngineRequestHandler.cs`가 처리한다. 아래 경로의 시작은 `engine/NativeUmm.Infrastructure/`다. 이 목록은 소스에서 확인했으며 실제 게임과 Steam에 쓰기 작업을 실행하지 않았다.
 
 | 소유자와 동작 | 저장 내용과 읽는 쪽 |
 |---|---|

@@ -8,11 +8,11 @@
 
 GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"`로 고정했다. 이 조합은 프리릴리스 패키지 별칭 없이 앱과 업데이트 엔티티가 같은 `App`, `Context`, `Entity`를 사용한다. macOS에서 빌드 시 Metal 컴파일러를 실행할 수 없는 환경에서도 빌드할 수 있게 GPUI의 `runtime_shaders` 기능을 사용한다. 첫 실행 시 셰이더 컴파일 비용이 있으므로 릴리스 빌드에서도 시작 시간을 확인한다.
 
-`rtk cargo tree -i gpui`에서 앱과 `amm-update`, `gpui-updater`가 모두 `gpui v0.2.2`를 가리켰다. `rtk cargo tree -d`에 GPUI 중복이 없으며 루트 `Cargo.lock`에 `gpui` 항목이 하나다. 버전과 기능은 루트 워크스페이스의 공통 의존성에서 관리한다. Linux의 `xattr 0.2.3` 호환성을 위해 `rtk cargo update -p libc --precise 0.2.189`를 적용했고 잠금 파일을 함께 커밋했다.
+`rtk cargo tree -i gpui`에서 앱과 `amm-effects`, `gpui-updater`가 모두 `gpui v0.2.2`를 가리켰다. `rtk cargo tree -d`에 GPUI 중복이 없으며 루트 `Cargo.lock`에 `gpui` 항목이 하나다. 버전과 기능은 루트 워크스페이스의 공통 의존성에서 관리한다. Linux의 `xattr 0.2.3` 호환성을 위해 `rtk cargo update -p libc --precise 0.2.189`를 적용했고 잠금 파일을 함께 커밋했다.
 
 별도 컴포넌트 크레이트 도입은 보류한다. 기존 CSS와 공통 컴포넌트를 옮기는 데 필요한 버튼, 카드, 대화상자, 선택 목록, 팝오버, 툴팁, 토스트, 스크롤 영역, 아이콘을 `amm-app/src/ui`에서 GPUI 기본 요소로 구성했다. `gpui-component`를 추후 검토할 때도 동일한 GPUI로 해석되는지와 라이선스를 먼저 확인한다.
 
-직접 추가하는 Rust 의존성은 MIT 또는 Apache-2.0을 선택할 수 있는 패키지로 제한한다. Zed의 GPL `ui`, `theme`, `markdown`은 사용하지 않는다. `rtk cargo tree -p amm-core --depth 1 --format '{p} {l}'` 및 `adofai-mod-manager`의 같은 명령으로 확인한다. 전이 의존성에는 `cbindgen`, `option-ext` 등 다른 라이선스도 포함된다. 따라서 전체 의존성에 두 라이선스만 존재한다는 보장은 할 수 없다. 배포 전 각 대상의 전이 의존성과 포함 자산의 고지 조건을 검토해야 한다.
+직접 추가하는 Rust 의존성은 MIT 또는 Apache-2.0을 선택할 수 있는 패키지로 제한한다. Zed의 GPL `ui`, `theme`, `markdown`은 사용하지 않는다. `rtk cargo tree -p amm-effects --depth 1 --format '{p} {l}'` 및 `adofai-mod-manager`의 같은 명령으로 확인한다. 전이 의존성에는 `cbindgen`, `option-ext` 등 다른 라이선스도 포함된다. 따라서 전체 의존성에 두 라이선스만 존재한다는 보장은 할 수 없다. 배포 전 각 대상의 전이 의존성과 포함 자산의 고지 조건을 검토해야 한다.
 
 ### Linux 창과 입력 처리
 
@@ -30,13 +30,13 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 ## 데이터와 운영체제 경계
 
-`amm-core`는 UI에서 독립적으로 테스트할 수 있게 엔진 실행, TUF API, 모드 다운로드, Element Note, 설정, 번역, 링크 정책과 창 크기 계산을 담당한다. `amm-app`은 네이티브 창, 파일 대화상자, 파일 열기 이벤트, 렌더링과 사용자 동작을 담당한다. Tokio는 프로세스 및 네트워크 I/O에 사용하며 GPUI의 엔티티 변경은 주 스레드에서 처리한다.
+`amm-effects`는 UI에서 독립적으로 테스트할 수 있게 엔진 실행, TUF API, 모드 다운로드, Element Note, 설정 파일, 링크 정책과 앱 업데이트 설치를 담당하고, `amm-domain`은 설정 값, 번역과 창 크기 계산 같은 순수 규칙을 담당한다. `amm-app`은 네이티브 창, 파일 대화상자, 파일 열기 이벤트, 렌더링과 사용자 동작을 담당한다. Tokio는 프로세스 및 네트워크 I/O에 사용하며 GPUI의 엔티티 변경은 주 스레드에서 처리한다.
 
-- `UMMInstallerEngine`을 앱 실행 파일 옆에 둔다. 개발 빌드에서는 `UMMPayload`도 옆에 두고 macOS 패키지에서는 `Contents/Resources`도 탐색한다. `scripts/prepare-desktop.mjs`와 `scripts/package-macos.mjs`가 공유하는 [엔진 빌드 모듈](../../scripts/desktop-engine.mjs)에서 엔진의 최소 macOS 버전이 Apple Silicon 14 또는 Intel 12를 초과하는지와 Harmony 페이로드를 검사한다.
-- TUF 목록, 상세, 이미지 요청에는 `reqwest 0.12`와 rustls를 사용한다. `amm_core::downloads::image`는 HTTPS를 검증하고 본문 크기를 8 MiB로 제한한다. 요청 제한 시간은 15초이고 일시적 오류는 최대 3회 시도한다. 카탈로그 화면은 받은 바이트를 GPUI 이미지로 디코딩하고 캐시한다. 압축 파일의 크기 제한과 별도로 이미지의 디코딩 크기와 캐시 용량도 화면 구현 시 제한한다. 마크다운 링크는 공통 HTTPS 검증을 거친다.
+- `UMMInstallerEngine`을 앱 실행 파일 옆에 둔다. 개발 빌드에서는 `UMMPayload`도 옆에 두고 macOS 패키지에서는 `Contents/Resources`도 탐색한다. `packaging/prepare-desktop.mjs`와 `packaging/package-macos.mjs`가 공유하는 [엔진 빌드 모듈](../../packaging/desktop-engine.mjs)에서 엔진의 최소 macOS 버전이 Apple Silicon 14 또는 Intel 12를 초과하는지와 Harmony 페이로드를 검사한다.
+- TUF 목록, 상세, 이미지 요청에는 `reqwest 0.12`와 rustls를 사용한다. `amm_effects::net::downloads::image`는 HTTPS를 검증하고 본문 크기를 8 MiB로 제한한다. 요청 제한 시간은 15초이고 일시적 오류는 최대 3회 시도한다. 카탈로그 화면은 받은 바이트를 GPUI 이미지로 디코딩하고 캐시한다. 압축 파일의 크기 제한과 별도로 이미지의 디코딩 크기와 캐시 용량도 화면 구현 시 제한한다. 마크다운 링크는 공통 HTTPS 검증을 거친다.
 - ZIP 다운로드는 임시 파일을 소유하는 토큰으로 관리한다. 확인 대기와 엔진 실행은 서로 다른 상태다. 앱 교체 전에는 확인 대기를 검사하고 `Runtime::try_update`로 실행 중인 엔진 요청과 다운로드가 없는지도 확인한다.
 - Linux에서 게임 실행을 요청하기 직전에 선택한 Steam 클라이언트의 `logs/console_log.txt` 끝 위치를 기록한다. 엔진이 Steam 실행 중·게임 미실행으로 응답할 때만 새로 추가된 마지막 64 KiB 이내에서 앱 ID 977950의 최신 `LaunchApp` 작업을 확인한다. 준비·다운로드 작업을 확인하면 URI를 다시 보내지 않고 마지막 확인 후 10초까지 기다린다. 기본 대기는 60초, 준비 작업의 상한은 5분이다. `DownloadingDepots` 동안에는 실행 버튼의 기존 ‘업데이트 중’ 부제목을 쓴다. `waiting for user response to …`가 보이면 실행 버튼 부제목에 Steam 확인 창 안내를 즉시 표시한다. 사용자가 응답할 때까지 기다린 시간은 제한 시간에서 제외하고, Steam이 다음 작업으로 넘어가면 남은 시간을 다시 센다. 로그가 없거나 형식을 모르면 기본 대기 규칙을 적용하며, 실행 성공은 계속 엔진 프로세스 검사로만 판단한다.
-- 설정은 운영체제 설정 디렉터리 아래 앱 식별자별 JSON 한 파일로 저장한다. 첫 창 이전에 동기적으로 읽어 사용자 언어가 시작 업데이트 창에도 적용되게 한다. 새 파일이 없을 때만 `amm-legacy`로 기존 설정과 Steam 계정을 읽는다. 설정을 복구하지 못하면 기존 UMM 설치 여부로 첫 안내 표시를 결정한다. [저장소별 이관 규칙](storage.md)을 따른다.
+- 설정은 운영체제 설정 디렉터리 아래 앱 식별자별 JSON 한 파일로 저장한다. 첫 창 이전에 동기적으로 읽어 사용자 언어가 시작 업데이트 창에도 적용되게 한다. 새 파일이 없을 때만 `amm-effects`의 `storage::legacy`로 기존 설정과 Steam 계정을 읽는다. 설정을 복구하지 못하면 기존 UMM 설치 여부로 첫 안내 표시를 결정한다. [저장소별 이관 규칙](storage.md)을 따른다.
 - 파일 대화상자는 `rfd`, 파일 전달은 프로필별 파일 잠금 및 임시 JSON의 원자적 교체를 사용한다. CLI 인자, macOS 파일 URL, 창 드롭과 선택 창은 같은 ZIP 대기열에 들어간다. 설치 확인 수락 전에는 게임 파일을 바꾸지 않는다. OS의 연결 프로그램 등록은 패키지에 포함해야 한다.
 
 ## 창과 시각 자산
@@ -48,7 +48,7 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 | 항목 | 구현 | 검증 범위 |
 | --- | --- | --- |
 | 온보딩 영상 | MP4에서 ffmpeg와 img2webp로 최대 10초·480px·8fps의 WebP를 만들었다. `media.rs`에서 프레임 시각을 읽고 단계를 떠나면 이미지를 해제한다. | 단축키 영상은 60Hz 원본의 144프레임부터 반복한다. 원본 전체 길이와 프레임 단위 일치는 남은 차이다. |
-| 손과 키 강조 | 기본 자세는 번들 SVG를 쓴다. `hands.rs`에서 키 입력에 따라 관절 각도와 강조색을 보간하고 `amm_models::onboarding::hand::pose`로 계산한 삼각형을 GPUI `canvas`에 그린다. | 4·8·10·12·16키와 대기·중복·취소를 확인했다. Windows·Linux 물리 키는 별도 검증이 필요하다. |
+| 손과 키 강조 | 기본 자세는 번들 SVG를 쓴다. `hands.rs`에서 키 입력에 따라 관절 각도와 강조색을 보간하고 `amm_domain::onboarding::hand::pose`로 계산한 삼각형을 GPUI `canvas`에 그린다. | 4·8·10·12·16키와 대기·중복·취소를 확인했다. Windows·Linux 물리 키는 별도 검증이 필요하다. |
 | GSAP 및 Motion | GPUI 애니메이션과 시간 보간으로 실행 버튼, 경로 호버, 온보딩 전환과 키 동작을 구현했다. 긴 경로는 잘린 너비만큼 이동한다. | 단계 전환은 220ms, 동작 줄이기는 100ms다. 운영체제별 설정과 탭 전환은 추가 비교한다. |
 | 궤도 그림 | `orbital.rs`에서 위상과 속도로 원과 궤적을 그린다. | v0.3.2의 첫 화면과 경험 선택에는 이 그림이 없어 독립 컴포넌트로 보존했다. |
 
@@ -56,7 +56,7 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 ## 앱 업데이트 통합 기준
 
-로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. [업데이트 크레이트](../../crates/amm-update/src/lib.rs)는 워크스페이스에 포함했다. 셸은 설정 로드 후 `AppUpdates`를 만들고 시작 대화상자, 설정과 실행 중 알림에서 같은 상태를 사용한다. 패키지별 동작은 [배포 및 통합 가이드](distribution.md)에 정리했다.
+로컬 Cargo 레지스트리의 `gpui-updater` 및 `gpui-updater-core` 0.4.4 소스에서 기본 `Updater::download_and_install`이 다운로드와 설치를 연속으로 수행하는 것을 확인했다. [기존 업데이트 동작](../app-updates.md)을 유지하려면 설치 동의를 적용할 지점과 잠금 확인 지점을 분리해야 한다. [업데이트 모듈](../../crates/amm-effects/src/updater/mod.rs)는 워크스페이스에 포함했다. 셸은 설정 로드 후 `AppUpdates`를 만들고 시작 대화상자, 설정과 실행 중 알림에서 같은 상태를 사용한다. 패키지별 동작은 [배포 및 통합 가이드](distribution.md)에 정리했다.
 
 1. `StaticManifestSource`의 스키마 v1을 사용한다. 기존 Tauri가 받는 `latest.json`을 보존하고 GPUI용 `gpui.json`과 서명 `gpui.json.minisig`를 별도 자산으로 사용한다. 일반 배포는 HTTPS, 로컬 검증은 루프백과 일회용 키로 제한한다. 디버그 빌드 기본값은 검사 끔이다.
 2. 기존 minisign 공개 키로 `Verification::Strict`를 적용하고 배포 자산에 크기, SHA-256, 서명을 포함한다. GPUI용 자산은 신뢰된 주석에 `version:X.Y.Z`를 넣고 `VersionBinding::Required`로 버전이 빠지거나 일치하지 않으면 거부한다. 매니페스트 서명은 필수다. 정기 재서명 운영이 정해지기 전까지 만료 시각은 생략한다. macOS ad-hoc 빌드에서는 `CodeSigning::Off`를 사용한다.
@@ -72,7 +72,7 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 ### Native AOT 빌드
 
-`global.json`의 `10.0.100`과 `latestFeature` 규칙으로 선택한 SDK 10.0.203의 `Microsoft.NETCoreSdk.BundledVersions.props`가 ILCompiler 10.0.7을 지정했다. `v0.3.2`에서도 같은 NU1903을 재현했다. [보안 공지](https://github.com/advisories/GHSA-p3jp-9v83-76w9)의 .NET 10 최초 수정판은 10.0.14다. [12월 서비스 릴리스](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)인 10.0.16보다 낮은 SDK 번들에서는 [엔진 프로젝트](../../Engine/NativeUmm.Cli/NativeUmm.Cli.csproj)의 `RuntimeFrameworkVersion`으로 컴파일러와 런타임 팩을 함께 10.0.16으로 맞춘다. 더 최신 팩은 SDK 기본값을 따른다.
+`global.json`의 `10.0.100`과 `latestFeature` 규칙으로 선택한 SDK 10.0.203의 `Microsoft.NETCoreSdk.BundledVersions.props`가 ILCompiler 10.0.7을 지정했다. `v0.3.2`에서도 같은 NU1903을 재현했다. [보안 공지](https://github.com/advisories/GHSA-p3jp-9v83-76w9)의 .NET 10 최초 수정판은 10.0.14다. [12월 서비스 릴리스](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)인 10.0.16보다 낮은 SDK 번들에서는 [엔진 프로젝트](../../engine/NativeUmm.Cli/NativeUmm.Cli.csproj)의 `RuntimeFrameworkVersion`으로 컴파일러와 런타임 팩을 함께 10.0.16으로 맞춘다. 더 최신 팩은 SDK 기본값을 따른다.
 
 ### 업데이트 본문 읽기 제한
 
@@ -80,6 +80,6 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 루트의 `[patch.crates-io]`로 [gpui-updater-core 0.4.4](../../vendor/gpui-updater-core)를 지정했다. 원본 crate SHA-256은 `26d2aff421b77aef4e40cb13205b67fd5b1282b493a62c10fd8ca2be59268484`이다. 변경은 Cargo.toml의 ureq 하한 3.6과 `src/http.rs`의 다운로드용 `timeout_per_read` 및 설명뿐이다. 개별 전송 읽기가 30초간 멈추면 재시도한다. 계속 전송되면 앱의 기존 5분 제한을 따른다. 메타데이터·검증·서명 정책은 그대로 둔다.
 
-[루프백 회귀 검사](../../crates/amm-update/tests/slow_download.rs)는 재개를 지원하지 않는 단일 응답을 32초간 수신하고, 별도 정지 응답은 재시도하는지 검사한다. [업스트림 제보 초안](upstream/gpui-updater-body-timeout.md)은 전송하지 않았다.
+[루프백 회귀 검사](../../crates/amm-effects/tests/updater_slow_download.rs)는 재개를 지원하지 않는 단일 응답을 32초간 수신하고, 별도 정지 응답은 재시도하는지 검사한다. [업스트림 제보 초안](upstream/gpui-updater-body-timeout.md)은 전송하지 않았다.
 
-수정판을 도입할 때는 루트 `Cargo.toml`에서 호환되는 `gpui-updater` 버전을 지정하고 `[patch.crates-io]`의 `gpui-updater-core` 항목과 `vendor/gpui-updater-core/`를 제거한다. `Cargo.lock`을 갱신한 뒤 `cargo tree -i gpui-updater-core`로 레지스트리 수정판 하나만 쓰는지 확인한다. `cargo test -p amm-update --test slow_download` 두 검사와 실제 DMG 다운로드, 오프스크린 캡처를 다시 실행한다.
+수정판을 도입할 때는 루트 `Cargo.toml`에서 호환되는 `gpui-updater` 버전을 지정하고 `[patch.crates-io]`의 `gpui-updater-core` 항목과 `vendor/gpui-updater-core/`를 제거한다. `Cargo.lock`을 갱신한 뒤 `cargo tree -i gpui-updater-core`로 레지스트리 수정판 하나만 쓰는지 확인한다. `cargo test -p amm-effects --test updater_slow_download` 두 검사와 실제 DMG 다운로드, 오프스크린 캡처를 다시 실행한다.

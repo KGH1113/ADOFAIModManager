@@ -236,7 +236,7 @@
 - 07은 `setup-guides.tsx`에서 144프레임(2.4초)부터 재생·반복한다. 160프레임에 보조키, 177프레임에 기본 키도 함께 누르고 201프레임부터 해제한다. `requestVideoFrameCallback` 우선, 대체 수단은 `requestAnimationFrame`이다.
 - 04는 `steam-properties.png`, `steam-versions.webp`, `steam-update.webp`를 `models/onboarding/alpha-guide.ts`의 초점·대상 사각형으로 자른다. 08은 `element/route-hero.webp`, 09·10은 `element/note-icon.png`, 09·14는 `effects/{before,after}.webp`와 `effect-comparison.css`를 공유한다.
 - 15는 `tuf-{home,levels,leaderboard}.webp`, `tuf-icon.png`, `adofai-community.png`, `tuf-difficulties/*.png`를 쓴다. 등급별 출처와 사용 조건은 같은 폴더의 `README.md`와 `sources.json`에 있다.
-- 00·62의 `/assets/app-icon.png` 원본은 저장소 루트의 `Resources/AppIconMaster.png`다. 아이콘 매핑은 `shared/ui/icon.tsx`를 사용한다.
+- 00·62의 `/assets/app-icon.png` 원본은 저장소 루트의 `resources/AppIconMaster.png`다. 아이콘 매핑은 `shared/ui/icon.tsx`를 사용한다.
 
 ### 코드에는 있으나 0.3.2 경로에서 사용하지 않는 요소
 

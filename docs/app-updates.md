@@ -21,5 +21,5 @@
 
 - 시작 화면을 그리기 전에 [기존 설정](gpui-rewrite/storage.md)을 불러와 업데이트 창에도 저장된 언어를 적용한다.
 - [배포 설계](gpui-rewrite/distribution.md)에 기존 0.3.x 설치본용 `latest.json`, GPUI용 `gpui.json` 및 서명 조건과 플랫폼별 교체 절차를 정리했다. 기존 설치본과의 호환을 검증할 때까지 릴리스 워크플로는 게시 전에 실패한다.
-- `bun run check:release`로 두 업데이트 목록을 검사하고 `cargo test --locked -p amm-update`로 시간 제한, 동의, 잠금, 서명과 설치 정책을 검사한다. [기능 대응표](gpui-rewrite/parity.md)에서 실제 macOS 교체 결과와 Windows·Linux 검증 범위를 확인할 수 있다.
+- `bun run check:release`로 두 업데이트 목록을 검사하고 `cargo test --locked -p amm-effects`로 시간 제한, 동의, 잠금, 서명과 설치 정책을 검사한다. [기능 대응표](gpui-rewrite/parity.md)에서 실제 macOS 교체 결과와 Windows·Linux 검증 범위를 확인할 수 있다.
 - 이전 배포 절차와 검증 이력은 `git show a700abd:docs/app-updates.md`로 확인한다.

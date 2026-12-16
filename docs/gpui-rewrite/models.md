@@ -1,4 +1,4 @@
-# amm-models
+# amm-domain
 
 AMM 0.3.2의 설치, 카탈로그, 모드, 첫 실행 동작을 담은 Rust 라이브러리다. 엔진 응답과 사용자 입력을 받아 상태를 바꾸고 필요한 외부 작업을 값으로 반환한다. GPUI, 비동기 런타임, 파일 시스템, 네트워크, 시스템 시계에 의존하지 않는다.
 
@@ -95,7 +95,7 @@ Rust 테스트는 **181개**다. TypeScript 테스트 정의 **166개**의 순�
 저장소 루트에서 다음 명령을 실행한다.
 
 ```sh
-cargo fmt -p amm-models --check
-cargo clippy -p amm-models --all-targets -- -D warnings
-cargo test -p amm-models
+cargo fmt -p amm-domain --check
+cargo clippy -p amm-domain --all-targets -- -D warnings
+cargo test -p amm-domain
 ```

@@ -89,7 +89,7 @@ JRP 다음에 키 배치 화면을 넣었어요. JRP를 설치하지 않으면 �
 
 키 박스에 마우스를 올리면 대응하는 손가락에 앱의 포인트 컬러를 섞어서 표시해요. 실제 색은 `--primary` 테마 값을 읽고, 색의 강도는 `hand-rig.ts`의 `handHighlightStrength`에서 조정할 수 있어요. 손가락의 피부 가중치를 사용해 뿌리 쪽 경계를 부드럽게 흐리며, 손목과 다른 손가락은 기본 색을 유지해요. 손날 키는 새끼손가락 아래의 손바닥 바깥 가장자리만 표시해요. 마우스를 옮기거나 떼면 현재 색에서 부드럽게 전환해요. 호버 색과 키 입력 대기 자세는 독립적으로 처리하고, 동작 줄이기가 켜져 있으면 색도 즉시 바꿔요. WebGL과 SVG는 같은 색 계산을 사용해요.
 
-키 위치와 크기는 [key-viewer-layout.ts](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/models/onboarding/key-viewer-layout.ts)에서 조정해요. 화면은 [jrp-keys-step.tsx](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/jrp-keys-step.tsx), [finger-hands.tsx](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/finger-hands.tsx), [hand-rig.ts](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/models/onboarding/hand-rig.ts), [hand-renderer.ts](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/hand-renderer.ts)에 있고, 설정 저장은 [OnboardingSetupService.cs](/Users/kgh/dev/src/ADOFAIModManager/Engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs)에 있어요.
+키 위치와 크기는 [key-viewer-layout.ts](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/models/onboarding/key-viewer-layout.ts)에서 조정해요. 화면은 [jrp-keys-step.tsx](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/jrp-keys-step.tsx), [finger-hands.tsx](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/finger-hands.tsx), [hand-rig.ts](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/models/onboarding/hand-rig.ts), [hand-renderer.ts](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/hand-renderer.ts)에 있고, 설정 저장은 [OnboardingSetupService.cs](/Users/kgh/dev/src/ADOFAIModManager/engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs)에 있어요.
 
 ## 기존 화면 요청
 
@@ -120,4 +120,4 @@ JRP 다음에 키 배치 화면을 넣었어요. JRP를 설치하지 않으면 �
 
 네 스타일의 원본 좌표·키 순서·서로 겹치지 않는 배치도 검사해요. Key12 이상에서 엄지 키 두 개가 같은 엄지에 연결되는지, 손날 키는 호버만 표시하고 자유 키는 손과 연결하지 않는지도 확인했어요. 스타일별 배열 저장·기존 설정 보존·KCB 동기화와 Key20 자유 키의 중복 허용은 임시 설정 파일과 API 테스트로 검사했어요.
 
-다시 실행할 수 있는 배포 엔진 검증은 [published-engine-checks.py](/Users/kgh/dev/src/ADOFAIModManager/Engine/NativeUmm.Checks/published-engine-checks.py)에 있어요.
+다시 실행할 수 있는 배포 엔진 검증은 [published-engine-checks.py](/Users/kgh/dev/src/ADOFAIModManager/engine/NativeUmm.Checks/published-engine-checks.py)에 있어요.
