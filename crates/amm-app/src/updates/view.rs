@@ -40,7 +40,7 @@ impl State {
             phase: view.phase,
             status: view.status_key(),
             action: view.action_key(),
-            enabled: view.can_restart() || view.can_check(),
+            enabled: view.can_restart() || view.can_check() || view.can_download(),
             progress: view.progress,
             admin: view.admin_warning_key(),
             version: view.available.as_ref().map(ToString::to_string),
@@ -55,6 +55,9 @@ impl Display<'static> {
     pub(super) fn fixture(scene: &str, language: &str, busy: bool) -> Self {
         let (phase, status) = match scene {
             "62-hold" | "61-checking" => (Phase::Checking, "updates.checking"),
+            "61-available" | "63-available" => (Phase::Available, "updates.available"),
+            "61-manual" => (Phase::Idle, "updates.hintManual"),
+            "61-notify" => (Phase::Idle, "updates.hintNotify"),
             "62-download" | "63-downloading" | "61-download" | "61-unknown" | "61-notes" => {
                 (Phase::Downloading, "updates.downloading")
             }
@@ -66,10 +69,13 @@ impl Display<'static> {
             "61-unchecked" => (Phase::Idle, "updates.hint"),
             _ => (Phase::Idle, "updates.current"),
         };
-        let available = matches!(phase, Phase::Downloading | Phase::Ready | Phase::Installing)
-            || scene == "62-error";
+        let available = matches!(
+            phase,
+            Phase::Available | Phase::Downloading | Phase::Ready | Phase::Installing
+        ) || scene == "62-error";
         let action = match phase {
             Phase::Ready => "updates.restart",
+            Phase::Available => "updates.download",
             Phase::Error => "updates.retry",
             _ => "updates.check",
         };
@@ -87,7 +93,8 @@ impl Display<'static> {
             phase,
             status,
             action,
-            enabled: (matches!(phase, Phase::Idle | Phase::Error) && scene != "61-disabled")
+            enabled: (matches!(phase, Phase::Idle | Phase::Error | Phase::Available)
+                && scene != "61-disabled")
                 || (phase == Phase::Ready && !busy && scene != "61-locked"),
             progress: (phase == Phase::Downloading)
                 .then_some((42, (scene != "61-unknown").then_some(100))),
@@ -237,6 +244,10 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
 
 pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
     let d = s.updates.display(cx);
+    // A found release is announced by the toast, not the title strip.
+    if d.phase == Phase::Available {
+        return None;
+    }
     let version = d.version.as_deref()?;
     Some(
         row()
@@ -257,6 +268,78 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
                     .truncate(),
             )
             .child(action(s, &d, false, cx).h(u(24.)).rounded(u(7.))),
+    )
+}
+
+/// The new-version toast for a release that a notification-only check found.
+pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
+    let d = s.updates.display(cx);
+    if d.phase != Phase::Available {
+        return None;
+    }
+    let version = d.version.clone()?;
+    if s.updates.toast_closed.as_deref() == Some(version.as_str()) {
+        return None;
+    }
+    let closed = version.clone();
+    let toast = row()
+        .bg(rgb(POPOVER))
+        .border_1()
+        .border_color(rgba(INPUT))
+        .rounded(u(14.))
+        .shadow_lg()
+        .pl(u(15.))
+        .pr(u(8.))
+        .py(u(8.))
+        .min_h(u(50.))
+        .gap(u(10.))
+        .max_w(relative(0.96))
+        .child(icon("download", 17., BRAND_TEXT))
+        .child(heading(s.t(CONFIRM_TITLE_KEY), 13.).flex_shrink_0())
+        .child(
+            muted(message(s, d.status, Some(&version)))
+                .id("update-toast-settings")
+                .cursor_pointer()
+                .hover(|style| style.text_color(rgb(FOREGROUND)))
+                .on_click(cx.listener(|s, _, _, cx| crate::pages::settings::open_updates(s, cx)))
+                .text_size(u(12.))
+                .min_w_0()
+                .line_height(u(17.)),
+        )
+        .child(
+            row()
+                .gap(u(4.))
+                .ml(u(10.))
+                .flex_shrink_0()
+                .child(button(
+                    "update-toast-close",
+                    Variant::Ghost,
+                    ButtonSize::Small,
+                    None,
+                    s.t("common.close"),
+                    true,
+                    cx.listener(move |s, _, _, cx| {
+                        s.updates.toast_closed = Some(closed.clone());
+                        cx.notify();
+                    }),
+                ))
+                .child(button(
+                    "update-toast-download",
+                    Variant::Primary,
+                    ButtonSize::Small,
+                    None,
+                    s.t(d.action),
+                    d.enabled,
+                    cx.listener(|s, _, _, cx| act(s, false, cx)),
+                )),
+        );
+    Some(
+        column()
+            .items_center()
+            .flex_shrink_0()
+            .pt(u(4.))
+            .pb(u(if s.compact { 12. } else { 22. }))
+            .child(toast),
     )
 }
 

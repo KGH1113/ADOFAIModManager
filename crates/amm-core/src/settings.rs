@@ -18,6 +18,9 @@ pub struct Settings {
     pub completed: bool,
     pub game_path: Option<String>,
     pub auto_update: bool,
+    /// Announce new versions with a toast while automatic updates are off.
+    /// Missing in files from before this option, so the default keeps it on.
+    pub update_notify: bool,
     pub account: Option<(String, String)>,
 }
 impl Default for Settings {
@@ -28,6 +31,7 @@ impl Default for Settings {
             completed: false,
             game_path: None,
             auto_update: true,
+            update_notify: true,
             account: None,
         }
     }
@@ -72,6 +76,7 @@ impl Settings {
                 completed: p.completed,
                 game_path: p.game_path,
                 auto_update: p.auto_update,
+                update_notify: true,
                 account,
             },
             None => Self {
@@ -196,6 +201,23 @@ mod tests {
         );
     }
     #[test]
+    fn update_notifications_default_on_for_older_files_and_persist_off() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("settings.json");
+        std::fs::write(&path, r#"{"language":"ko","autoUpdate":false}"#).unwrap();
+        let mut p = Settings::load(&path).unwrap();
+        assert!(!p.auto_update && p.update_notify);
+        p.update_notify = false;
+        p.save(&path).unwrap();
+        let p = Settings::load(&path).unwrap();
+        assert!(!p.auto_update && !p.update_notify);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("\"updateNotify\": false")
+        );
+    }
+    #[test]
     fn first_run_imports_both_entries_once_before_selecting_the_locale() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("amm/settings.json");
@@ -226,6 +248,10 @@ mod tests {
         let saved = Settings::load_with(&path, || panic!("already imported"), || panic!());
         assert_eq!(saved.language, "ko");
         assert!(!saved.auto_update);
+        assert!(
+            saved.update_notify,
+            "Tauri had no notification option, so keep it on"
+        );
         assert_eq!(saved.game_path.as_deref(), Some("게임.app"));
         assert_eq!(saved.account_for(saved.game_path.as_deref()), Some("0012"));
         assert_eq!(saved.account_for(Some("other.app")), None);

@@ -37,13 +37,15 @@ pub struct AppUpdates {
 }
 
 impl AppUpdates {
-    /// Use the app's version, saved language and saved automatic preference
-    /// (absent means enabled). Pass the *installed* package type on Linux.
+    /// Use the app's version, saved language, saved automatic preference
+    /// (absent means enabled) and saved notification preference. Pass the
+    /// *installed* package type on Linux.
     /// Unsupported targets and ordinary debug builds make no requests.
     pub fn new(
         running: Version,
         language: impl Into<String>,
         automatic: Option<bool>,
+        notify: bool,
         linux: Option<LinuxPackage>,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -65,6 +67,7 @@ impl AppUpdates {
             running,
             language.into(),
             automatic,
+            notify,
             channel.is_some(),
             channel.as_ref().is_some_and(Channel::needs_admin),
         );
@@ -124,12 +127,35 @@ impl AppUpdates {
             return;
         }
         self.state.view.automatic = enabled;
-        if enabled {
+        if enabled && self.view().can_download() {
+            // Turning automatic updates on fetches a release a notification already found.
+            let effect = self.state.download();
+            self.apply(effect, cx);
+        } else if enabled {
             self.wake(cx);
-        } else {
+        } else if !self.view().notify {
             self.periodic = None;
         }
         cx.notify();
+    }
+
+    pub fn set_notify(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.view().notify == enabled {
+            return;
+        }
+        self.state.view.notify = enabled;
+        if enabled {
+            self.wake(cx);
+        } else if !self.view().automatic {
+            self.periodic = None;
+        }
+        cx.notify();
+    }
+
+    /// Download a release that a notification-only check found.
+    pub fn download(&mut self, cx: &mut Context<Self>) {
+        let effect = self.state.download();
+        self.apply(effect, cx);
     }
 
     /// Register once for each window that should trigger a wake check.
@@ -172,7 +198,7 @@ impl AppUpdates {
 
     fn schedule(&mut self, cx: &mut Context<Self>) {
         self.periodic = None;
-        if self.view().automatic && self.view().can_check() {
+        if (self.view().automatic || self.view().notify) && self.view().can_check() {
             let now = Instant::now();
             let due = now + self.state.due_in(now);
             self.periodic = Some(cx.spawn(async move |this, cx| {

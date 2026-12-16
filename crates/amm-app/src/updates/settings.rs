@@ -9,16 +9,21 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_update::{AUTO_UPDATE_HINT_KEY, AUTO_UPDATE_KEY, LinuxPackage, NOTES_KEY, Phase};
+use amm_update::{
+    AUTO_UPDATE_HINT_KEY, AUTO_UPDATE_KEY, LinuxPackage, NOTES_KEY, NOTIFY_HINT_KEY, NOTIFY_KEY,
+    Phase,
+};
 use gpui::{prelude::*, *};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Control {
     Restart,
+    Download,
     Retry,
     Migration,
     Automatic,
+    Notify,
     Check,
 }
 
@@ -54,7 +59,7 @@ fn automatic_hint(hint: &str) -> &str {
 }
 
 fn has_indicator(phase: Phase) -> bool {
-    matches!(phase, Phase::Downloading | Phase::Ready)
+    matches!(phase, Phase::Available | Phase::Downloading | Phase::Ready)
 }
 
 impl Panel {
@@ -67,6 +72,8 @@ impl Panel {
                 Some(Control::Retry)
             } else if d.phase == Phase::Ready {
                 Some(Control::Restart)
+            } else if d.phase == Phase::Available {
+                Some(Control::Download)
             } else {
                 None
             },
@@ -107,6 +114,7 @@ impl Panel {
             controls.push(Control::Migration)
         }
         controls.push(Control::Automatic);
+        controls.push(Control::Notify);
         if self.can_check {
             controls.push(Control::Check)
         }
@@ -124,10 +132,14 @@ pub(crate) fn activate_control(s: &mut Shell, control: Control, cx: &mut Context
             s.prefs.auto_update = !s.prefs.auto_update;
             s.save_preferences(cx);
         }
+        Control::Notify => {
+            s.prefs.update_notify = !s.prefs.update_notify;
+            s.save_preferences(cx);
+        }
         Control::Migration => {
             let _ = platform::open_external(cx, DOWNLOAD_PAGE);
         }
-        Control::Restart | Control::Retry | Control::Check => act(s, false, cx),
+        Control::Restart | Control::Download | Control::Retry | Control::Check => act(s, false, cx),
     }
 }
 
@@ -189,7 +201,7 @@ fn status(
         line = line.child(muted(format!("{value}%")).flex_shrink_0());
     }
     if let Some(control) = panel.action {
-        let restart = control == Control::Restart;
+        let restart = matches!(control, Control::Restart | Control::Download);
         let action = button(
             "settings-update-action",
             if restart {
@@ -206,34 +218,47 @@ fn status(
         .pl(u(12.))
         .pr(u(14.))
         .when(restart, |b| {
-            b.font_weight(FontWeight::BOLD)
-                .child(icon("refresh", 15., PRIMARY_TEXT))
+            b.font_weight(FontWeight::BOLD).child(icon(
+                if control == Control::Download {
+                    "download"
+                } else {
+                    "refresh"
+                },
+                15.,
+                PRIMARY_TEXT,
+            ))
         })
-        .child(s.t(if restart {
-            "updates.restart"
-        } else {
-            "updates.retry"
+        .child(s.t(match control {
+            Control::Restart => "updates.restart",
+            Control::Download => "updates.download",
+            _ => "updates.retry",
         }));
         line = line.child(ring(action, focused == Some(control)));
     }
     line
 }
 
-fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<Shell>) -> Div {
-    let automatic = s.prefs.auto_update;
-    let toggle = row()
-        .id("auto-update")
+fn toggle(
+    id: &'static str,
+    checked: bool,
+    label: String,
+    hint: String,
+    focused: bool,
+    control: Control,
+    cx: &Context<Shell>,
+) -> Stateful<Div> {
+    row()
+        .id(id)
         .min_w_0()
-        .flex_1()
         .items_start()
         .gap(u(12.))
         .cursor_pointer()
         .child(
-            checkbox("settings-checkbox", automatic, true)
+            checkbox(SharedString::from(format!("{id}-box")), checked, true)
                 .mt(u(1.))
                 .size(u(20.))
                 .rounded(u(5.))
-                .when(focused == Some(Control::Automatic), |e| {
+                .when(focused, |e| {
                     e.child(
                         div()
                             .absolute()
@@ -243,13 +268,35 @@ fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<
                             .rounded(u(7.)),
                     )
                 })
-                .when(!automatic, |e| e.bg(rgba(0)).border_color(rgba(0xffffff4d))),
+                .when(!checked, |e| e.bg(rgba(0)).border_color(rgba(0xffffff4d))),
         )
-        .child(labels(
+        .child(labels(label, hint))
+        .on_click(click(control, cx))
+}
+
+fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<Shell>) -> Div {
+    let toggles = column()
+        .min_w_0()
+        .flex_1()
+        .gap(u(12.))
+        .child(toggle(
+            "auto-update",
+            s.prefs.auto_update,
             s.t(AUTO_UPDATE_KEY),
             automatic_hint(&s.t(AUTO_UPDATE_HINT_KEY)).to_owned(),
+            focused == Some(Control::Automatic),
+            Control::Automatic,
+            cx,
         ))
-        .on_click(click(Control::Automatic, cx));
+        .child(toggle(
+            "update-notify",
+            s.prefs.update_notify,
+            s.t(NOTIFY_KEY),
+            s.t(NOTIFY_HINT_KEY),
+            focused == Some(Control::Notify),
+            Control::Notify,
+            cx,
+        ));
     let color = if panel.can_check {
         FOREGROUND
     } else {
@@ -280,7 +327,7 @@ fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<
         .border_color(rgba(RULE))
         .pt(u(16.))
         .gap(u(16.))
-        .child(toggle)
+        .child(toggles)
         .child(ring(check, focused == Some(Control::Check)))
 }
 
@@ -485,10 +532,13 @@ mod tests {
     fn disabled_updates_preserve_preferences_and_migration_actions() {
         let d = Display::fixture("61-disabled", "en", false);
         let panel = Panel::new(&d);
-        assert_eq!(panel.controls(d.enabled, false), [Control::Automatic]);
+        assert_eq!(
+            panel.controls(d.enabled, false),
+            [Control::Automatic, Control::Notify]
+        );
         assert_eq!(
             panel.controls(d.enabled, true),
-            [Control::Migration, Control::Automatic]
+            [Control::Migration, Control::Automatic, Control::Notify]
         );
     }
 
@@ -503,6 +553,36 @@ mod tests {
                 assert!(controls.contains(&Control::Automatic));
                 assert!(!controls.contains(&Control::Check));
             }
+        }
+    }
+
+    #[test]
+    fn a_found_release_offers_download_and_marks_the_tab() {
+        let d = Display::fixture("61-available", "ko", false);
+        assert_eq!(d.status, "updates.available");
+        assert!(has_indicator(d.phase));
+        let panel = Panel::new(&d);
+        assert_eq!(panel.action, Some(Control::Download));
+        assert!(panel.notes && !panel.can_check);
+        assert_eq!(
+            panel.controls(d.enabled, false),
+            [Control::Download, Control::Automatic, Control::Notify]
+        );
+        let text = amm_core::settings::Locale::new("ko")
+            .format(d.status, &[("version", d.version.as_deref().unwrap())]);
+        assert_eq!(text, "0.3.3 버전을 받을 수 있어요.");
+    }
+
+    #[test]
+    fn idle_hints_follow_the_update_options() {
+        for (scene, key) in [
+            ("61-unchecked", "updates.hint"),
+            ("61-notify", "updates.hintNotify"),
+            ("61-manual", "updates.hintManual"),
+        ] {
+            let d = Display::fixture(scene, "ko", false);
+            assert_eq!(d.status, key);
+            assert!(Panel::new(&d).can_check);
         }
     }
 

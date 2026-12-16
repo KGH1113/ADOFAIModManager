@@ -54,7 +54,7 @@ fn main() {
                 ..Default::default()
             },
             move |window, cx| {
-                let updates = cx.new(|cx| AppUpdates::new(version, "ko", None, None, cx));
+                let updates = cx.new(|cx| AppUpdates::new(version, "ko", None, true, None, cx));
                 updates.update(cx, |this, cx| this.bind_window(window, cx));
                 record(format!(
                     "GPUI running={} phase={:?}",

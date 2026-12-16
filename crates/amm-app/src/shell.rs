@@ -412,6 +412,7 @@ impl Render for Shell {
             };
             let status = if notice.is_none() {
                 pages::installation::status_bar(self, cx)
+                    .or_else(|| updates::toast(self, cx))
                     .map(IntoElement::into_any_element)
                     .or_else(|| pages::mods::workspace_status(self, window, cx))
             } else if self.modal_open() {

@@ -17,6 +17,8 @@ pub struct Busy {
 pub enum Phase {
     Idle,
     Checking,
+    /// A notification-only check found a release. Nothing downloads until `download`.
+    Available,
     Downloading,
     Ready,
     Installing,
@@ -30,6 +32,8 @@ pub struct UpdateView {
     pub language: String,
     pub running: Version,
     pub automatic: bool,
+    /// Check on the automatic schedule and stop at Available when `automatic` is off.
+    pub notify: bool,
     pub enabled: bool,
     pub phase: Phase,
     pub startup: bool,
@@ -61,8 +65,11 @@ impl UpdateView {
         }
         match self.phase {
             Phase::Idle if self.checked => "updates.current",
-            Phase::Idle => "updates.hint",
+            Phase::Idle if self.automatic => "updates.hint",
+            Phase::Idle if self.notify => "updates.hintNotify",
+            Phase::Idle => "updates.hintManual",
             Phase::Checking => "updates.checking",
+            Phase::Available => "updates.available",
             Phase::Downloading => "updates.downloading",
             Phase::Ready => "updates.ready",
             Phase::Installing => "updates.installing",
@@ -73,9 +80,14 @@ impl UpdateView {
     pub fn action_key(&self) -> &'static str {
         match self.phase {
             Phase::Ready => "updates.restart",
+            Phase::Available => "updates.download",
             Phase::Error => "updates.retry",
             _ => "updates.check",
         }
+    }
+
+    pub fn can_download(&self) -> bool {
+        self.phase == Phase::Available
     }
 
     pub fn can_restart(&self) -> bool {
@@ -94,6 +106,8 @@ pub const LATER_KEY: &str = "updates.later";
 pub const NOTES_KEY: &str = "updates.notes";
 pub const AUTO_UPDATE_KEY: &str = "settings.autoUpdate";
 pub const AUTO_UPDATE_HINT_KEY: &str = "settings.autoUpdateHint";
+pub const NOTIFY_KEY: &str = "settings.updateNotify";
+pub const NOTIFY_HINT_KEY: &str = "settings.updateNotifyHint";
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Effect {
@@ -112,6 +126,8 @@ pub(crate) struct State {
     last_check: Option<Instant>,
     acquire: Option<Box<dyn Fn() -> Option<Guard>>>,
     install_guard: Option<Guard>,
+    /// Download what the current check finds: automatic updates or a manual check.
+    fetch: bool,
 }
 
 impl State {
@@ -119,6 +135,7 @@ impl State {
         running: Version,
         language: String,
         automatic: Option<bool>,
+        notify: bool,
         enabled: bool,
         needs_admin: bool,
     ) -> Self {
@@ -127,6 +144,7 @@ impl State {
                 language,
                 running,
                 automatic: automatic.unwrap_or(true),
+                notify,
                 enabled,
                 phase: Phase::Idle,
                 startup: false,
@@ -141,6 +159,7 @@ impl State {
             last_check: None,
             acquire: None,
             install_guard: None,
+            fetch: false,
         }
     }
 
@@ -152,11 +171,13 @@ impl State {
 
     pub fn check(&mut self, now: Instant, manual: bool) -> Effect {
         if !self.view.can_check()
-            || (!manual && (!self.view.automatic || !self.due_in(now).is_zero()))
+            || (!manual
+                && (!(self.view.automatic || self.view.notify) || !self.due_in(now).is_zero()))
         {
             return Effect::None;
         }
         self.last_check = Some(now);
+        self.fetch = manual || self.view.automatic;
         self.view.phase = Phase::Checking;
         self.view.error = None;
         self.view.available = None;
@@ -169,8 +190,20 @@ impl State {
             return Effect::None;
         }
         let effect = self.check(now, false);
-        self.view.startup = effect == Effect::Check;
+        // Only automatic updates hold the window for a startup offer; notifications never block.
+        self.view.startup = effect == Effect::Check && self.view.automatic;
         effect
+    }
+
+    /// Start downloading a release found by a notification-only check.
+    pub fn download(&mut self) -> Effect {
+        if self.view.phase != Phase::Available {
+            return Effect::None;
+        }
+        self.fetch = true;
+        self.view.phase = Phase::Downloading;
+        self.view.error = None;
+        Effect::Download
     }
 
     pub fn defer(&mut self) {
@@ -245,6 +278,11 @@ impl State {
             (Phase::Checking, UpdateStatus::Available(version)) => {
                 self.view.available = Some(version.clone());
                 self.view.notes = release.and_then(|r| r.notes.clone());
+                if !self.fetch {
+                    self.view.startup = false;
+                    self.view.phase = Phase::Available;
+                    return Effect::None;
+                }
                 self.view.phase = Phase::Downloading;
                 return Effect::Download;
             }

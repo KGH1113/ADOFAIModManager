@@ -12,7 +12,7 @@ use amm_update::{AppUpdates, Busy, LinuxPackage, Phase};
 use gpui::{prelude::*, *};
 pub(crate) use settings::{Control, activate_control, controls, settings};
 use std::{net::UdpSocket, sync::Arc, time::Duration};
-pub(crate) use view::{banner, blocking, migration};
+pub(crate) use view::{banner, blocking, migration, toast};
 
 pub(crate) struct State {
     controller: Entity<AppUpdates>,
@@ -21,6 +21,8 @@ pub(crate) struct State {
     recommended: Option<&'static str>,
     notes_open: bool,
     preview: Option<String>,
+    /// The release whose new-version toast was closed. Closing never repeats it this run.
+    toast_closed: Option<String>,
 }
 
 #[derive(Default)]
@@ -91,6 +93,7 @@ impl State {
                 crate::app_version(),
                 locale.language(),
                 Some(prefs.auto_update),
+                prefs.update_notify,
                 package.installed,
                 cx,
             )
@@ -129,7 +132,12 @@ impl State {
         let preview = if crate::pages::preview_enabled() {
             std::env::var("AMM_UPDATE_PREVIEW")
                 .ok()
-                .filter(|p| matches!(p.as_str(), "63-ready" | "63-downloading" | "63-retry"))
+                .filter(|p| {
+                    matches!(
+                        p.as_str(),
+                        "63-ready" | "63-downloading" | "63-retry" | "63-available"
+                    )
+                })
                 .or(preview)
         } else {
             preview
@@ -142,6 +150,7 @@ impl State {
             migration_open: appimage && preview.as_deref() != Some("64-settings"),
             notes_open: preview.as_deref() == Some("62-notes"),
             preview,
+            toast_closed: None,
         }
     }
 
@@ -151,6 +160,7 @@ impl State {
                 u.set_language(locale.language(), cx);
             }
             u.set_automatic(prefs.auto_update, cx);
+            u.set_notify(prefs.update_notify, cx);
         });
     }
 
@@ -214,10 +224,10 @@ fn act(s: &mut Shell, confirm: bool, cx: &mut Context<Shell>) {
     sync_busy(s, cx);
     if s.updates.preview.is_some() {
         s.updates.preview = Some(
-            if s.updates.display(cx).phase == Phase::Ready {
-                "62-installing"
-            } else {
-                "61-checking"
+            match s.updates.display(cx).phase {
+                Phase::Ready => "62-installing",
+                Phase::Available => "63-downloading",
+                _ => "61-checking",
             }
             .into(),
         );
@@ -229,6 +239,8 @@ fn act(s: &mut Shell, confirm: bool, cx: &mut Context<Shell>) {
             u.confirm(cx);
         } else if u.view().phase == Phase::Ready {
             u.restart(cx);
+        } else if u.view().can_download() {
+            u.download(cx);
         } else {
             u.check(cx);
         }

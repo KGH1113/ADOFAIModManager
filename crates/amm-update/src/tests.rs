@@ -17,7 +17,14 @@ impl UpdateSource for FakeSource {
 }
 
 fn setup(automatic: Option<bool>, admin: bool) -> State {
-    State::new(Version::new(0, 3, 2), "es".into(), automatic, true, admin)
+    State::new(
+        Version::new(0, 3, 2),
+        "es".into(),
+        automatic,
+        false,
+        true,
+        admin,
+    )
 }
 
 fn checked(state: &mut State, version: Version) -> Effect {
@@ -156,7 +163,7 @@ fn automatic_off_allows_manual_and_enabling_does_not_block() {
     for manual in [false, true] {
         let mut state = setup(Some(false), false);
         assert_eq!(state.startup(now), Effect::None);
-        assert_eq!(state.view.status_key(), "updates.hint");
+        assert_eq!(state.view.status_key(), "updates.hintManual");
         assert_eq!(state.check(now, false), Effect::None);
         if !manual {
             state.view.automatic = true;
@@ -319,4 +326,79 @@ fn native_lock_race_retains_download_and_holds_guard_through_restart() {
         Effect::Restart
     );
     assert_eq!(Rc::strong_count(&guard), 2);
+}
+
+fn options(automatic: bool, notify: bool) -> State {
+    State::new(
+        Version::new(0, 3, 2),
+        "ko".into(),
+        Some(automatic),
+        notify,
+        true,
+        false,
+    )
+}
+
+#[test]
+fn notification_only_finds_without_downloading_or_blocking() {
+    let mut state = options(false, true);
+    assert_eq!(state.view.status_key(), "updates.hintNotify");
+    assert_eq!(state.startup(Instant::now()), Effect::Check);
+    assert!(
+        !state.view.blocking(),
+        "notifications never hold the window"
+    );
+    assert_eq!(checked(&mut state, Version::new(0, 4, 0)), Effect::None);
+    assert_eq!(state.view.phase, Phase::Available);
+    assert_eq!(state.view.status_key(), "updates.available");
+    assert_eq!(state.view.action_key(), "updates.download");
+    assert_eq!(state.view.available, Some(Version::new(0, 4, 0)));
+    assert!(state.view.notes.is_some());
+    assert!(!state.view.blocking() && !state.view.can_check());
+    // No new check repeats the notification while the release waits.
+    assert_eq!(
+        state.check(Instant::now() + CHECK_INTERVAL, false),
+        Effect::None
+    );
+    assert_eq!(state.download(), Effect::Download);
+    assert_eq!(state.view.phase, Phase::Downloading);
+    assert_eq!(state.download(), Effect::None);
+    verified(&mut state);
+}
+
+#[test]
+fn automatic_updates_download_and_win_over_notifications() {
+    let mut state = options(true, true);
+    assert_eq!(state.view.status_key(), "updates.hint");
+    assert_eq!(state.startup(Instant::now()), Effect::Check);
+    assert!(state.view.blocking());
+    found(&mut state);
+    assert_eq!(state.download(), Effect::None);
+}
+
+#[test]
+fn both_options_off_only_check_manually_and_then_download() {
+    let mut state = options(false, false);
+    assert_eq!(state.view.status_key(), "updates.hintManual");
+    assert_eq!(state.startup(Instant::now()), Effect::None);
+    let later = Instant::now() + CHECK_INTERVAL;
+    assert_eq!(state.check(later, false), Effect::None);
+    assert_eq!(state.check(later, true), Effect::Check);
+    found(&mut state);
+}
+
+#[test]
+fn a_manual_check_downloads_even_with_notifications_only() {
+    let mut state = options(false, true);
+    assert_eq!(state.check(Instant::now(), true), Effect::Check);
+    found(&mut state);
+}
+
+#[test]
+fn up_to_date_notification_checks_stay_quiet() {
+    let mut state = options(false, true);
+    assert_eq!(state.startup(Instant::now()), Effect::Check);
+    assert_eq!(checked(&mut state, Version::new(0, 3, 2)), Effect::None);
+    assert_eq!(state.view.phase, Phase::Idle);
+    assert_eq!(state.view.status_key(), "updates.current");
 }
