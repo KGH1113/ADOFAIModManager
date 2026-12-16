@@ -4,7 +4,7 @@ mod notes;
 mod settings;
 mod view;
 use crate::shell::Shell;
-use amm_core::{
+use amm_effects::{
     Runtime,
     settings::{Locale, Settings},
 };
@@ -51,7 +51,7 @@ fn package() -> Package {
         installed,
         appimage,
         recommended: appimage
-            .then(amm_core::linux_package::recommended)
+            .then(amm_effects::linux_package::recommended)
             .flatten(),
     }
 }

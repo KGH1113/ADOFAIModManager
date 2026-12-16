@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn automatic_hint_uses_the_first_localized_sentence() {
         for lang in ["ko", "en", "es", "zh"] {
-            let hint = amm_core::settings::Locale::new(lang).t(AUTO_UPDATE_HINT_KEY);
+            let hint = amm_effects::settings::Locale::new(lang).t(AUTO_UPDATE_HINT_KEY);
             let short = automatic_hint(&hint);
             assert!(short.ends_with(if lang == "zh" { '。' } else { '.' }));
             assert!(short.len() < hint.len());
@@ -568,7 +568,7 @@ mod tests {
             panel.controls(d.enabled, false),
             [Control::Download, Control::Automatic, Control::Notify]
         );
-        let text = amm_core::settings::Locale::new("ko")
+        let text = amm_effects::settings::Locale::new("ko")
             .format(d.status, &[("version", d.version.as_deref().unwrap())]);
         assert_eq!(text, "0.3.3 버전을 받을 수 있어요.");
     }

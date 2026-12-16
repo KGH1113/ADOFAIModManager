@@ -3,7 +3,7 @@ use crate::{
     shell::Shell,
     updates::{self, Control},
 };
-use amm_core::settings::{LANGS, Settings};
+use amm_effects::settings::{LANGS, Settings};
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn selecting_language_applies_once_without_touching_other_preferences() {
-        use amm_core::settings::Locale;
+        use amm_effects::settings::Locale;
         let mut prefs = Settings {
             language: "ko".into(),
             auto_update: false,

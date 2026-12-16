@@ -22,8 +22,8 @@ impl LaunchLog {
 
     fn watch(home: &Path, game_path: &str) -> Option<Self> {
         // Follow the same Steam client as the launch URI, including systems with both.
-        let url = amm_core::system_link("steam_run")?;
-        let root = if let Some([_, id, _]) = amm_core::flatpak_steam_args(url, Some(game_path)) {
+        let url = amm_effects::system_link("steam_run")?;
+        let root = if let Some([_, id, _]) = amm_effects::flatpak_steam_args(url, Some(game_path)) {
             home.join(".var/app").join(id).join(".local/share/Steam")
         } else if home.join(".steam/steam").is_dir() {
             home.join(".steam/steam")

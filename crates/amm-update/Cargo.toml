@@ -15,7 +15,7 @@ gpui-updater.workspace = true
 tempfile = "3"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-amm-core = { path = "../amm-core" }
+amm-effects = { path = "../amm-effects" }
 
 [[example]]
 name = "update-fixture"

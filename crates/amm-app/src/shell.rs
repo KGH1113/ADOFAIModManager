@@ -6,7 +6,7 @@ use crate::{
     ui::{self, theme::*},
     updates,
 };
-use amm_core::{
+use amm_effects::{
     Runtime,
     settings::{Locale, Settings},
 };

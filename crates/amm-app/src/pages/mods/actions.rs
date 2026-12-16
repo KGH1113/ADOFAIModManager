@@ -1,19 +1,22 @@
 use super::*;
-use amm_core::engine::EngineRequest;
 use amm_domain::{
     catalog,
     engine::{EngineResponse, ResponseError, parse_for},
     installation::{Code, Command, Failure, Operation},
 };
+use amm_effects::engine::EngineRequest;
 use serde_json::json;
 use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-pub(super) async fn request(backend: Arc<amm_core::Runtime>, args: Value) -> Result<Value, String> {
+pub(super) async fn request(
+    backend: Arc<amm_effects::Runtime>,
+    args: Value,
+) -> Result<Value, String> {
     let request: EngineRequest = serde_json::from_value(args).map_err(|e| e.to_string())?;
-    amm_core::engine_request(&backend, request).await
+    amm_effects::engine_request(&backend, request).await
 }
 
 pub(super) fn checked(
@@ -168,6 +171,6 @@ pub(super) fn check_updates(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 async fn fetch_catalog() -> Result<Vec<CatalogMod>, String> {
-    let raw = amm_core::downloads::catalog().await?;
+    let raw = amm_effects::downloads::catalog().await?;
     catalog::parse_list(raw).map_err(|e| e.to_string())
 }

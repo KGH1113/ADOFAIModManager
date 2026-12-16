@@ -12,8 +12,8 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 name = "adofai-mod-manager"
 version = "0.3.2"
 dependencies = [
- "amm-core",
  "amm-domain",
+ "amm-effects",
  "amm-update",
  "anyhow",
  "base64 0.22.1",
@@ -93,7 +93,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "amm-core"
+name = "amm-domain"
+version = "0.3.2"
+dependencies = [
+ "chrono",
+ "regex",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
+name = "amm-effects"
 version = "0.3.2"
 dependencies = [
  "amm-legacy",
@@ -106,17 +117,6 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
-]
-
-[[package]]
-name = "amm-domain"
-version = "0.3.2"
-dependencies = [
- "chrono",
- "regex",
- "serde",
- "serde_json",
- "url",
 ]
 
 [[package]]
@@ -134,7 +134,7 @@ dependencies = [
 name = "amm-update"
 version = "0.3.2"
 dependencies = [
- "amm-core",
+ "amm-effects",
  "dirs 6.0.0",
  "gpui",
  "gpui-updater",

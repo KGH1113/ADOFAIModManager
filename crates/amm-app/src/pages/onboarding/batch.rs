@@ -1,11 +1,11 @@
 //! Interpret the model's installation plan on the shared runtime. A completion
 //! callback claims the next operation synchronously, including token cleanup.
 use super::*;
-use amm_core::{
+use amm_domain::{catalog::CatalogMod, engine::EngineResponse, installation::Manager};
+use amm_effects::{
     Runtime,
     engine::{Action, EngineRequest},
 };
-use amm_domain::{catalog::CatalogMod, engine::EngineResponse, installation::Manager};
 use model::recommendations::{Effect, Flow};
 use std::{
     sync::{
@@ -33,7 +33,7 @@ pub(super) async fn engine(
     request: EngineRequest,
 ) -> Result<EngineResponse, String> {
     let name = serde_json::json!(request.action);
-    let raw = amm_core::engine_request(runtime, request).await?;
+    let raw = amm_effects::engine_request(runtime, request).await?;
     parse_reply(name.as_str().unwrap_or_default(), raw)
 }
 pub(super) fn parse_reply(action: &str, raw: serde_json::Value) -> Result<EngineResponse, String> {
@@ -98,7 +98,7 @@ pub(super) fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
         let backend = s.backend.clone();
         s.read_async(
             cx,
-            async move { amm_core::cancel_download(&backend, id).await },
+            async move { amm_effects::cancel_download(&backend, id).await },
             |_, _, _| {},
         )
         .detach();
@@ -118,12 +118,12 @@ async fn execute(runtime: Arc<Runtime>, effect: Effect) -> Result<Reply, String>
     match effect {
         Effect::Load(path) => req.game_path = Some(path),
         Effect::Catalog => {
-            return amm_domain::catalog::parse_list(amm_core::downloads::catalog().await?)
+            return amm_domain::catalog::parse_list(amm_effects::downloads::catalog().await?)
                 .map(Reply::Catalog)
                 .map_err(|e| e.to_string());
         }
         Effect::Download { url, request_id } => {
-            return amm_core::download_mod(&runtime, url, request_id)
+            return amm_effects::download_mod(&runtime, url, request_id)
                 .await
                 .map(Reply::Download);
         }
@@ -150,7 +150,7 @@ async fn execute(runtime: Arc<Runtime>, effect: Effect) -> Result<Reply, String>
         }
         Effect::Cleanup(tokens) => {
             for token in tokens {
-                let _ = amm_core::discard_download(&runtime, token).await;
+                let _ = amm_effects::discard_download(&runtime, token).await;
             }
             return Ok(Reply::Cleaned);
         }
@@ -158,7 +158,7 @@ async fn execute(runtime: Arc<Runtime>, effect: Effect) -> Result<Reply, String>
     }
     let action = serde_json::json!(req.action);
     let action = action.as_str().unwrap_or_default();
-    let raw = amm_core::engine_request(&runtime, req).await?;
+    let raw = amm_effects::engine_request(&runtime, req).await?;
     let mods = if matches!(action, "installmod" | "setmodenabled") {
         raw["mods"].clone()
     } else {

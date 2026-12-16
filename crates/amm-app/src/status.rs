@@ -1,5 +1,5 @@
 use crate::{platform, shell::Shell};
-use amm_core::{
+use amm_effects::{
     Runtime,
     engine::{Action, EngineRequest},
     engine_request,
@@ -12,7 +12,7 @@ use std::sync::Arc;
 /// Only called if neither native nor webview preferences exist. Keep first launch
 /// bounded even when game discovery is slow. Normal status refresh can retry.
 pub(crate) async fn existing_installation() -> bool {
-    let request = amm_core::engine::run(EngineRequest::only(Action::Status), None);
+    let request = amm_effects::engine::run(EngineRequest::only(Action::Status), None);
     let Ok(Ok(response)) = tokio::time::timeout(std::time::Duration::from_secs(3), request).await
     else {
         return false;

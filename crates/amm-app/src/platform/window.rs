@@ -1,5 +1,5 @@
 //! GPUI takes logical sizes. Use native work areas when the platform reports one.
-use amm_core::window_sizing::{LogicalSize, Sizing, sizing};
+use amm_effects::window_sizing::{LogicalSize, Sizing, sizing};
 use gpui::{
     App, Bounds, Pixels, Size, TitlebarOptions, Window, WindowBounds, WindowOptions, px, size,
 };
@@ -37,7 +37,7 @@ pub fn options(cx: &App) -> WindowOptions {
             appears_transparent: cfg!(target_os = "macos"),
             ..Default::default()
         }),
-        app_id: Some(amm_core::settings::ID.into()),
+        app_id: Some(amm_effects::settings::ID.into()),
         show: cfg!(target_os = "linux"),
         focus: false,
         ..Default::default()

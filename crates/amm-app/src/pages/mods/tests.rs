@@ -2,13 +2,13 @@ use super::{
     State,
     actions::{checked, message},
 };
-use amm_core::engine::{Action, EngineRequest};
 use amm_domain::{
     catalog,
     engine::Inspection,
     installation::{Code, failure::FileState},
     mods::imports::Effect,
 };
+use amm_effects::engine::{Action, EngineRequest};
 use serde_json::{Value, json};
 
 #[test]

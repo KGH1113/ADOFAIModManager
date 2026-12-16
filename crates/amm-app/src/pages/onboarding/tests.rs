@@ -1,11 +1,11 @@
 use super::{
     Event, Installation, Mod, Platform, Route, Step, batch, first_run, install, model, present,
 };
-use amm_core::settings::Settings;
 use amm_domain::installation::{
     Manager,
     umm::{Kind, Step as InstallStep, UmmUpdate},
 };
+use amm_effects::settings::Settings;
 use model::recommendations::{Effect, Flow};
 use serde_json::json;
 

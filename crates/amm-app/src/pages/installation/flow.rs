@@ -1,8 +1,4 @@
 use crate::{platform, shell::Shell};
-use amm_core::{
-    Runtime,
-    engine::{self, EngineRequest},
-};
 use amm_domain::{
     Platform,
     engine::{ResponseError, parse_for},
@@ -10,6 +6,10 @@ use amm_domain::{
         Action, Code, Command, Failure, Installation, Operation,
         umm::{Dialog, Effect, Kind, STEAM_CHECK_MS, STEAM_POLL_MS, Source},
     },
+};
+use amm_effects::{
+    Runtime,
+    engine::{self, EngineRequest},
 };
 use gpui::Context;
 use serde_json::{Value, json};
@@ -34,11 +34,11 @@ async fn request(backend: Arc<Runtime>, value: Value, elevated: bool) -> Result<
             return Err("elevation_unsupported: install".into());
         }
         #[cfg(windows)]
-        return amm_core::engine_request_elevated(&backend, req).await;
+        return amm_effects::engine_request_elevated(&backend, req).await;
         #[cfg(not(windows))]
         return Err("elevation_unsupported: platform".into());
     }
-    amm_core::engine_request(&backend, req).await
+    amm_effects::engine_request(&backend, req).await
 }
 
 pub(super) fn decode(

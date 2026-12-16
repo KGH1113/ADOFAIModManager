@@ -3,7 +3,6 @@ use super::{
     flow::{can_elevate, decode},
     preview::mock_snapshot,
 };
-use amm_core::engine::{Action as EngineAction, EngineRequest};
 use amm_domain::{
     Page, Platform,
     installation::{
@@ -14,6 +13,7 @@ use amm_domain::{
         umm::{Dialog, Effect, Kind, Phase, Source},
     },
 };
+use amm_effects::engine::{Action as EngineAction, EngineRequest};
 use serde_json::json;
 
 fn game(scene: &str) -> Installation {

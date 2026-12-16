@@ -52,9 +52,9 @@ fn selected_path(s: &Shell) -> Option<&str> {
         .flatten()
 }
 
-async fn read(backend: &amm_core::Runtime, query: serde_json::Value) -> Result<GameLog, String> {
+async fn read(backend: &amm_effects::Runtime, query: serde_json::Value) -> Result<GameLog, String> {
     let request = serde_json::from_value(query).map_err(|e| e.to_string())?;
-    let response = amm_core::engine_request(backend, request).await?;
+    let response = amm_effects::engine_request(backend, request).await?;
     let data = amm_domain::engine::parse(response).map_err(|e| e.to_string())?;
     if !data.ok {
         return Err(data
@@ -327,7 +327,7 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
 #[cfg(test)]
 mod tests {
     use super::LogSource;
-    use amm_core::engine::{Action, EngineRequest};
+    use amm_effects::engine::{Action, EngineRequest};
     #[test]
     fn log_queries_require_game_and_use_both_protocol_actions() {
         for source in [LogSource::Game, LogSource::Umm] {

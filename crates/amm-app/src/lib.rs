@@ -6,7 +6,7 @@ mod status;
 pub mod ui;
 mod updates;
 
-use amm_core::settings::{Locale, Settings};
+use amm_effects::settings::{Locale, Settings};
 use gpui::{App, AppContext, Application};
 use platform::Instance;
 use shell::Shell;

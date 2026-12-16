@@ -50,7 +50,7 @@ pub fn cancel_download(s: &mut Shell, cx: &mut Context<Shell>) {
     let backend = s.backend.clone();
     s.read_async(
         cx,
-        async move { amm_core::cancel_download(&backend, id).await },
+        async move { amm_effects::cancel_download(&backend, id).await },
         |_, _, _| {},
     )
     .detach();
@@ -122,7 +122,7 @@ fn drive(s: &mut Shell, mut manager: Manager, effect: Option<Effect>, cx: &mut C
             s.operate(
                 "onboarding.mods.loading",
                 cx,
-                async move { amm_core::download_mod(&backend, url, request_id).await },
+                async move { amm_effects::download_mod(&backend, url, request_id).await },
                 move |s, result, cx| {
                     let imports = &mut s.mods.imports;
                     let next = match result {
@@ -191,7 +191,7 @@ fn drive(s: &mut Shell, mut manager: Manager, effect: Option<Effect>, cx: &mut C
             s.operate(
                 "operation.busy",
                 cx,
-                async move { amm_core::discard_download(&backend, token).await },
+                async move { amm_effects::discard_download(&backend, token).await },
                 move |s, result, cx| {
                     if let Err(e) = result {
                         s.mods.imports.failed(&mut manager, e);

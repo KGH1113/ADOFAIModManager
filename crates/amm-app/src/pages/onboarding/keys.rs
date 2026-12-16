@@ -1,5 +1,5 @@
 use super::*;
-use amm_core::engine::{Action, EngineRequest};
+use amm_effects::engine::{Action, EngineRequest};
 use model::{
     element::{self, ElementKeys},
     keys::{
@@ -85,14 +85,14 @@ enum Data {
     Note(ElementKeys),
 }
 fn read_note() -> Result<element::SavedKeys, String> {
-    let keys = amm_core::element_note::element_note_keys()?;
+    let keys = amm_effects::element_note::element_note_keys()?;
     Ok(element::SavedKeys {
         tab: keys.tab,
         layouts: keys.layouts,
     })
 }
 async fn read(
-    runtime: Arc<amm_core::Runtime>,
+    runtime: Arc<amm_effects::Runtime>,
     step: Step,
     path: Option<String>,
 ) -> Result<Data, String> {
@@ -162,7 +162,7 @@ pub(super) fn seed(s: &mut Shell, cx: &mut Context<Shell>) {
         cx,
         async {
             if let Some((tab, keys, foot)) = read_note()?.seed() {
-                amm_core::element_note::save_element_note_keys(
+                amm_effects::element_note::save_element_note_keys(
                     tab.into(),
                     keys,
                     Some(foot.into()),
@@ -198,7 +198,7 @@ fn save(s: &mut Shell, cx: &mut Context<Shell>) {
         s.operate(
             "onboarding.keys.saving",
             cx,
-            async move { amm_core::element_note::save_element_note_keys(tab.into(), keys, None) },
+            async move { amm_effects::element_note::save_element_note_keys(tab.into(), keys, None) },
             |s, result, cx| {
                 if result.is_ok() {
                     s.onboarding.keys.note = None;

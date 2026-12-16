@@ -2,7 +2,7 @@
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn main() -> anyhow::Result<()> {
     use adofai_mod_manager::{pages, platform, shell::Shell, ui};
-    use amm_core::settings::{Locale, Settings};
+    use amm_effects::settings::{Locale, Settings};
     use anyhow::{Context, ensure};
     use gpui::{AnyWindowHandle, AppContext, Application, Timer};
     use std::{env, path::PathBuf, time::Duration};
