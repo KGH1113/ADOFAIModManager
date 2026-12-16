@@ -52,7 +52,8 @@ crates/
 │  └─ tests/<기능>.rs    기능별 update 시나리오 테스트
 ├─ amm-effects/
 │  └─ src/
-│     ├─ lib.rs          run(effect, &Deps, sink) — Effect 종류별로 아래 모듈에 보내는 match 하나
+│     ├─ lib.rs          Deps, Sink, run(effect, &Deps, sink) — 기능별 route로 보내는 match 하나
+│     ├─ route/<기능>.rs 그 기능의 Effect → 아래 시스템 모듈 함수. 결과 Action은 sink로
 │     ├─ engine/         C# 엔진: protocol.rs(타입 있는 요청·응답), process.rs(실행)
 │     ├─ tuf_api/        카탈로그 조회, 모드 다운로드
 │     ├─ github/         릴리스 조회
@@ -105,7 +106,7 @@ docs/
 
 - 데이터만 담는다. 클로저, 채널, 핸들을 담지 않는다.
 - 이름은 바깥에 시킬 일이다: `Engine(EngineRequest)`, `FetchCatalog`, `Download { url, dest }`, `SaveSettings(Settings)`, `OpenUrl(String)`, `After { delay_ms, then: Box<Action> }`(타이머), `Quit`.
-- 결과를 받을 Action을 Effect 안에 정하지 않는다. 어떤 결과 Action이 돌아오는지는 `amm-effects/src/lib.rs`의 match에서 한눈에 보인다.
+- 결과를 받을 Action을 Effect 안에 정하지 않는다. 어떤 결과 Action이 돌아오는지는 `amm-effects/src/route/<기능>.rs`의 match에서 한눈에 보인다.
 
 ### Env
 
@@ -143,7 +144,9 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect>
 
 ## 8. Effects
 
-- `amm-effects/src/lib.rs`에는 `pub async fn run(effect: Effect, deps: &Deps, sink: &dyn Fn(Action))` 하나와, 그 안의 Effect → 모듈 함수 match 하나가 있다. 이 match가 앱이 바깥과 주고받는 모든 일의 목록이다.
+- `amm-effects/src/lib.rs`에는 `pub async fn run(effect: Effect, deps: &Deps, sink: Sink)` 하나가 있고, 기능마다 `route::<기능>::run(e, deps, sink)`로 보내는 match 한 줄씩만 둔다. `Sink`는 `Arc<dyn Fn(Action) + Send + Sync>`이고 `Deps`에는 GPUI 타입이 없다.
+- `amm-effects/src/route/<기능>.rs`가 그 기능의 Effect를 시스템 모듈(`engine`, `net`, `storage`, `os`, `updater`)의 함수에 연결하고 결과 Action을 `sink`로 보낸다. 기능마다 파일이 하나이므로 그 파일 하나가 그 기능이 바깥과 주고받는 모든 일의 목록이다. 여러 기능을 옮기는 작업이 같은 파일을 고치지 않는다.
+- 창이나 GPUI가 있어야 하는 Effect(클립보드, 파일 관리자, 타이머, 링크 열기)는 스토어가 직접 처리한다. route의 match에는 "스토어가 실행한다"는 주석과 함께 빈 팔로 적는다.
 - 진행 상황이 있는 일은 `sink`로 여러 번 Action을 보낸다.
 - 엔진 응답은 `engine/protocol.rs`의 타입으로 바로 바꾼다. `serde_json::Value`를 크레이트 밖으로 내보내지 않는다.
 - 오류는 domain에 정의된 오류 타입(`EngineError`, `NetError` 등)으로 바꿔서 돌려준다.
@@ -165,3 +168,16 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect>
 - 동작을 바꾸지 않는다. 모든 기존 테스트는 옮겨서 계속 통과해야 한다. 엔진 검사, 릴리스 스크립트 시험도 마찬가지다.
 - 커밋마다 `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`가 통과한다.
 - 화면이 바뀌면 안 된다. 미리보기 캡처를 이전과 비교해 확인한다.
+
+## 12. 기능 이전 체크리스트
+
+이전 중에는 `Shell`이 스토어를 겸한다. 옮긴 기능은 `Shell.app: AppState`에만 있고 `Shell::dispatch`로만 바뀐다. 옮기지 않은 페이지는 예전 `Shell` 필드를 그대로 쓴다. 본보기는 `logs`(규칙·시험·화면)와 `game`의 상태 읽기(typed 상태, 선택 도구)다. 기능 하나를 옮길 때 이 순서로 한다.
+
+1. **domain 상태와 규칙.** `<기능>/{state,action,effect,update}.rs`의 스텁을 채운다. 판단과 데이터는 모두 여기로 옮기고 `Value`, 시계, 파일, GPUI를 쓰지 않는다. Action 이름은 section 4를 따르고, 결과 Action에는 어떤 요청의 답인지 알 수 있는 값을 담아 낡은 답을 `update`가 버리게 한다. `names!("<기능>", Action, 변형…)`로 추적 이름을 만든다(`Effect`도 같다). 예전 이름과 부딪히면(`State`, `Action`) 재수출하지 말고 `<기능>::state::State`처럼 경로로 쓴다.
+2. **기능 사이의 연결은 `flow.rs`에만.** 다른 기능의 값을 읽거나 바꾸는 규칙, 시간이 지난 뒤의 Action(`Effect::After`)은 `flow::after`에 규칙마다 한 줄 설명과 함께 쓴다. 기능의 `update`는 자기 `State`만 받는다.
+3. **effects.** 엔진·네트워크·파일 함수는 시스템 모듈(`engine/<기능>.rs` 등)에 두고 그 옆에 시험을 둔다. `route/<기능>.rs`의 match가 Effect마다 그 함수를 부르고 결과를 `sink(Action::…)`로 돌려준다. `serde_json::Value`와 `EngineRequest`는 이 크레이트 밖으로 나가지 않는다. 재시도처럼 IO 순서에 붙은 정책은 이 함수 안에 둔다.
+4. **GPUI가 필요한 Effect.** 클립보드, 파일 관리자, 창 같은 것은 `store.rs`의 `run`에 팔을 하나 더하고, route에는 빈 팔과 주석을 둔다.
+5. **화면.** `views/<기능>/mod.rs`가 `s.app.<기능>`만 읽어 그린다. 클릭은 `s.dispatch(Action::<기능>(…), cx)`만 한다. 스크롤 핸들 같은 창 전용 값은 `views/<기능>/view_state.rs`에 두고 `views::ViewState`에 필드를 하나 더한다(상태가 버려질 때 같이 초기화해야 하면 `epoch`를 비교한다). `Shell`의 예전 필드와 `pages/<기능>/`은 지운다. 렌더 중에 `dispatch`하지 않는다. 화면을 열거나 값이 바뀔 때 부르는 일은 Action(`Open`)과 `flow`가 한다.
+6. **미리보기.** 장면은 `views/<기능>/preview.rs`가 `s.app.<기능>`의 값을 직접 채운다. 장면에서는 스토어가 바깥으로 나가는 Effect를 실행하지 않는다(`Env.preview`).
+7. **시험.** 규칙은 `amm-domain/tests/<기능>.rs`에서 `update`를 불러 시험하고, 옮긴 기존 시험은 이름을 그대로 둔다. 시험 개수가 줄면 안 된다.
+8. **검증.** fmt, clippy, test, 같은 장면의 캡처 전후 비교(바이트 단위로 같아야 한다), 그리고 `AMM_TRACE_ACTIONS=1`로 앱을 실행해 `action …` → `effect …` → 결과 `action …` 순서가 나오는지 확인한다.
