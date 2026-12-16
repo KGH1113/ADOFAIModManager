@@ -215,7 +215,12 @@ impl State {
             };
         self.view.startup = false;
         self.view.progress = None;
-        self.view.error = Some(error);
+        // A dismissed authorization dialog leaves the verified installer
+        // available for an explicit retry without replaying startup consent.
+        self.view.error = match (self.view.phase, error.kind()) {
+            (Phase::Ready, ErrorKind::Cancelled) => None,
+            _ => Some(error),
+        };
     }
 
     pub fn timeout(&mut self) -> Effect {

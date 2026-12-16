@@ -243,6 +243,30 @@ fn failed_download_or_signature_requires_fresh_check() {
 }
 
 #[test]
+fn cancelling_install_authorization_returns_quietly_to_ready() {
+    let mut state = ready(true);
+    let guard = std::rc::Rc::new(());
+    let shared = guard.clone();
+    state.set_install_lock(move || Some(shared.clone()));
+    for from_dialog in [true, false] {
+        assert_eq!(state.install(from_dialog), Effect::Install);
+        assert_eq!(std::rc::Rc::strong_count(&guard), 3);
+        let cancelled = gpui_updater::Error::Cancelled.into();
+        assert_eq!(
+            state.observe(&UpdateStatus::Errored(cancelled), None),
+            Effect::None
+        );
+        assert_eq!(std::rc::Rc::strong_count(&guard), 2);
+        assert!(!state.view.blocking());
+        assert!(!state.view.confirming());
+        assert!(state.view.error.is_none());
+        assert_eq!(state.view.status_key(), "updates.ready");
+        assert_eq!(state.view.action_key(), "updates.restart");
+        assert!(state.view.can_restart());
+    }
+}
+
+#[test]
 fn install_failure_unlocks_and_retries_without_downloading() {
     let mut state = ready(false);
     assert_eq!(state.install(true), Effect::Install);

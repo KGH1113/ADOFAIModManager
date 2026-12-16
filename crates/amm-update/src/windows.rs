@@ -60,14 +60,18 @@ pub(super) fn handoff(
     root: &Path,
     download: &Path,
     launch: impl FnOnce(&Path) -> io::Result<()>,
-) -> io::Result<()> {
+) -> gpui_updater::Result<()> {
     // Publish the cleanup name only on install. A spawn failure must leave
     // the verified download available for the Retry button.
     let installer = root.join(INSTALLER);
     fs::rename(download, &installer)?;
     if let Err(error) = launch(&installer) {
         fs::rename(&installer, download)?;
-        return Err(error);
+        const ERROR_CANCELLED: i32 = 1223;
+        if error.raw_os_error() == Some(ERROR_CANCELLED) {
+            return Err(gpui_updater::Error::Cancelled);
+        }
+        return Err(error.into());
     }
     Ok(())
 }
@@ -372,6 +376,13 @@ mod tests {
             ))
             .is_err()
         );
+        assert_eq!(fs::read(&file).unwrap(), b"verified");
+        assert!(matches!(
+            handoff(stage.path(), &file, |_| Err(io::Error::from_raw_os_error(
+                1223
+            ))),
+            Err(gpui_updater::Error::Cancelled)
+        ));
         assert_eq!(fs::read(&file).unwrap(), b"verified");
         handoff(stage.path(), &file, |path| {
             assert_eq!(fs::read(path)?, b"verified");

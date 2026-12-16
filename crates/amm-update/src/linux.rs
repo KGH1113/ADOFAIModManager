@@ -102,7 +102,11 @@ fn askpass(zenity: bool, kdialog: bool, purpose: &str) -> Result<String> {
             ));
         }
     };
-    Ok(format!("#!/bin/sh\nexec {command}\n"))
+    // Zenity and KDialog return 1 when dismissed. sudo also exits with 1
+    // after bad passwords, so distinguish the two inside this private stage.
+    Ok(format!(
+        "#!/bin/sh\n{command}\nstatus=$?\nif [ \"$status\" -eq 1 ]; then : > \"${{0%/*}}/cancelled\"; fi\nexit \"$status\"\n"
+    ))
 }
 
 #[cfg(target_os = "linux")]
@@ -143,6 +147,8 @@ fn run_install(
     let status = run(&mut sudo(package, file, &helper))?;
     if status.success() {
         Ok(())
+    } else if dir.path().join("cancelled").is_file() {
+        Err(Error::Cancelled)
     } else {
         Err(Error::Install(status.to_string()))
     }
@@ -192,7 +198,55 @@ mod tests {
                 || askpass(true, false, "Install"),
             );
             assert_eq!(result.is_ok(), success);
+            assert_eq!(matches!(result, Err(Error::Cancelled)), first == Some(126));
             assert_eq!(calls, expected_calls);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_dismissed_dialog_turns_failed_sudo_into_cancellation() {
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::ExitStatus;
+
+        // A submitted dialog exits 0 regardless of whether sudo accepts it.
+        // Simulate only the exit codes. No real dialog or sudo is invoked.
+        for (responses, cancelled) in [
+            (&[1][..], true),
+            (&[0, 0, 1], true),
+            (&[0, 0, 0], false),
+            (&[255], false),
+        ] {
+            let mut stage = None;
+            let result = run_install(
+                LinuxPackage::Deb,
+                Path::new("/tmp/test.deb"),
+                |command| {
+                    if command.get_program() == "/usr/bin/pkexec" {
+                        return Err(std::io::ErrorKind::NotFound.into());
+                    }
+                    let helper = Path::new(command.get_envs().next().unwrap().1.unwrap());
+                    stage = Some(helper.parent().unwrap().to_owned());
+                    for &status in responses {
+                        let response = Command::new("/bin/sh")
+                            .arg(helper)
+                            .arg(status.to_string())
+                            .status()?;
+                        assert_eq!(response.code(), Some(status));
+                    }
+                    Ok(ExitStatus::from_raw(1 << 8))
+                },
+                || {
+                    Ok(askpass(true, false, "Install")?
+                        .replace("/usr/bin/zenity", "/bin/sh -c 'exit \"$1\"' test \"$1\""))
+                },
+            );
+            assert!(!stage.unwrap().exists());
+            if cancelled {
+                assert!(matches!(result, Err(Error::Cancelled)));
+            } else {
+                assert!(matches!(result, Err(Error::Install(_))));
+            }
         }
     }
 
