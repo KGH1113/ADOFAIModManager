@@ -1,12 +1,11 @@
 pub mod catalog;
 pub mod installation;
-pub mod mods;
 pub mod onboarding;
 pub mod settings;
 
 pub fn preview_enabled() -> bool {
     #[cfg(debug_assertions)]
-    if mods::preview::scene().is_some()
+    if crate::views::mods::preview::scene().is_some()
         || catalog::preview::name().is_some()
         || crate::updates::preview().is_some()
     {

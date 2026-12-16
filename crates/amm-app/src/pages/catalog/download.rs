@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::pages::mods as imports;
+use crate::views::mods as imports;
 
 /// Mods owns downloads and tokens, including inspection and confirmation.
 fn active_id(s: &Shell) -> Option<&str> {
@@ -8,7 +8,7 @@ fn active_id(s: &Shell) -> Option<&str> {
     if s.preview && s.busy == Some("catalog.downloading") {
         return preview::downloading();
     }
-    s.mods.download().map(|download| download.id.as_str())
+    s.app.mods.download().map(|download| download.id.as_str())
 }
 
 fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {

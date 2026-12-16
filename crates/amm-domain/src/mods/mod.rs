@@ -1,14 +1,25 @@
 //! 모드 버전, 로컬 설치 정보 및 TUF 항목 연결.
 pub mod action;
+pub mod app_mods;
+pub mod badges;
 pub mod effect;
+pub mod imports;
 pub mod state;
 pub mod update;
-// `imports::Effect` is already here, so the new ones are reached through their modules.
-use crate::{catalog::CatalogMod, engine::InstalledMod, onboarding::Recommendation};
-use regex::Regex;
-pub mod app_mods;
-pub mod imports;
+
+pub use action::Action;
+pub use effect::Effect;
+pub use state::State;
+pub use update::update;
+
 pub use crate::engine::Inspection;
+use crate::{
+    catalog::CatalogMod,
+    engine::InstalledMod,
+    installation::{Code, Failure},
+    onboarding::Recommendation,
+};
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
 use url::Url;
@@ -172,3 +183,15 @@ pub enum PresetKind {
     KeyViewer,
 }
 pub type PresetValues = [bool; 3];
+
+/// What a failed mod command tells the page: a code its dialogs know, or the engine's own text.
+pub fn failure_message(f: &Failure) -> String {
+    match f.code {
+        Code::GameRunning => "game_running",
+        Code::GameNotFound => "invalid_game",
+        Code::AppFilesMissing => "umm.failure.app_files_missing.reason",
+        Code::EngineTimeout => "umm.failure.engine_timeout.reason",
+        _ => return f.message.clone(),
+    }
+    .into()
+}

@@ -1,9 +1,10 @@
 //! macOS 앱 번들 내부 모드 이동. 일부만 이동된 실패 뒤에는 전체 상태를 다시 읽는다.
+use super::state::Game;
 use crate::{
     Page,
     installation::{AppModsMove, Code, Failure, Installation, Manager},
+    operations::Operations,
 };
-use serde_json::{Value, json};
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     #[default]
@@ -12,7 +13,7 @@ pub enum Phase {
     Done,
     Failed,
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct AppMods {
     pub phase: Phase,
     pub confirm_open: bool,
@@ -20,6 +21,16 @@ pub struct AppMods {
     pub details_open: bool,
     pub dismissed: bool,
     pub result: Option<AppModsMove>,
+}
+/// What a failed move asks of the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aftermath {
+    /// Nothing was waiting for this move.
+    None,
+    /// The game is running: nothing moved.
+    GameRunning,
+    /// Some mods may have moved: read the whole status again.
+    Reload,
 }
 pub fn short_path(path: &str) -> String {
     let parts: Vec<_> = path.split(['/', '\\']).filter(|s| !s.is_empty()).collect();
@@ -45,9 +56,10 @@ impl AppMods {
             "appMods.subtitle"
         })
     }
-    pub fn begin(&mut self, m: &mut Manager) -> Option<Value> {
-        let path = m.path().filter(|p| !p.is_empty())?.to_owned();
-        if self.phase == Phase::Moving || !m.operations.begin("appMods.moving") {
+    /// Start moving. Returns the game to move the mods of.
+    pub fn begin(&mut self, game: &Game, ops: &mut Operations) -> Option<String> {
+        let path = game.path.clone().filter(|p| !p.is_empty())?;
+        if self.phase == Phase::Moving || !ops.begin("appMods.moving") {
             return None;
         }
         self.confirm_open = false;
@@ -55,38 +67,31 @@ impl AppMods {
         self.failure = None;
         self.details_open = false;
         self.result = None;
-        Some(json!({"action":"moveappmods","gamePath":path}))
+        Some(path)
     }
-    pub fn retry(&mut self, m: &mut Manager) -> Option<Value> {
+    pub fn retry(&mut self, game: &Game, ops: &mut Operations) -> Option<String> {
         self.details_open = false;
-        self.begin(m)
+        self.begin(game, ops)
     }
-    pub fn moved(&mut self, m: &mut Manager, g: Installation) {
+    pub fn moved(&mut self, result: Option<AppModsMove>) {
         if self.phase != Phase::Moving {
             return;
         }
         self.phase = Phase::Done;
-        self.result = Some(
-            g.app_mods_move
-                .clone()
-                .unwrap_or(AppModsMove { moved: 0, kept: 0 }),
-        );
-        m.changes.cancel_status = true;
-        m.mutation_result(g, false);
+        self.result = Some(result.unwrap_or(AppModsMove { moved: 0, kept: 0 }));
     }
-    pub fn failed(&mut self, m: &mut Manager, f: Failure) {
+    pub fn failed(&mut self, f: Failure) -> Aftermath {
         if self.phase != Phase::Moving {
-            return;
+            return Aftermath::None;
         }
         if f.code == Code::GameRunning {
-            m.set_running(true);
-            self.phase = Phase::Idle
+            self.phase = Phase::Idle;
+            Aftermath::GameRunning
         } else {
             self.phase = Phase::Failed;
             self.failure = Some(f);
-            m.changes.reload_status = true
+            Aftermath::Reload
         }
-        m.operations.finish(None);
     }
     pub fn done_keys(&self) -> Option<(&'static str, &'static str)> {
         let r = self.result.as_ref()?;

@@ -1,56 +1,44 @@
+//! What the Mods feature shows in the workspace status row: the move toast and the success notice.
 use super::*;
-use amm_domain::{Platform, installation::Code, mods::app_mods::Phase};
+use amm_domain::{Platform, mods::app_mods::Phase};
 
-pub(super) fn open(s: &mut Shell, cx: &mut Context<Shell>) {
-    if !s.locked() {
-        s.mods.moves.confirm_open = true;
-        cx.notify()
+/// Mount under the page body only if the UMM/launch status slot is free.
+pub(crate) fn workspace_status(s: &mut Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    if s.onboarding_open {
+        return None;
     }
-}
-
-pub(super) fn run(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.preview || !can_change(s) {
-        return;
+    let toast = toast(s, cx);
+    let success = toast.is_none() && s.app.mods.notice.is_some();
+    if toast.is_none() && !success {
+        return None;
     }
-    let mut manager = s.mods.manager();
-    let Some(args) = s.mods.moves.begin(&mut manager) else {
-        return;
-    };
-    s.mods.list_task = None;
-    s.mods.move_timer = None;
-    s.mods.notice = None;
-    s.mods.copied = false;
-    s.mods.details = false;
-    s.operate(
-        "appMods.moving",
-        cx,
-        actions::request(s.backend.clone(), args),
-        move |s, result, cx| {
-            match actions::checked("moveappmods", result) {
-                Ok(data) => {
-                    let list = data.clone();
-                    s.mods.moves.moved(&mut manager, data.into());
-                    actions::apply_list(s, list);
-                    s.dispatch(
-                        amm_domain::Action::Logs(amm_domain::logs::Action::Invalidate),
-                        cx,
-                    );
-                    s.refresh(cx);
-                }
-                Err(failure) => {
-                    let running = failure.code == Code::GameRunning;
-                    s.mods.moves.failed(&mut manager, *failure);
-                    if running {
-                        s.app.game.set_game_running(true);
-                        s.installation.manager.set_running(true);
-                    } else {
-                        // The engine preserves successful moves on partial failure.
-                        s.refresh(cx);
-                    }
-                }
-            }
-        },
-    );
+    Some(
+        column()
+            .items_center()
+            .flex_shrink_0()
+            .px(u(16.))
+            .pt(u(4.))
+            .pb(u(if s.compact { 12. } else { 22. }))
+            .gap(u(6.))
+            .children(toast)
+            .when(success, |e| {
+                e.child(
+                    row()
+                        .gap(u(9.))
+                        .px(u(18.))
+                        .py(u(8.))
+                        .rounded(u(14.))
+                        .shadow_md()
+                        .bg(rgb(POPOVER))
+                        .border_1()
+                        .border_color(rgba(BORDER))
+                        .text_size(u(13.))
+                        .child(icon("check", 16., SUCCESS))
+                        .child(s.t("operation.complete")),
+                )
+            })
+            .into_any_element(),
+    )
 }
 
 fn plain(glyph: &str, tint: u32, title: String, hint: String) -> Div {
@@ -83,11 +71,11 @@ fn plain(glyph: &str, tint: u32, title: String, hint: String) -> Div {
         .child(div().min_w_0().text_color(rgb(MUTED)).child(hint))
 }
 
-pub(super) fn toast(s: &mut Shell, w: &Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let game = s.mods.game.as_ref()?;
-    let moves = &s.mods.moves;
+fn toast(s: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+    let game = &s.app.mods.game;
+    let moves = &s.app.mods.moves;
     let n = game.app_mods.len();
-    let running = game.game_running;
+    let running = game.running;
     let view = match moves.phase {
         Phase::Idle => {
             if moves.dismissed || s.page == Page::Mods || n == 0 {
@@ -124,8 +112,7 @@ pub(super) fn toast(s: &mut Shell, w: &Window, cx: &mut Context<Shell>) -> Optio
                         s.t("umm.update.later"),
                         true,
                         cx.listener(|s, _, _, cx| {
-                            s.mods.moves.dismissed = true;
-                            cx.notify()
+                            s.dispatch(Action::Mods(mods::Action::MoveLater), cx)
                         }),
                     ))
                     .child(button(
@@ -135,7 +122,9 @@ pub(super) fn toast(s: &mut Shell, w: &Window, cx: &mut Context<Shell>) -> Optio
                         None,
                         s.t("appMods.toast.move"),
                         !s.locked() && !running,
-                        cx.listener(|s, _, _, cx| open(s, cx)),
+                        cx.listener(|s, _, _, cx| {
+                            s.dispatch(Action::Mods(mods::Action::AskMove), cx)
+                        }),
                     )),
             )
         }
@@ -148,18 +137,6 @@ pub(super) fn toast(s: &mut Shell, w: &Window, cx: &mut Context<Shell>) -> Optio
         Phase::Done => {
             let (title, hint) = moves.done_keys()?;
             let result = moves.result.as_ref()?;
-            if s.mods.move_timer.is_none() && w.is_window_active() && !s.preview {
-                s.mods.move_timer = Some(cx.spawn(async move |this, cx| {
-                    Timer::after(Duration::from_millis(4500)).await;
-                    let _ = this.update(cx, |s, cx| {
-                        if s.mods.moves.phase == Phase::Done {
-                            s.mods.moves.finish();
-                        }
-                        s.mods.move_timer = None;
-                        cx.notify();
-                    });
-                }));
-            }
             plain(
                 "check",
                 SUCCESS,
@@ -190,8 +167,7 @@ pub(super) fn toast(s: &mut Shell, w: &Window, cx: &mut Context<Shell>) -> Optio
                             s.t("umm.update.solution"),
                             true,
                             cx.listener(|s, _, _, cx| {
-                                s.mods.moves.details_open = true;
-                                cx.notify()
+                                s.dispatch(Action::Mods(mods::Action::OpenGuide), cx)
                             }),
                         ))
                         .child(icon_button(
@@ -200,8 +176,7 @@ pub(super) fn toast(s: &mut Shell, w: &Window, cx: &mut Context<Shell>) -> Optio
                             s.t("umm.update.close"),
                             true,
                             cx.listener(|s, _, _, cx| {
-                                s.mods.moves.dismiss();
-                                cx.notify()
+                                s.dispatch(Action::Mods(mods::Action::DismissMove), cx)
                             }),
                         )),
                 )

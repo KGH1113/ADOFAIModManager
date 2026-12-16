@@ -1,14 +1,12 @@
 //! The move guide uses the model's UMM recovery steps with the _move translations.
 use super::{dialogs::*, *};
-use crate::platform;
 use amm_domain::{
-    Platform,
+    Action as Dispatch, Platform,
     installation::{
         Failure,
         failure::{Action, FileState},
     },
 };
-use std::path::Path;
 
 fn key(s: &Shell, base: &str) -> String {
     let specific = format!("{base}_move");
@@ -57,65 +55,33 @@ fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
     if s.locked() {
         return;
     }
-    match action {
-        Action::Retry | Action::Elevated => moves::run(s, cx),
-        Action::CopyDetails => {
-            if let Some(f) = &s.mods.moves.failure {
-                let mut code = String::new();
-                for c in format!("{:?}", f.code).chars() {
-                    if c.is_uppercase() && !code.is_empty() {
-                        code.push('_');
-                    }
-                    code.push(c.to_ascii_lowercase());
+    // Only this page has the translated text of the report.
+    if action == Action::CopyDetails {
+        if let Some(f) = &s.app.mods.moves.failure {
+            let mut code = String::new();
+            for c in format!("{:?}", f.code).chars() {
+                if c.is_uppercase() && !code.is_empty() {
+                    code.push('_');
                 }
-                let mut report = format!(
-                    "{}\n{}: {code}",
-                    s.t("umm.failure.reportTitle"),
-                    s.t("umm.failure.detail.code")
-                );
-                for (k, v) in details(s, f) {
-                    report.push_str(&format!("\n{k}: {v}"));
-                }
-                cx.write_to_clipboard(ClipboardItem::new_string(report));
-                s.mods.copied = true;
+                code.push(c.to_ascii_lowercase());
             }
-        }
-        _ if s.preview => {}
-        Action::ChooseGame | Action::Refresh => {
-            s.mods.moves.dismiss();
-            if action == Action::ChooseGame {
-                s.choose_game(cx);
-            } else {
-                s.refresh(cx);
+            let mut report = format!(
+                "{}\n{}: {code}",
+                s.t("umm.failure.reportTitle"),
+                s.t("umm.failure.detail.code")
+            );
+            for (k, v) in details(s, f) {
+                report.push_str(&format!("\n{k}: {v}"));
             }
+            s.dispatch(Dispatch::Mods(mods::Action::CopyReport(report)), cx);
         }
-        Action::OpenGameFolder => {
-            if let Some(path) = s.mods.game.as_ref().and_then(|g| g.game_root.as_deref()) {
-                let _ = platform::reveal(cx, Path::new(path));
-            }
-        }
-        Action::ManageApp | Action::WindowsSecurity | Action::SteamVerify => {
-            let target = match action {
-                Action::ManageApp => "app_management",
-                Action::SteamVerify => "steam_verify",
-                _ => "windows_security",
-            };
-            let _ = platform::open_system(cx, target, s.game_path());
-        }
-        Action::Contact | Action::DownloadPage => {
-            let url = if action == Action::Contact {
-                "https://github.com/KGH1113/ADOFAIModManager/issues/new"
-            } else {
-                "https://github.com/KGH1113/ADOFAIModManager/releases/latest"
-            };
-            let _ = platform::open_external(cx, url);
-        }
+        return;
     }
-    cx.notify();
+    s.dispatch(Dispatch::Mods(mods::Action::Fix(action)), cx);
 }
 
 pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let failure = s.mods.moves.failure.as_ref()?;
+    let failure = s.app.mods.moves.failure.as_ref()?;
     let guide = failure.guide(Platform::Macos);
     let vars = guide
         .values
@@ -170,13 +136,16 @@ pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opti
                 .mt(u(12.))
                 .gap(u(6.))
                 .child(label(s.t("umm.failure.details")))
-                .child(icon(if s.mods.details { "up" } else { "down" }, 15., MUTED))
+                .child(icon(
+                    if s.app.mods.details { "up" } else { "down" },
+                    15.,
+                    MUTED,
+                ))
                 .on_click(cx.listener(|s, _, _, cx| {
-                    s.mods.details = !s.mods.details;
-                    cx.notify()
+                    s.dispatch(Dispatch::Mods(mods::Action::ToggleDetails), cx)
                 })),
         );
-    if s.mods.details {
+    if s.app.mods.details {
         for (i, (name, value)) in details(s, failure).into_iter().enumerate() {
             let entry = if i == 1 && failure.path.is_some() {
                 div()
@@ -204,7 +173,7 @@ pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opti
                     Variant::Ghost,
                     ButtonSize::Small,
                     Some("copy"),
-                    s.t(if s.mods.copied {
+                    s.t(if s.app.mods.copied {
                         "umm.failure.copied"
                     } else {
                         "umm.failure.copy"
@@ -233,7 +202,7 @@ pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opti
         } else {
             Variant::Secondary
         };
-        let text = if action == Action::CopyDetails && s.mods.copied {
+        let text = if action == Action::CopyDetails && s.app.mods.copied {
             s.t("umm.failure.copied")
         } else {
             translate(s, action.key())

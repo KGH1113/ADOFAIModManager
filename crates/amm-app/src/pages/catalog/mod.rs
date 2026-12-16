@@ -106,7 +106,7 @@ fn finish_list(s: &mut Shell, result: Result<Listing, String>) {
     let items = result.map(|Listing { items, summaries }| {
         s.catalog.summaries = summaries;
         s.catalog.images.prune(&items);
-        s.mods.set_catalog(items.clone());
+        s.app.mods.set_catalog(items.clone());
         s.catalog
             .details
             .retain(|key, _| items.iter().any(|m| &m.id == key));

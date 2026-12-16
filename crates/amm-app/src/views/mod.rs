@@ -4,6 +4,7 @@
 //! `ViewState` holds what only the window needs: scroll handles, focus, hover. Nothing here
 //! is decided by rules or saved.
 pub mod logs;
+pub mod mods;
 
 #[derive(Default)]
 pub struct ViewState {

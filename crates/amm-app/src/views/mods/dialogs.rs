@@ -1,8 +1,13 @@
 use super::*;
 use amm_domain::operations::Operations;
 
+/// Nothing holds the engine, so a dialog may close.
+fn idle(s: &Shell) -> bool {
+    s.busy.is_none() && !s.app.mods.busy()
+}
+
 pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    if let Some(error) = &s.mods.error {
+    if let Some(error) = &s.app.mods.error {
         let mut op = Operations::default();
         op.finish(Some(error.clone()));
         let key = op.error_key().unwrap_or("operation.failed");
@@ -30,7 +35,7 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
             cx,
         ));
     }
-    if let Some(p) = &s.mods.imports.pending {
+    if let Some(p) = &s.app.mods.imports.pending {
         let info = &p.inspection;
         let description = if s.app.game.game_running() {
             "error.game_running"
@@ -68,8 +73,8 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
             ButtonSize::Normal,
             None,
             s.t("common.install"),
-            s.busy.is_none() && !s.app.game.game_running(),
-            cx.listener(|s, _, _, cx| imports::confirm(s, cx)),
+            idle(s) && !s.app.game.game_running(),
+            cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::ConfirmImport), cx)),
         );
         return Some(panel(
             s,
@@ -83,7 +88,7 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
             cx,
         ));
     }
-    if let Some(item) = &s.mods.removing {
+    if let Some(item) = &s.app.mods.removing {
         let hint = if s.app.game.game_running() {
             s.t("error.game_running")
         } else {
@@ -97,7 +102,12 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
             None,
             s.t("common.remove"),
             can_change(s),
-            cx.listener(move |s, _, _, cx| actions::change(s, &item, true, cx)),
+            cx.listener(move |s, _, _, cx| {
+                s.dispatch(
+                    Action::Mods(mods::Action::Remove(Box::new(item.clone()))),
+                    cx,
+                )
+            }),
         );
         return Some(panel(
             s,
@@ -109,10 +119,10 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
             cx,
         ));
     }
-    if s.mods.moves.details_open {
+    if s.app.mods.moves.details_open {
         return super::guide::render(s, w, cx);
     }
-    if s.mods.moves.confirm_open {
+    if s.app.mods.moves.confirm_open {
         return confirm_move(s, w, cx);
     }
     None
@@ -149,7 +159,7 @@ pub(super) fn close(s: &Shell, key: &'static str, cx: &mut Context<Shell>) -> St
         ButtonSize::Normal,
         None,
         s.t(key),
-        s.busy.is_none(),
+        idle(s),
         cx.listener(|s, _, _, cx| {
             escape(s, cx);
         }),
@@ -167,7 +177,7 @@ pub(super) fn panel(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let available = f32::from(w.viewport_size().height) / f32::from(w.rem_size()) * 16.;
-    let guide = s.mods.moves.details_open;
+    let guide = s.app.mods.moves.details_open;
     let top = if guide {
         ((available - if s.compact { 333. } else { 376. }) / 2.).max(25.)
     } else {
@@ -194,7 +204,7 @@ pub(super) fn panel(
                 .child(body),
         )
         .child(actions)
-        .when(s.busy.is_none(), |e| {
+        .when(idle(s), |e| {
             e.child(
                 icon_button(
                     "close-mod",
@@ -242,7 +252,7 @@ pub(super) fn bundle_mods_path(app: &str) -> String {
 }
 
 fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    let game = s.mods.game.as_ref()?;
+    let game = &s.app.mods.game;
     let mods = &game.app_mods;
     let list = column()
         .mt(u(4.))
@@ -287,7 +297,7 @@ fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<An
                     .flex_shrink_0(),
                 )
         }));
-    let from = bundle_mods_path(game.game_path.as_deref().unwrap_or_default());
+    let from = bundle_mods_path(game.path.as_deref().unwrap_or_default());
     let to = game.mods_path.as_deref().unwrap_or_default();
     let mut paths = column()
         .mt(u(16.))
@@ -343,7 +353,7 @@ fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<An
             )
         })
         .child(paths)
-        .when(game.game_running, |e| {
+        .when(game.running, |e| {
             e.child(
                 muted(s.t("appMods.closeGame"))
                     .mt(u(16.))
@@ -357,10 +367,24 @@ fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<An
         None,
         s.t("appMods.confirm.action"),
         can_change(s),
-        cx.listener(|s, _, _, cx| moves::run(s, cx)),
+        cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::Move), cx)),
     ));
     let heading = column()
         .child(title(count(s, "appMods.confirm.title", mods.len())))
         .child(description_line(s.t("appMods.confirm.description")));
     Some(panel(s, 560., heading, body, actions, w, cx))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn bundle_mods_path_has_one_separator_after_the_app() {
+        for suffix in ["", "/", "//"] {
+            let app = format!("/Games/A Dance of Fire and Ice/ADanceOfFireAndIce.app{suffix}");
+            assert_eq!(
+                super::bundle_mods_path(&app),
+                "/Games/A Dance of Fire and Ice/ADanceOfFireAndIce.app/Mods"
+            );
+        }
+    }
 }

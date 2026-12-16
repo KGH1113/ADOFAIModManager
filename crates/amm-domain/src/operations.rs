@@ -1,5 +1,5 @@
 //! 페이지 사이에서 공유하는 변경 작업 잠금과 알림.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Operations {
     label: Option<&'static str>,
     /// 엔진이 보낸 상세 정보나 오류 코드. 사용자에게는 error_key를 번역한다.

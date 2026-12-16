@@ -111,7 +111,7 @@ impl Shell {
         let state = &mut self.installation;
         let platform = state.platform();
         let m = &mut state.manager;
-        if !m.can_change(self.pending_import) {
+        if !m.can_change(self.app.mods.import_pending()) {
             return;
         }
         state.details = false;

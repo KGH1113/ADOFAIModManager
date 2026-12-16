@@ -84,7 +84,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
                 .unwrap()
                 .download(s.catalog.browser.version_id.as_deref())
                 .unwrap();
-            crate::pages::mods::from_catalog(s, &item, cx);
+            crate::views::mods::from_catalog(s, &item, cx);
         }
     } else if p == "50-search" || p == "50-empty" {
         s.catalog.browser.set_filter(catalog::Filter {

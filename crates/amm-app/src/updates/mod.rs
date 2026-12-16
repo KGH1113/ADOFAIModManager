@@ -206,9 +206,9 @@ pub(crate) fn preview() -> Option<String> {
 
 pub(crate) fn sync_busy(s: &Shell, cx: &mut App) {
     let busy = Busy {
-        engine: s.busy.is_some() || s.app.game.loading || s.launch_pending(),
-        mod_download: s.mods.download().is_some() || s.busy == Some("catalog.downloading"),
-        import_confirmation: s.pending_import || !s.imports.is_empty(),
+        engine: s.busy.is_some() || s.app.mods.busy() || s.app.game.loading || s.launch_pending(),
+        mod_download: s.app.mods.download().is_some() || s.busy == Some("catalog.downloading"),
+        import_confirmation: s.app.mods.import_pending() || s.app.mods.queued() > 0,
     };
     if s.updates.controller.read(cx).view().busy != busy {
         s.updates
