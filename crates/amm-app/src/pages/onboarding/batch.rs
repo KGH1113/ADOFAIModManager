@@ -122,7 +122,7 @@ async fn execute(runtime: Arc<Runtime>, effect: Effect) -> Result<Reply, String>
     match effect {
         Effect::Load(path) => req.game_path = Some(path),
         Effect::Catalog => {
-            return amm_domain::catalog::parse_list(amm_effects::net::downloads::catalog().await?)
+            return amm_domain::catalog::parse_list(amm_effects::tuf_api::catalog().await?)
                 .map(Reply::Catalog)
                 .map_err(|e| e.to_string());
         }

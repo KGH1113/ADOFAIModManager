@@ -34,7 +34,7 @@ pub async fn choose_archive() -> Option<PathBuf> {
         .map(|file| file.path().to_path_buf())
 }
 pub fn open_external(cx: &App, url: &str) -> Result<(), String> {
-    let url = amm_effects::net::downloads::https_url(url)?;
+    let url = amm_effects::net::http::https_url(url)?;
     cx.open_url(url.as_str());
     Ok(())
 }

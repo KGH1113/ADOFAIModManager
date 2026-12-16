@@ -18,7 +18,7 @@ impl Cache {
 }
 
 fn allowed(raw: &str) -> bool {
-    amm_effects::net::downloads::https_url(raw)
+    amm_effects::net::http::https_url(raw)
         .is_ok_and(|url| url.host_str() == Some("api.tuforums.com") && url.port().is_none())
 }
 
@@ -48,7 +48,7 @@ pub(super) fn load(s: &mut Shell, urls: impl Iterator<Item = String>, cx: &mut C
             cx,
             async move {
                 let _permit = LIMIT.acquire().await.map_err(|e| e.to_string())?;
-                let bytes = amm_effects::net::downloads::image(&src).await?;
+                let bytes = amm_effects::tuf_api::image(&src).await?;
                 tokio::task::spawn_blocking(move || decode(bytes))
                     .await
                     .map_err(|e| e.to_string())?

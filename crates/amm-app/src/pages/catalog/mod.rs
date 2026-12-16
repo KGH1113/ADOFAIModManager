@@ -143,7 +143,7 @@ fn refresh(s: &mut Shell, cx: &mut Context<Shell>) {
     s.catalog.list.task = Some(s.read_async(
         cx,
         query(|| async {
-            catalog::parse_list(amm_effects::net::downloads::catalog().await?)
+            catalog::parse_list(amm_effects::tuf_api::catalog().await?)
                 .map(Listing::new)
                 .map_err(|e| e.to_string())
         }),
@@ -170,11 +170,8 @@ fn load_detail(s: &mut Shell, id: String, force: bool, cx: &mut Context<Shell>) 
         cx,
         async move {
             query(|| async {
-                catalog::parse_detail(
-                    &slug,
-                    amm_effects::net::downloads::catalog_details(&slug).await?,
-                )
-                .map_err(|e| e.to_string())
+                catalog::parse_detail(&slug, amm_effects::tuf_api::catalog_details(&slug).await?)
+                    .map_err(|e| e.to_string())
             })
             .await
         },
