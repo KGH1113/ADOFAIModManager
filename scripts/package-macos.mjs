@@ -68,7 +68,7 @@ function icon(resources, stage) {
         "-z",
         pixels,
         pixels,
-        join(root, "Resources/AppIconMaster.png"),
+        join(root, "resources/AppIconMaster.png"),
         "--out",
         join(set, file),
       ]);
@@ -96,7 +96,7 @@ function bundle(stage) {
     run("codesign", "--force", "--sign", "-", path);
   }
   copyPayload(resources, rid);
-  cpSync(join(root, "Resources/ThirdPartyNotices"), join(resources, "ThirdPartyNotices"), {
+  cpSync(join(root, "resources/ThirdPartyNotices"), join(resources, "ThirdPartyNotices"), {
     recursive: true,
   });
   icon(resources, stage);

@@ -12,7 +12,7 @@
     "capture": "python3 scripts/capture-gpui.py",
     "test": "cargo test --locked --workspace",
     "check:desktop": "cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && bun run test",
-    "check:engine": "dotnet run --project Engine/NativeUmm.Checks -p:NuGetAudit=false",
+    "check:engine": "dotnet run --project engine/NativeUmm.Checks -p:NuGetAudit=false",
     "check:release": "bun test ./scripts/prepare-update-release.test.mjs",
     "check": "bun run check:desktop && bun run check:engine && bun run check:release"
   }

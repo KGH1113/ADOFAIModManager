@@ -17,7 +17,7 @@ export function publishEngine(rid) {
     "dotnet",
     [
       "publish",
-      "Engine/NativeUmm.Cli/NativeUmm.Cli.csproj",
+      "engine/NativeUmm.Cli/NativeUmm.Cli.csproj",
       "-c",
       "Release",
       "-r",
@@ -51,7 +51,7 @@ export function checkMachO(path, rid) {
 
 export function copyPayload(directory, rid) {
   const payload = join(directory, "UMMPayload");
-  cpSync(join(root, "Resources/UMMPayload"), payload, { recursive: true });
+  cpSync(join(root, "resources/UMMPayload"), payload, { recursive: true });
   if (!minimumMacOS(rid)) return;
   const harmony = readFileSync(join(payload, "0Harmony.dll"));
   for (const marker of [

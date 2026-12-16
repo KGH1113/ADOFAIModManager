@@ -605,7 +605,7 @@ mod tests {
         std::fs::create_dir_all(&managed).unwrap();
         for name in ["UnityEngine.CoreModule.dll", "Assembly-CSharp.dll"] {
             std::fs::copy(
-                repository.join("Resources/UMMPayload/UnityModManager.dll"),
+                repository.join("resources/UMMPayload/UnityModManager.dll"),
                 managed.join(name),
             )
             .unwrap();

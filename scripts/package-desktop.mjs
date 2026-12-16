@@ -16,7 +16,7 @@ import { copyPayload, publishEngine } from "./desktop-engine.mjs";
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const product = "ADOFAI Mod Manager";
 export const executable = "adofai-mod-manager";
-export const icon = join(root, "Resources/AppIconMaster.png");
+export const icon = join(root, "resources/AppIconMaster.png");
 
 export function packageDesktop(os, build) {
   if (process.platform !== os || process.arch !== "x64") throw new Error(`Requires ${os} x64`);
@@ -58,7 +58,7 @@ export function packageDesktop(os, build) {
       if (!windows) chmodSync(target, 0o755);
     }
     copyPayload(resources, rid);
-    cpSync(join(root, "Resources/ThirdPartyNotices"), join(resources, "ThirdPartyNotices"), {
+    cpSync(join(root, "resources/ThirdPartyNotices"), join(resources, "ThirdPartyNotices"), {
       recursive: true,
     });
   }

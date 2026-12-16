@@ -896,7 +896,7 @@ internal static class DoorstopInstallationChecks
         {
             for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
             {
-                var candidate = Path.Combine(dir.FullName, "Resources", "UMMPayload", "UnityModManager.dll");
+                var candidate = Path.Combine(dir.FullName, "resources", "UMMPayload", "UnityModManager.dll");
                 if (File.Exists(candidate))
                     return Path.GetDirectoryName(candidate)!;
             }

@@ -14,7 +14,7 @@ pub(super) const DOWNLOAD_PAGE: &str =
 static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
-        include_bytes!("../../../../Resources/AppIconMaster.png").to_vec(),
+        include_bytes!("../../../../resources/AppIconMaster.png").to_vec(),
     ))
 });
 

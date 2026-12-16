@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="amm-aot-settings-", dir="/private/tmp")
     managed = game / "Contents/Resources/Data/Managed"
     managed.mkdir(parents=True)
     # Real managed metadata lets status inspection run without launching a game.
-    assembly = repository / "Resources/UMMPayload/UnityModManager.dll"
+    assembly = repository / "resources/UMMPayload/UnityModManager.dll"
     for name in ["UnityEngine.CoreModule.dll", "Assembly-CSharp.dll"]:
         shutil.copyfile(assembly, managed / name)
     mods = root / "Mods"
