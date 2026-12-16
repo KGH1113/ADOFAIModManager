@@ -154,5 +154,47 @@ internal static class ModDefaultsChecks
         check(Read(Path.Combine(countdown.Path, "UpdateSettings.json"))["ReceiveBetaUpdates"]!.GetValue<bool>(), "Enable Countdown beta updates in the right file");
         check(!File.Exists(Path.Combine(countdown.Path, "Settings.json")), "Don't write JALib settings to Countdown");
         check(OnboardingSetupService.DefaultKind("TUFHelperLite") is null && OnboardingSetupService.DefaultKind("EnhancedEffectRemover") is null, "Don't invent unsupported Lite or EER settings");
+
+        foreach (var (id, version, supported) in new[]
+        {
+            ("JipperResourcePack", "1.5.2.0", true), ("JipperResourcePack", "1.5.3.0", true), ("JipperResourcePack", "1.6.0.0", true),
+            ("JipperResourcePack", "1.5.1.0", false), ("JipperResourcePack", "1.7.0.0", false), ("JipperResourcePack", "beta", false),
+            ("TUFHelper", "3.1.1", true), ("TUFHelper", "3.2.0", true), ("TUFHelper", "v3.2.1", true),
+            ("TUFHelper", "3.1.0", false), ("TUFHelper", "3.3.0", false), ("TUFHelper", "4.0.0", false),
+            ("EnhancedCountdown", "0.2.0", true), ("EnhancedCountdown", "0.3.2", true), ("EnhancedCountdown", "0.4.0", false),
+        })
+            check(OnboardingSetupService.IsSupported(Mod(id, version)) == supported, $"{id} {version} support is {supported}");
+
+        // Current releases: JRP 1.6.0.0 keys, TUFHelper 3.2.0 overlay and Countdown 0.3.2 defaults save like their predecessors.
+        var jrp16 = Mod("JipperResourcePack", "1.6.0.0");
+        var jrp16Path = Path.Combine(jrp16.Path, "Settings.json");
+        const string jrp16Original = """{"LatestVersion":"1.6.0.0","Feature":{"AllColor":{"Enabled":true},"KeyViewer":{"Enabled":true,"Setting":{"KeyViewerStyle":1,"GhostKey16":[1],"key16Text":[null],"RainColor":"keep"}}}}""";
+        File.WriteAllText(jrp16Path, jrp16Original);
+        var saved16 = setup.SaveKeys([jrp16], [97, 98, 99, 100], 4);
+        var jrp16Json = Read(jrp16Path);
+        var jrp16Viewer = jrp16Json["Feature"]!["KeyViewer"]!["Setting"]!;
+        check(saved16.Style == 4 && saved16.Layouts[4].SequenceEqual([97, 98, 99, 100]), "Save Key4 for JRP 1.6.0.0");
+        check(jrp16Viewer["KeyViewerStyle"]!.GetValue<int>() == 4 && jrp16Viewer["RainColor"]!.GetValue<string>() == "keep" &&
+              jrp16Viewer["GhostKey16"]!.ToJsonString() == "[1]" && jrp16Json["LatestVersion"]!.GetValue<string>() == "1.6.0.0" &&
+              jrp16Json["Feature"]!["AllColor"]!["Enabled"]!.GetValue<bool>(), "Keep JRP 1.6.0.0 fields we don't own");
+        setup.SaveKeys([jrp16], [9, 49, 50, 101, 112, 61, 8, 92, 32, 99, 44, 46, 97, 116, 104, 13], 16);
+        check(setup.LoadKeys([jrp16]).Style == 16, "Save Key16 for JRP 1.6.0.0");
+
+        var jrp17 = Mod("JipperResourcePack", "1.7.0.0");
+        var jrp17Path = Path.Combine(jrp17.Path, "Settings.json");
+        File.WriteAllText(jrp17Path, jrp16Original);
+        var refused = false;
+        try { setup.SaveKeys([jrp17], [97, 98, 99, 100], 4); } catch (InvalidDataException) { refused = true; }
+        check(refused && File.ReadAllText(jrp17Path) == jrp16Original, "Refuse an unchecked JRP layout without writing");
+
+        var tuf32 = Mod("TUFHelper", "3.2.0");
+        setup.Apply([tuf32, jrp16], "tuf-overlay");
+        var tuf32Json = Read(Path.Combine(tuf32.Path, "Settings.json"));
+        check(tuf32Json["ShowTUFHelperOverlayer"]!.GetValue<bool>() &&
+              !tuf32Json["IngameElementsSettings"]!["Combo"]!["IsShowed"]!.GetValue<bool>(), "Configure the TUFHelper 3.2.0 overlay");
+
+        var countdown03 = Mod("EnhancedCountdown", "0.3.2");
+        setup.Apply([countdown03], "countdown-defaults");
+        check(Read(Path.Combine(countdown03.Path, "UpdateSettings.json"))["ReceiveBetaUpdates"]!.GetValue<bool>(), "Apply Countdown 0.3.2 defaults");
     }
 }

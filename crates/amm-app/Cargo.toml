@@ -1,0 +1,39 @@
+[package]
+name = "adofai-mod-manager"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[features]
+test-updates = ["amm-update/test-updates"]
+
+[dependencies]
+amm-core = { path = "../amm-core" }
+amm-update = { path = "../amm-update" }
+amm-models = { path = "../amm-models" }
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+regex = "1"
+unicode-segmentation = "1"
+gpui.workspace = true
+gpui-updater.workspace = true
+tokio.workspace = true
+tokio-util = { version = "0.7", features = ["rt"] }
+serde_json.workspace = true
+rfd = "0.17"
+url = "2"
+anyhow = "1"
+rust-embed = { version = "8", features = ["debug-embed"] }
+tempfile = "3"
+
+[target."cfg(target_os = \"macos\")".dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features=false, features=["std","NSAccessibilityConstants","NSAccessibilityElement","NSAccessibilityProtocols","NSButton","NSEvent","NSColor","NSControl","NSResponder","NSScreen","NSView","NSWindow"] }
+objc2-foundation = { version = "0.3", default-features=false, features=["std","NSArray","NSGeometry","NSString"] }
+raw-window-handle = "0.6"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features=["Win32_UI_WindowsAndMessaging","Win32_Graphics_Gdi","Win32_UI_HiDpi"] }
+raw-window-handle = "0.6"

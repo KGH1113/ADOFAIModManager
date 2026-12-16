@@ -30,7 +30,7 @@ public sealed class OnboardingSetupService
         switch (kind)
         {
             case "jrp-defaults":
-                var jrp = Require(mods, "JipperResourcePack", "1.5.2.0", "1.5.3.0");
+                var jrp = Require(mods, "JipperResourcePack");
                 JsonSettingsFile.Update(jrp, "Settings.json", json =>
                 {
                     foreach (var name in new[] { "Status", "BPM", "Combo", "TimingScale", "Attempt", "KeyViewer" })
@@ -68,7 +68,7 @@ public sealed class OnboardingSetupService
                 break;
             case "jrp-key-sync":
                 Require(mods, "KeyboardChatterBlocker");
-                jrp = Require(mods, "JipperResourcePack", "1.5.2.0", "1.5.3.0");
+                jrp = Require(mods, "JipperResourcePack");
                 JsonSettingsFile.Update(jrp, "Settings.json", json => Setting(json, "KeyViewer")["AutoSetupKeyLimit"] = true);
                 SynchronizeKeys(mods);
                 break;
@@ -76,7 +76,7 @@ public sealed class OnboardingSetupService
                 ConfigureTuf(mods, defaults: true);
                 break;
             case "countdown-defaults":
-                var countdown = Require(mods, "EnhancedCountdown", "0.2.0", "0.2.1", "0.2.2", "0.2.3");
+                var countdown = Require(mods, "EnhancedCountdown");
                 JsonSettingsFile.Update(countdown, "UpdateSettings.json", json => json["ReceiveBetaUpdates"] = true);
                 break;
             default:
@@ -91,13 +91,13 @@ public sealed class OnboardingSetupService
             SynchronizeKeys(mods);
         var overlay = (changedId.Equals("JipperResourcePack", StringComparison.OrdinalIgnoreCase) && ActiveJrp(mods)) ||
                       (changedId.Equals("Element", StringComparison.OrdinalIgnoreCase) && ActiveElement(mods));
-        if (overlay && Find(mods, "TUFHelper") is { Version: "3.1.1" })
+        if (overlay && Find(mods, "TUFHelper") is { } tufHelper && IsSupported(tufHelper))
             ConfigureTuf(mods, defaults: false);
     }
 
     public JrpKeyBindings LoadKeys(IReadOnlyList<ModInfo> mods)
     {
-        var jrp = Require(mods, "JipperResourcePack", "1.5.2.0", "1.5.3.0");
+        var jrp = Require(mods, "JipperResourcePack");
         var settings = Setting(JsonSettingsFile.Read(jrp, "Settings.json"), "KeyViewer");
         var style = ReadInt(settings, "KeyViewerStyle", 1) switch
         {
@@ -135,7 +135,7 @@ public sealed class OnboardingSetupService
         var (enumValue, name, _) = KeyLayout(style);
         if (keys.Length != style || keys.Any(k => k < 0 || k > 0x10fff))
             throw new InvalidDataException($"Provide {style} valid bindings.");
-        var jrp = Require(mods, "JipperResourcePack", "1.5.2.0", "1.5.3.0");
+        var jrp = Require(mods, "JipperResourcePack");
         LoadKeys(mods);
         if (ActiveJrp(mods) && Find(mods, "KeyboardChatterBlocker") is { Enabled: true } chatter)
             ValidateChatterSettings(chatter);
@@ -153,7 +153,7 @@ public sealed class OnboardingSetupService
     {
         if (!ActiveJrp(mods) || Find(mods, "KeyboardChatterBlocker") is not { Enabled: true } chatter)
             return;
-        var jrp = Require(mods, "JipperResourcePack", "1.5.2.0", "1.5.3.0");
+        var jrp = Require(mods, "JipperResourcePack");
         var jrpJson = JsonSettingsFile.Read(jrp, "Settings.json");
         if (Feature(jrpJson, "KeyViewer")["Enabled"]?.GetValue<bool>() == false) return;
         var viewer = Setting(jrpJson, "KeyViewer");
@@ -219,7 +219,7 @@ public sealed class OnboardingSetupService
 
     private static void ConfigureTuf(IReadOnlyList<ModInfo> mods, bool defaults)
     {
-        var tuf = Require(mods, "TUFHelper", "3.1.1");
+        var tuf = Require(mods, "TUFHelper");
         JsonSettingsFile.Update(tuf, "Settings.json", json =>
         {
             var elements = Object(json, "IngameElementsSettings");
@@ -259,13 +259,35 @@ public sealed class OnboardingSetupService
 
     // Element's settings are left alone, so any Element version counts.
     private static bool ActiveElement(IReadOnlyList<ModInfo> mods) => Find(mods, "Element") is { Enabled: true };
-    private static bool ActiveJrp(IReadOnlyList<ModInfo> mods) => Find(mods, "JipperResourcePack") is { Version: "1.5.2.0" or "1.5.3.0", Enabled: true };
+    private static bool ActiveJrp(IReadOnlyList<ModInfo> mods) => Find(mods, "JipperResourcePack") is { Enabled: true } jrp && IsSupported(jrp);
     private static ModInfo? Find(IReadOnlyList<ModInfo> mods, string id) => mods.FirstOrDefault(m => m.Installed && m.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-    private static ModInfo Require(IReadOnlyList<ModInfo> mods, string id, params string[] versions)
+    private static ModInfo Require(IReadOnlyList<ModInfo> mods, string id)
     {
         var mod = Find(mods, id) ?? throw new InvalidDataException($"Install {id} before applying settings.");
-        if (versions.Length > 0 && !versions.Contains(mod.Version)) throw new InvalidDataException($"Unsupported {id} settings version: {mod.Version}.");
+        if (!IsSupported(mod)) throw new InvalidDataException($"Unsupported {id} settings version: {mod.Version}.");
         return mod;
+    }
+
+    // Settings layouts checked against each release: JRP 1.5.2–1.6 (1.6.0.0 only adds fields), TUFHelper 3.1.1–3.2
+    // (3.2.0 keeps IngameElementsSettings), EnhancedCountdown 0.2–0.3 (UpdateSettings.json unchanged).
+    // Unknown later versions stay refused, so a changed layout is never written blindly.
+    private static readonly Dictionary<string, (Version Min, Version Below)> SupportedVersions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["JipperResourcePack"] = (new(1, 5, 2), new(1, 7)),
+        ["TUFHelper"] = (new(3, 1, 1), new(3, 3)),
+        ["EnhancedCountdown"] = (new(0, 2, 0), new(0, 4)),
+    };
+
+    internal static bool IsSupported(ModInfo mod)
+    {
+        if (!SupportedVersions.TryGetValue(mod.Id, out var range)) return true;
+        return ParseVersion(mod.Version) is { } version && version >= range.Min && version < range.Below;
+    }
+
+    internal static Version? ParseVersion(string? text)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(text?.Trim() ?? "", @"^[vV]?(\d+(?:\.\d+){1,3})");
+        return match.Success && Version.TryParse(match.Groups[1].Value, out var version) ? version : null;
     }
     private static JsonObject Feature(JsonObject json, string name) => Object(Object(json, "Feature"), name);
     private static JsonObject Setting(JsonObject json, string feature) => Object(Feature(json, feature), "Setting");

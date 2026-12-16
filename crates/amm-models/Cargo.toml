@@ -1,0 +1,13 @@
+[package]
+name = "amm-models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+url = "2"
