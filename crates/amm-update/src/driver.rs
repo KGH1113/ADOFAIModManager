@@ -206,7 +206,11 @@ impl Job {
         Ok(DriverEvent::Found(release))
     }
 
-    fn install(&self, release: &Release) -> Result<DriverEvent> {
+    fn install(
+        &self,
+        release: &Release,
+        #[cfg(target_os = "linux")] language: &str,
+    ) -> Result<DriverEvent> {
         let artifact = self
             .verified
             .get()
@@ -236,7 +240,7 @@ impl Job {
             LinuxPackage::AppImage => {
                 self.engine.install(artifact)?;
             }
-            package => crate::linux::install(package, file)?,
+            package => crate::linux::install(package, file, language)?,
         }
         #[cfg(target_os = "windows")]
         crate::windows::handoff(self._dir.path(), file, |installer| {
@@ -254,6 +258,8 @@ impl Job {
 /// One driver per attempt. Dropping a timed-out attempt disconnects its
 /// event receiver, even if a blocking metadata request finishes later.
 pub(super) struct Driver {
+    #[cfg(target_os = "linux")]
+    pub(super) language: String,
     app: AsyncApp,
     job: Arc<Job>,
     events: Option<DriverEvents>,
@@ -277,6 +283,8 @@ impl Driver {
         let dir = tempfile::tempdir()?;
         let engine = channel.engine(version, &dir);
         Ok(Self {
+            #[cfg(target_os = "linux")]
+            language: String::new(),
             app: cx.to_async(),
             job: Arc::new(Job {
                 cache_dir: cache::directory(channel.format),
@@ -343,9 +351,15 @@ impl UpdateDriver for Driver {
 
     fn install(&mut self) {
         if let Some(release) = self.release.clone() {
+            #[cfg(target_os = "linux")]
+            let language = self.language.clone();
             self.run(move |job, events| {
                 events.emit(DriverEvent::Installing);
-                job.install(&release)
+                job.install(
+                    &release,
+                    #[cfg(target_os = "linux")]
+                    &language,
+                )
             });
         }
     }

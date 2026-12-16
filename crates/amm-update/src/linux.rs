@@ -87,24 +87,31 @@ fn sudo(package: LinuxPackage, file: &Path, helper: &Path) -> Command {
     command
 }
 
-fn askpass(zenity: bool, kdialog: bool) -> Result<&'static str> {
-    // sudo owns the password pipe and supplies a localized prompt. No
-    // password is stored in the app, passed as an argument or logged.
-    match (zenity, kdialog) {
-        (true, _) => Ok("#!/bin/sh\nexec /usr/bin/zenity --password\n"),
-        (_, true) => Ok("#!/bin/sh\nexec /usr/bin/kdialog --password \"$1\"\n"),
-        _ => Err(Error::Permission(
-            "no graphical authentication helper".into(),
-        )),
-    }
+fn askpass(zenity: bool, kdialog: bool, purpose: &str) -> Result<String> {
+    // Only the translated description enters the script. The dialog writes
+    // directly to sudo's password pipe, never to AMM.
+    let description = purpose.replace('\'', "'\\''");
+    let title = "--title 'ADOFAI Mod Manager'";
+    let command = match (zenity, kdialog) {
+        // Zenity's password form has a fixed label. A masked entry accepts text.
+        (true, _) => format!("/usr/bin/zenity --entry --hide-text {title} --text '{description}'"),
+        (_, true) => format!("/usr/bin/kdialog {title} --password '{description}'"),
+        _ => {
+            return Err(Error::Permission(
+                "no graphical authentication helper".into(),
+            ));
+        }
+    };
+    Ok(format!("#!/bin/sh\nexec {command}\n"))
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn install(package: LinuxPackage, file: &Path) -> Result<()> {
+pub(super) fn install(package: LinuxPackage, file: &Path, language: &str) -> Result<()> {
     run_install(package, file, Command::status, || {
         askpass(
             Path::new("/usr/bin/zenity").is_file(),
             Path::new("/usr/bin/kdialog").is_file(),
+            &amm_core::settings::Locale::new(language).t("updates.installPassword"),
         )
     })
 }
@@ -114,7 +121,7 @@ fn run_install(
     package: LinuxPackage,
     file: &Path,
     mut run: impl FnMut(&mut Command) -> std::io::Result<std::process::ExitStatus>,
-    prompt: impl FnOnce() -> Result<&'static str>,
+    prompt: impl FnOnce() -> Result<String>,
 ) -> Result<()> {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
@@ -174,7 +181,7 @@ mod tests {
                     let helper = Path::new(command.get_envs().next().unwrap().1.unwrap());
                     assert_eq!(
                         std::fs::read_to_string(helper).unwrap(),
-                        askpass(true, false).unwrap()
+                        askpass(true, false, "Install").unwrap()
                     );
                     assert_eq!(
                         helper.metadata().unwrap().permissions().mode() & 0o777,
@@ -182,7 +189,7 @@ mod tests {
                     );
                     Ok(ExitStatus::from_raw(0))
                 },
-                || askpass(true, false),
+                || askpass(true, false, "Install"),
             );
             assert_eq!(result.is_ok(), success);
             assert_eq!(calls, expected_calls);
@@ -218,12 +225,37 @@ mod tests {
 
     #[test]
     fn askpass_prefers_zenity_then_kdialog_or_fails_closed() {
-        assert!(askpass(true, true).unwrap().contains("zenity --password"));
+        let zenity = askpass(true, true, "Install").unwrap();
         assert!(
-            askpass(false, true)
-                .unwrap()
-                .contains("kdialog --password \"$1\"")
+            zenity.contains(
+                "zenity --entry --hide-text --title 'ADOFAI Mod Manager' --text 'Install'"
+            )
         );
-        assert!(askpass(false, false).is_err());
+        let kde = askpass(false, true, "Install").unwrap();
+        assert!(kde.contains("kdialog --title 'ADOFAI Mod Manager' --password 'Install'"));
+        assert!(askpass(false, false, "Install").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn translated_text_is_one_literal_argument_in_both_dialogs() {
+        let purpose = "L'installation de $(echo update) coûte $1";
+        for zenity in [true, false] {
+            let script = askpass(zenity, true, purpose)
+                .unwrap()
+                .replace("/usr/bin/zenity", "printf '%s\\n'")
+                .replace("/usr/bin/kdialog", "printf '%s\\n'");
+            let out = Command::new("/bin/sh")
+                .args(["-c", &script])
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            let args = String::from_utf8(out.stdout).unwrap();
+            assert_eq!(args.lines().last(), Some(purpose));
+            assert_eq!(
+                args.lines().filter(|s| *s == "ADOFAI Mod Manager").count(),
+                1
+            );
+        }
     }
 }

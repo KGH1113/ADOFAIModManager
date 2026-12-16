@@ -20,6 +20,7 @@
   "updates.confirmTitle": "Hay una nueva versión disponible",
   "updates.confirmDescription": "¿Instalar la versión {{version}} y reiniciar la app?",
   "updates.confirmAdmin": "Es posible que se te pida una contraseña de administrador durante la instalación.",
+  "updates.installPassword": "Introduce tu contraseña de inicio de sesión para instalar la actualización.",
   "migration.title": "Cambia al paquete deb o rpm",
   "migration.description": "La versión {{version}} es la última actualización en AppImage. Para seguir recibiendo actualizaciones, vuelve a instalar la app con el paquete de tu distribución.",
   "migration.download": "Descarga e instala el archivo .deb (basadas en Ubuntu y Debian) o .rpm (basadas en Fedora y openSUSE) desde la página de descargas.",

@@ -245,7 +245,16 @@ impl AppUpdates {
             Effect::Install | Effect::Restart | Effect::Cancel => {
                 if let Some(updater) = &self.updater {
                     updater.update(cx, |updater, cx| match effect {
-                        Effect::Install => updater.download_and_install(cx),
+                        Effect::Install => {
+                            // The user can change language after deferring a download.
+                            #[cfg(target_os = "linux")]
+                            updater
+                                .driver_mut::<Driver>()
+                                .expect("AMM driver")
+                                .language
+                                .clone_from(&self.state.view.language);
+                            updater.download_and_install(cx);
+                        }
                         Effect::Restart => updater.restart(cx),
                         _ => updater.cancel(cx),
                     });

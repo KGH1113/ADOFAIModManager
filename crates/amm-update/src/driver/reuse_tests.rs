@@ -153,7 +153,11 @@ fn tampering_after_reuse_is_rejected_on_consent() {
         next.fetch(&release, |_, _| {}).unwrap();
         let file: &Path = next.verified.get().unwrap().as_ref();
         fs::write(file, b"changed after verification").unwrap();
-        let Err(error) = next.install(&release) else {
+        let Err(error) = next.install(
+            &release,
+            #[cfg(target_os = "linux")]
+            "ko",
+        ) else {
             panic!("tampered installer was accepted");
         };
         assert_eq!(error.kind(), gpui_updater::ErrorKind::Verification);
