@@ -1,14 +1,29 @@
 //! Local packaging smoke test. Compile A and B with different
 //! AMM_EXAMPLE_VERSION values. Only an explicit flag approves installation.
-use amm_effects::updater::{AppUpdates, Phase, Version};
+use amm_domain::{
+    Action, AppState, Effect, Env, Platform,
+    app_update::{self, Phase},
+};
+use amm_effects::{
+    Sink,
+    updater::{AppUpdates, Version, convert},
+};
 use gpui::{
     Application, Bounds, Context, Entity, Window, WindowBounds, WindowOptions, div, prelude::*, px,
     size,
 };
-use std::io::Write as _;
+use std::{
+    io::Write as _,
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
+/// A store with only the update feature: the domain decides, `AppUpdates` carries it out.
 struct Fixture {
+    app: AppState,
     updates: Entity<AppUpdates>,
+    last: Phase,
+    approve: bool,
 }
 
 fn record(message: impl std::fmt::Display) {
@@ -29,15 +44,50 @@ fn record(message: impl std::fmt::Display) {
     }
 }
 
+impl Fixture {
+    fn dispatch(&mut self, action: app_update::Action, cx: &mut Context<Self>) {
+        let env = Env {
+            now_ms: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64),
+            platform: Platform::Macos,
+            preview: false,
+        };
+        for effect in amm_domain::update(&mut self.app, Action::AppUpdate(action), &env) {
+            if let Effect::AppUpdate(effect) = effect {
+                self.updates
+                    .update(cx, |updates, cx| updates.run(effect, cx));
+            }
+        }
+        let state = &self.app.app_update;
+        if state.phase != self.last || state.error.is_some() {
+            record(format!(
+                "phase={:?} confirming={} error={:?}",
+                state.phase,
+                state.confirming(),
+                state.error
+            ));
+            self.last = state.phase;
+        }
+        if self.approve && state.confirming() {
+            record("approve-test-update");
+            self.dispatch(app_update::Action::Confirm, cx);
+        }
+        cx.notify();
+    }
+}
+
 impl Render for Fixture {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = self.updates.read(cx).view();
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .size_full()
             .flex()
             .items_center()
             .justify_center()
-            .child(format!("ADOFAI Mod Manager {}", view.running))
+            .child(format!(
+                "ADOFAI Mod Manager {}",
+                self.app.app_update.running
+            ))
     }
 }
 
@@ -54,34 +104,51 @@ fn main() {
                 ..Default::default()
             },
             move |window, cx| {
-                let updates = cx.new(|cx| AppUpdates::new(version, "ko", None, true, None, cx));
-                updates.update(cx, |this, cx| this.bind_window(window, cx));
+                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                let sink: Sink = Arc::new(move |action| {
+                    let _ = tx.send(action);
+                });
+                let updates = cx.new(|cx| AppUpdates::new(version.clone(), None, sink, cx));
+                let state = app_update::State::new(
+                    convert::version(&version),
+                    "ko".into(),
+                    None,
+                    true,
+                    updates.read(cx).enabled(),
+                    updates.read(cx).needs_admin(),
+                );
                 record(format!(
                     "GPUI running={} phase={:?}",
-                    updates.read(cx).view().running,
-                    updates.read(cx).view().phase
+                    state.running, state.phase
                 ));
                 cx.new(|cx| {
-                    let mut last = Phase::Idle;
-                    cx.observe(&updates, move |_, updates, cx| {
-                        let view = updates.read(cx).view();
-                        if view.phase != last || view.error.is_some() {
-                            record(format!(
-                                "phase={:?} confirming={} error={:?}",
-                                view.phase,
-                                view.confirming(),
-                                view.error
-                            ));
-                            last = view.phase;
+                    // The updater answers through the sink; deliver each answer to the store.
+                    cx.spawn(async move |this: gpui::WeakEntity<Fixture>, cx| {
+                        let _ =
+                            this.update(cx, |f, cx| f.dispatch(app_update::Action::Startup, cx));
+                        while let Some(Action::AppUpdate(action)) = rx.recv().await {
+                            if this.update(cx, |f, cx| f.dispatch(action, cx)).is_err() {
+                                break;
+                            }
                         }
-                        if approve && view.confirming() {
-                            record("approve-test-update");
-                            updates.update(cx, |updates, cx| updates.confirm(cx));
-                        }
-                        cx.notify();
                     })
                     .detach();
-                    Fixture { updates }
+                    // Window focus wakes the check, as the app does.
+                    cx.observe_window_activation(window, |f, window, cx| {
+                        if window.is_window_active() {
+                            f.dispatch(app_update::Action::Wake, cx);
+                        }
+                    })
+                    .detach();
+                    Fixture {
+                        app: AppState {
+                            app_update: state,
+                            ..Default::default()
+                        },
+                        updates,
+                        last: Phase::Idle,
+                        approve,
+                    }
                 })
             },
         )

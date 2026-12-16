@@ -10,7 +10,10 @@ use gpui::Context;
 
 impl Shell {
     pub fn game_path(&self) -> Option<&str> {
-        self.app.game.app_path().or(self.prefs.game_path.as_deref())
+        self.app
+            .game
+            .app_path()
+            .or(self.app.settings.prefs.game_path.as_deref())
     }
     pub fn installed(&self) -> bool {
         self.app.game.installed()
@@ -19,8 +22,8 @@ impl Shell {
     /// What a status read needs from the saved settings.
     fn status_target(&self, chosen: Option<String>) -> Target {
         Target {
-            game_path: chosen.or_else(|| self.prefs.game_path.clone()),
-            account: self.prefs.account.clone(),
+            game_path: chosen.or_else(|| self.app.settings.prefs.game_path.clone()),
+            account: self.app.settings.prefs.account.clone(),
         }
     }
     pub fn refresh(&mut self, cx: &mut Context<Self>) {

@@ -126,11 +126,17 @@ impl Shell {
             state.launch_check = None;
             self.launch.dismiss();
         }
-        manager.selected_path = self.prefs.game_path.clone();
-        manager.update.account = self.prefs.account.as_ref().map(|(path, id)| Account {
-            path: path.clone(),
-            id: id.clone(),
-        });
+        manager.selected_path = self.app.settings.prefs.game_path.clone();
+        manager.update.account =
+            self.app
+                .settings
+                .prefs
+                .account
+                .as_ref()
+                .map(|(path, id)| Account {
+                    path: path.clone(),
+                    id: id.clone(),
+                });
         if manager.game.as_ref().is_some_and(|g| g.game_running) {
             manager.launch.started();
         }

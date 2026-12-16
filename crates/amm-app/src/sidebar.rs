@@ -55,8 +55,10 @@ impl Shell {
             self.t("settings.title"),
             true,
             cx.listener(|s, _, _, cx| {
-                s.settings_open = true;
-                cx.notify();
+                s.dispatch(
+                    amm_domain::Action::Ui(amm_domain::ui::Action::OpenSettings),
+                    cx,
+                );
             }),
         )))
     }

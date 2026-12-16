@@ -1,80 +1,53 @@
 //! Settings are mounted by the shell for both the keyboard and sidebar paths.
 //! Only the title-strip notice requests a different initial tab.
 mod input;
+mod view_state;
 use crate::{
     PRODUCT,
     shell::Shell,
     ui::{theme::*, *},
-    updates,
+    views::app_update,
 };
+use amm_domain::{Action, settings, ui};
 use gpui::{prelude::*, *};
 use input::{Focus, Tab};
+pub use view_state::ViewState;
 
 pub(crate) const RULE: u32 = 0xffffff14;
 
-pub struct State {
-    next_tab: Tab,
-    tab: Tab,
-    cursor: Option<Focus>,
-    previous: Option<FocusHandle>,
-    dialog: Option<FocusHandle>,
-    language: Option<FocusHandle>,
-    pub(crate) notes_scroll: ScrollHandle,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        let next_tab = match updates::preview().as_deref() {
-            Some("61-about") => Tab::About,
-            Some("61-settings" | "61-general" | "61-language") => Tab::General,
-            Some(scene)
-                if scene.starts_with("61-")
-                    || matches!(scene, "63-settings" | "63-check-error" | "64-settings") =>
-            {
-                Tab::Updates
-            }
-            _ => Tab::General,
-        };
-        Self {
-            next_tab,
-            tab: Tab::General,
-            cursor: None,
-            previous: None,
-            dialog: None,
-            language: None,
-            notes_scroll: ScrollHandle::new(),
-        }
-    }
-}
-
+/// Open the dialog on the Updates tab, for the title-strip notice and the new-version toast.
 pub(crate) fn open_updates(s: &mut Shell, cx: &mut Context<Shell>) {
-    s.settings.next_tab = Tab::Updates;
-    s.settings_open = true;
-    cx.notify();
+    s.view.settings.show_updates_next();
+    s.dispatch(Action::Ui(ui::Action::OpenSettings), cx);
+}
+
+/// Hand the focus back to what had it before the dialog opened.
+fn restore_focus(s: &mut Shell, window: &mut Window) {
+    if let Some(focus) = s.view.settings.previous.take() {
+        window.focus(&focus);
+    }
 }
 
 fn close(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
-    s.settings_open = false;
-    if let Some(focus) = s.settings.previous.take() {
-        window.focus(&focus);
-    }
-    cx.notify();
+    restore_focus(s, window);
+    s.dispatch(Action::Ui(ui::Action::CloseSettings), cx);
 }
 
 fn activate(s: &mut Shell, target: Focus, window: &mut Window, cx: &mut Context<Shell>) {
     match target {
         Focus::Tab(tab) => {
-            s.settings.tab = tab;
-            s.settings.focus(window);
+            s.view.settings.tab = tab;
+            s.view.settings.focus(window);
         }
-        Focus::Language => s.settings.focus(window),
+        Focus::Language => s.view.settings.focus(window),
         Focus::Replay if !s.locked() => {
-            close(s, window, cx);
-            crate::pages::onboarding::replay(s, cx);
+            // The flow closes the dialog; the guide opens in the store.
+            restore_focus(s, window);
+            s.dispatch(Action::Settings(settings::Action::Replay), cx);
         }
         Focus::Replay => {}
         Focus::Close => close(s, window, cx),
-        Focus::Update(control) => updates::activate_control(s, control, cx),
+        Focus::Update(control) => app_update::activate_control(s, control, cx),
     }
     cx.notify();
 }
@@ -84,7 +57,7 @@ fn click(
     cx: &Context<Shell>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     cx.listener(move |s, _, window, cx| {
-        s.settings.cursor = None;
+        s.view.settings.cursor = None;
         activate(s, target, window, cx);
     })
 }
@@ -104,7 +77,7 @@ pub(crate) fn ring(el: Stateful<Div>, focused: bool) -> Stateful<Div> {
 }
 
 fn navigation(s: &Shell, cx: &Context<Shell>) -> Div {
-    let dot = s.updates.show_indicator(cx);
+    let dot = app_update::show_indicator(s);
     column()
         .w(u(188.))
         .h_full()
@@ -118,7 +91,7 @@ fn navigation(s: &Shell, cx: &Context<Shell>) -> Div {
         .bg(rgb(SIDEBAR))
         .child(heading(s.t("settings.title"), 17.).px(u(12.)).pb(u(14.)))
         .children(Tab::ALL.map(|tab| {
-            let selected = tab == s.settings.tab;
+            let selected = tab == s.view.settings.tab;
             let target = Focus::Tab(tab);
             let glyph = match tab {
                 Tab::General => "settingsGeneral",
@@ -137,7 +110,7 @@ fn navigation(s: &Shell, cx: &Context<Shell>) -> Div {
             )
             .text_size(u(14.))
             .when(!selected, |e| e.text_color(rgb(0xe5e5e5)))
-            .when(tab.show_dot(s.settings.tab, dot), |e| {
+            .when(tab.show_dot(s.view.settings.tab, dot), |e| {
                 e.child(
                     div()
                         .size(u(6.))
@@ -147,7 +120,7 @@ fn navigation(s: &Shell, cx: &Context<Shell>) -> Div {
                 )
             })
             .on_click(click(target, cx));
-            ring(el, s.settings.cursor == Some(target))
+            ring(el, s.view.settings.cursor == Some(target))
         }))
 }
 
@@ -163,20 +136,18 @@ fn languages(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> Sta
     let (field, focus) = select_with_focus(
         "settings-language",
         labels,
-        input::index(&s.prefs),
+        input::index(&s.app.settings.prefs),
         SelectLayout::Dialog,
         window,
         cx,
         move |i, _, cx| {
             let _ = weak.update(cx, |s, cx| {
-                if input::choose(&mut s.prefs, i) {
-                    s.save_preferences(cx);
-                }
+                s.dispatch(Action::Settings(settings::Action::ChooseLanguage(i)), cx);
             });
         },
     );
-    s.settings.language = Some(focus);
-    ring(field, s.settings.cursor == Some(Focus::Language))
+    s.view.settings.language = Some(focus);
+    ring(field, s.view.settings.cursor == Some(Focus::Language))
 }
 
 fn divider() -> Div {
@@ -230,11 +201,11 @@ fn general(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
                     s.t("onboarding.settings.welcome"),
                     s.t("settings.welcomeHint"),
                 ))
-                .child(ring(replay, s.settings.cursor == Some(Focus::Replay))),
+                .child(ring(replay, s.view.settings.cursor == Some(Focus::Replay))),
         )
 }
 
-fn about(s: &Shell, cx: &App) -> Div {
+fn about(s: &Shell) -> Div {
     column()
         .mt(u(18.))
         .child(heading(PRODUCT, 15.))
@@ -246,21 +217,21 @@ fn about(s: &Shell, cx: &App) -> Div {
                 .justify_between()
                 .gap(u(16.))
                 .child(heading(s.t("catalog.version"), 14.))
-                .child(muted(s.updates.running(cx))),
+                .child(muted(s.app.app_update.running.to_string())),
         )
 }
 
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     // Keyed state is dropped when the dialog leaves the tree, including on shell Esc.
     let focus = window.use_keyed_state("settings-session", cx, |w, cx| {
-        s.settings.begin(w.focused(cx));
+        s.view.settings.begin(w.focused(cx));
         let handle = cx.focus_handle();
         w.focus(&handle);
         handle
     });
-    s.settings.dialog = Some(focus.read(cx).clone());
-    s.settings.language = None;
-    let tab = s.settings.tab;
+    s.view.settings.dialog = Some(focus.read(cx).clone());
+    s.view.settings.language = None;
+    let tab = s.view.settings.tab;
     let close_button = icon_button(
         "settings-close",
         "close",
@@ -274,13 +245,13 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     let content = match tab {
         Tab::General => general(s, window, cx),
         Tab::Updates => {
-            let focused = match s.settings.cursor {
+            let focused = match s.view.settings.cursor {
                 Some(Focus::Update(c)) => Some(c),
                 _ => None,
             };
-            updates::settings(s, focused, cx)
+            app_update::settings(s, focused, cx)
         }
-        Tab::About => about(s, cx),
+        Tab::About => about(s),
     };
     let right = column()
         .h_full()
@@ -294,7 +265,10 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                 .flex_shrink_0()
                 .justify_between()
                 .child(heading(s.t(tab.label()), 20.).font_weight(FontWeight::BOLD))
-                .child(ring(close_button, s.settings.cursor == Some(Focus::Close))),
+                .child(ring(
+                    close_button,
+                    s.view.settings.cursor == Some(Focus::Close),
+                )),
         )
         .child(content);
     let dialog = row()
@@ -304,7 +278,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(|s, _, _, cx| {
-                if s.settings.cursor.take().is_some() {
+                if s.view.settings.cursor.take().is_some() {
                     cx.notify();
                 }
             }),

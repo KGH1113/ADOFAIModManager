@@ -1,17 +1,23 @@
 use super::{
-    State, act,
-    view::{DOWNLOAD_PAGE, Display, LAST_APPIMAGE, message, migration_link},
+    act,
+    view::{Display, display, message, migration_link},
 };
 use crate::{
     PRODUCT,
-    pages::settings::{RULE, labels, ring},
-    platform,
     shell::Shell,
     ui::{theme::*, *},
+    views::settings::{RULE, labels, ring},
 };
-use amm_effects::updater::{
-    AUTO_UPDATE_HINT_KEY, AUTO_UPDATE_KEY, LinuxPackage, NOTES_KEY, NOTIFY_HINT_KEY, NOTIFY_KEY,
-    Phase,
+use amm_domain::{
+    Action, app_update,
+    app_update::{
+        Phase,
+        state::{
+            AUTO_UPDATE_HINT_KEY, AUTO_UPDATE_KEY, LAST_APPIMAGE, NOTES_KEY, NOTIFY_HINT_KEY,
+            NOTIFY_KEY,
+        },
+    },
+    settings,
 };
 use gpui::{prelude::*, *};
 use std::time::Duration;
@@ -84,22 +90,15 @@ impl Panel {
     }
 }
 
-impl State {
-    pub(crate) fn show_indicator(&self, cx: &App) -> bool {
-        has_indicator(self.display(cx).phase)
-    }
-    fn password_notice(&self) -> bool {
-        matches!(
-            super::PACKAGE.installed,
-            Some(LinuxPackage::Deb | LinuxPackage::Rpm)
-        ) || matches!(self.preview.as_deref(), Some("63-linux" | "61-linux"))
-    }
+/// A release is on its way or waiting: the Updates tab gets a dot.
+pub(crate) fn show_indicator(s: &Shell) -> bool {
+    has_indicator(s.app.app_update.phase)
 }
 
-pub(crate) fn controls(s: &Shell, cx: &App) -> Vec<Control> {
-    let d = s.updates.display(cx);
+pub(crate) fn controls(s: &Shell) -> Vec<Control> {
+    let d = display(s);
     let panel = Panel::new(&d);
-    panel.controls(d.enabled, s.updates.appimage)
+    panel.controls(d.enabled, s.app.app_update.appimage)
 }
 
 impl Panel {
@@ -124,20 +123,14 @@ impl Panel {
 
 pub(crate) fn activate_control(s: &mut Shell, control: Control, cx: &mut Context<Shell>) {
     // Both keyboard and pointer actions revalidate against the current phase.
-    if !controls(s, cx).contains(&control) {
+    if !controls(s).contains(&control) {
         return;
     }
     match control {
-        Control::Automatic => {
-            s.prefs.auto_update = !s.prefs.auto_update;
-            s.save_preferences(cx);
-        }
-        Control::Notify => {
-            s.prefs.update_notify = !s.prefs.update_notify;
-            s.save_preferences(cx);
-        }
+        Control::Automatic => s.dispatch(Action::Settings(settings::Action::ToggleAutoUpdate), cx),
+        Control::Notify => s.dispatch(Action::Settings(settings::Action::ToggleUpdateNotify), cx),
         Control::Migration => {
-            let _ = platform::open_external(cx, DOWNLOAD_PAGE);
+            s.dispatch(Action::AppUpdate(app_update::Action::OpenDownloadPage), cx)
         }
         Control::Restart | Control::Download | Control::Retry | Control::Check => act(s, false, cx),
     }
@@ -281,7 +274,7 @@ fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<
         .gap(u(12.))
         .child(toggle(
             "auto-update",
-            s.prefs.auto_update,
+            s.app.settings.prefs.auto_update,
             s.t(AUTO_UPDATE_KEY),
             automatic_hint(&s.t(AUTO_UPDATE_HINT_KEY)).to_owned(),
             focused == Some(Control::Automatic),
@@ -290,7 +283,7 @@ fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<
         ))
         .child(toggle(
             "update-notify",
-            s.prefs.update_notify,
+            s.app.settings.prefs.update_notify,
             s.t(NOTIFY_KEY),
             s.t(NOTIFY_HINT_KEY),
             focused == Some(Control::Notify),
@@ -332,7 +325,7 @@ fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<
 }
 
 pub(crate) fn settings(s: &Shell, focused: Option<Control>, cx: &Context<Shell>) -> Div {
-    let d = s.updates.display(cx);
+    let d = display(s);
     let panel = Panel::new(&d);
     let mut top = column()
         .mt(u(18.))
@@ -344,14 +337,14 @@ pub(crate) fn settings(s: &Shell, focused: Option<Control>, cx: &Context<Shell>)
                 .justify_between()
                 .gap(u(12.))
                 .child(heading(PRODUCT, 14.))
-                .child(muted(s.updates.running(cx))),
+                .child(muted(s.app.app_update.running.to_string())),
         )
         .child(status(s, &d, &panel, focused, cx))
         .children(panel.progress.map(track));
-    if d.phase == Phase::Ready && s.updates.password_notice() {
+    if d.phase == Phase::Ready && s.app.app_update.needs_admin {
         top = top.child(muted(s.t("updates.confirmAdmin")).mt(u(8.)).flex_shrink_0());
     }
-    if s.updates.appimage {
+    if s.app.app_update.appimage {
         top = top.child(
             row()
                 .flex_shrink_0()
@@ -363,7 +356,7 @@ pub(crate) fn settings(s: &Shell, focused: Option<Control>, cx: &Context<Shell>)
                         .flex_1(),
                 )
                 .child(ring(
-                    migration_link(s, true),
+                    migration_link(s, true, cx),
                     focused == Some(Control::Migration),
                 )),
         );
@@ -386,9 +379,9 @@ pub(crate) fn settings(s: &Shell, focused: Option<Control>, cx: &Context<Shell>)
                 .min_h_0()
                 .child(
                     scroll_area("settings-notes")
-                        .track_scroll(&s.settings.notes_scroll)
+                        .track_scroll(&s.view.settings.notes_scroll)
                         .child(muted(label).font_weight(FontWeight::SEMIBOLD))
-                        .child(super::notes::render(text).mt(u(8.))),
+                        .child(super::notes::render(&text).mt(u(8.))),
                 ),
         );
     }

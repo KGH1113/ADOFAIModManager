@@ -117,6 +117,7 @@ impl Shell {
         state.details = false;
         state.dialog_top.set(gpui::px(0.));
         state.copied = false;
+        let mut remember = None;
         let effect = match answer {
             Answer::Quit if m.update.dialog == Some(Dialog::Quit) => m.quit_steam(),
             Answer::Paste
@@ -134,12 +135,11 @@ impl Shell {
                     return;
                 }
                 let effect = m.pick_account(id);
-                if let Some(a) = &m.update.account {
-                    self.prefs.account = Some((a.path.clone(), a.id.clone()));
-                    if !self.preview {
-                        self.save_preferences(cx);
-                    }
-                }
+                remember = m
+                    .update
+                    .account
+                    .as_ref()
+                    .map(|a| (a.path.clone(), a.id.clone()));
                 effect
             }
             Answer::Retry => m.retry_umm(),
@@ -148,6 +148,15 @@ impl Shell {
             }
             _ => return,
         };
+        if let Some((path, id)) = remember {
+            self.dispatch(
+                amm_domain::Action::Settings(amm_domain::settings::Action::RememberAccount {
+                    path,
+                    id,
+                }),
+                cx,
+            );
+        }
         self.umm_effect(effect, cx);
     }
 

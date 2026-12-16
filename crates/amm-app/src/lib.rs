@@ -5,7 +5,6 @@ mod sidebar;
 mod status;
 mod store;
 pub mod ui;
-mod updates;
 pub mod views;
 
 use amm_domain::i18n::Locale;
@@ -49,7 +48,7 @@ pub fn run() -> anyhow::Result<()> {
         runtime.block_on(amm_effects::engine::status::existing_installation())
     });
     let locale = Locale::new(&prefs.language, system_locale().as_deref());
-    updates::prepare();
+    views::app_update::prepare();
     let handle = runtime.handle().clone();
     let app = Application::new().with_assets(ui::Assets);
     let (tx, rx) = mpsc::channel();

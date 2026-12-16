@@ -15,6 +15,8 @@ use tokio_util::sync::CancellationToken;
 #[derive(Clone, Default)]
 pub struct Deps {
     pub runtime: Arc<Runtime>,
+    /// Where `settings.json` is written.
+    pub settings: storage::settings_file::Saver,
 }
 
 /// How an effect sends the `Action` it produced back to the store. It may be called

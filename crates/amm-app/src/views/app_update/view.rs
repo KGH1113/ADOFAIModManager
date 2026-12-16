@@ -1,26 +1,28 @@
-use super::{State, act};
+use super::act;
 use crate::{
     PRODUCT, platform,
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_effects::updater::{
-    CONFIRM_DESCRIPTION_KEY, CONFIRM_TITLE_KEY, LATER_KEY, NOTES_KEY, Phase,
+use amm_domain::{
+    Action,
+    app_update::{
+        self, Phase, State,
+        state::{CONFIRM_DESCRIPTION_KEY, CONFIRM_TITLE_KEY, LAST_APPIMAGE, LATER_KEY, NOTES_KEY},
+    },
 };
 use gpui::{prelude::*, *};
 use std::sync::{Arc, LazyLock};
 
-pub(super) const LAST_APPIMAGE: &str = "0.2.6";
-pub(super) const DOWNLOAD_PAGE: &str =
-    "https://github.com/KGH1113/ADOFAIModManager/releases/latest";
 static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
-        include_bytes!("../../../../resources/AppIconMaster.png").to_vec(),
+        include_bytes!("../../../../../resources/AppIconMaster.png").to_vec(),
     ))
 });
 
-pub(super) struct Display<'a> {
+/// What the status card, the dialog and the toast show, derived from the update state.
+pub(super) struct Display {
     pub(super) phase: Phase,
     pub(super) status: &'static str,
     action: &'static str,
@@ -28,87 +30,38 @@ pub(super) struct Display<'a> {
     pub(super) progress: Option<(u64, Option<u64>)>,
     admin: Option<&'static str>,
     pub(super) version: Option<String>,
-    pub(super) notes: Option<&'a str>,
+    pub(super) notes: Option<String>,
 }
 
-impl State {
-    pub(super) fn display<'a>(&self, cx: &'a App) -> Display<'a> {
-        let view = self.controller.read(cx).view();
-        #[cfg(debug_assertions)]
-        if let Some(p) = self.preview.as_deref() {
-            return Display::fixture(p, &view.language, view.busy != Default::default());
-        }
-        Display {
-            phase: view.phase,
-            status: view.status_key(),
-            action: view.action_key(),
-            enabled: view.can_restart() || view.can_check() || view.can_download(),
-            progress: view.progress,
-            admin: view.admin_warning_key(),
-            version: view.available.as_ref().map(ToString::to_string),
-            notes: view.notes.as_deref().filter(|s| !s.trim().is_empty()),
-        }
-    }
-}
-
-// Offline screens use the same status card, key bindings and lock rules.
-#[cfg(any(test, debug_assertions))]
-impl Display<'static> {
-    pub(super) fn fixture(scene: &str, language: &str, busy: bool) -> Self {
-        let (phase, status) = match scene {
-            "62-hold" | "61-checking" => (Phase::Checking, "updates.checking"),
-            "61-available" | "63-available" => (Phase::Available, "updates.available"),
-            "61-manual" => (Phase::Idle, "updates.hintManual"),
-            "61-notify" => (Phase::Idle, "updates.hintNotify"),
-            "62-download" | "63-downloading" | "61-download" | "61-unknown" | "61-notes" => {
-                (Phase::Downloading, "updates.downloading")
-            }
-            "62-installing" | "61-installing" => (Phase::Installing, "updates.installing"),
-            "62-error" | "63-check-error" | "61-error" => (Phase::Error, "updates.error"),
-            "63-retry" | "61-retry" => (Phase::Ready, "updates.error"),
-            "62-ready" | "62-linux" | "62-notes" | "63-ready" | "63-settings" | "63-linux"
-            | "61-ready" | "61-locked" | "61-linux" | "61-empty" => (Phase::Ready, "updates.ready"),
-            "61-unchecked" => (Phase::Idle, "updates.hint"),
-            _ => (Phase::Idle, "updates.current"),
-        };
-        let available = matches!(
-            phase,
-            Phase::Available | Phase::Downloading | Phase::Ready | Phase::Installing
-        ) || scene == "62-error";
-        let action = match phase {
-            Phase::Ready => "updates.restart",
-            Phase::Available => "updates.download",
-            Phase::Error => "updates.retry",
-            _ => "updates.check",
-        };
-        const KO: &str = "- Tauri 대신 네이티브 GPUI로 다시 만들었어요.\n- Linux AppImage를 다시 지원해요.\n- 업데이트 창이 저장한 언어로 표시돼요.";
-        const EN: &str = "- Native **GPUI** interface\n- Linux AppImage support\n- Update dialogs use your saved language.";
-        static LONG_KO: LazyLock<String> = LazyLock::new(|| format!("{KO}\n").repeat(8));
-        static LONG_EN: LazyLock<String> = LazyLock::new(|| format!("{EN}\n").repeat(8));
-        let notes = match (scene, language) {
-            ("61-notes", "ko") => LONG_KO.as_str(),
-            ("61-notes", _) => LONG_EN.as_str(),
-            (_, "ko") => KO,
-            _ => EN,
-        };
+impl Display {
+    pub(super) fn of(state: &State) -> Self {
         Self {
-            phase,
-            status,
-            action,
-            enabled: (matches!(phase, Phase::Idle | Phase::Error | Phase::Available)
-                && scene != "61-disabled")
-                || (phase == Phase::Ready && !busy && scene != "61-locked"),
-            progress: (phase == Phase::Downloading)
-                .then_some((42, (scene != "61-unknown").then_some(100))),
-            version: available.then(|| "0.3.3".into()),
-            admin: (scene == "62-linux").then_some("updates.confirmAdmin"),
-            notes: (available && scene != "61-empty").then_some(notes),
+            phase: state.phase,
+            status: state.status_key(),
+            action: state.action_key(),
+            enabled: state.can_restart() || state.can_check() || state.can_download(),
+            progress: state.progress,
+            admin: state.admin_warning_key(),
+            version: state.available.as_ref().map(ToString::to_string),
+            notes: state.notes.clone().filter(|s| !s.trim().is_empty()),
         }
     }
+
+    // Offline screens use the same status card, key bindings and lock rules.
+    #[cfg(test)]
+    pub(super) fn fixture(scene: &str, language: &str, busy: bool) -> Self {
+        Self::of(&super::preview::state(scene, language, busy))
+    }
+}
+
+pub(super) fn display(s: &Shell) -> Display {
+    Display::of(&s.app.app_update)
 }
 
 pub(super) fn message(s: &Shell, key: &str, version: Option<&str>) -> String {
-    s.locale
+    s.app
+        .settings
+        .locale
         .format(key, &[("version", version.unwrap_or_default())])
 }
 
@@ -120,7 +73,7 @@ fn later(s: &Shell, cx: &Context<Shell>) -> Stateful<Div> {
         None,
         s.t(LATER_KEY),
         true,
-        cx.listener(|s, _, _, cx| s.updates.defer(cx)),
+        cx.listener(|s, _, _, cx| s.dispatch(Action::AppUpdate(app_update::Action::Defer), cx)),
     )
 }
 
@@ -150,7 +103,7 @@ fn action(s: &Shell, d: &Display, confirm: bool, cx: &Context<Shell>) -> Statefu
 }
 
 fn notes(s: &Shell, text: &str, cx: &Context<Shell>) -> Div {
-    let open = s.updates.notes_open;
+    let open = s.app.app_update.notes_open;
     column()
         .w_full()
         .items_start()
@@ -163,8 +116,7 @@ fn notes(s: &Shell, text: &str, cx: &Context<Shell>) -> Div {
                 .child(icon(if open { "down" } else { "right" }, 12., FOREGROUND))
                 .child(s.t(NOTES_KEY))
                 .on_click(cx.listener(|s, _, _, cx| {
-                    s.updates.notes_open = !s.updates.notes_open;
-                    cx.notify();
+                    s.dispatch(Action::AppUpdate(app_update::Action::ToggleNotes), cx)
                 })),
         )
         .when(open, |e| {
@@ -181,7 +133,7 @@ fn notes(s: &Shell, text: &str, cx: &Context<Shell>) -> Div {
 }
 
 pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> Div {
-    let d = s.updates.display(cx);
+    let d = display(s);
     let body = column()
         .size_full()
         .items_center()
@@ -203,7 +155,7 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
                     .when_some(d.admin, |e, key| {
                         e.child(div().text_size(u(13.)).child(s.t(key)))
                     })
-                    .when_some(d.notes, |e, n| e.child(notes(s, n, cx)))
+                    .when_some(d.notes.as_deref(), |e, n| e.child(notes(s, n, cx)))
                     .child(
                         row()
                             .justify_end()
@@ -213,7 +165,9 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
                     ),
                 false,
                 move |_, cx| {
-                    let _ = weak.update(cx, |s, cx| s.updates.defer(cx));
+                    let _ = weak.update(cx, |s, cx| {
+                        s.dispatch(Action::AppUpdate(app_update::Action::Defer), cx)
+                    });
                 },
             )
             .when(d.notes.is_some(), |e| {
@@ -245,7 +199,7 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
 }
 
 pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
-    let d = s.updates.display(cx);
+    let d = display(s);
     // A found release is announced by the toast, not the title strip.
     if d.phase == Phase::Available {
         return None;
@@ -263,7 +217,7 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
                     .cursor_pointer()
                     .hover(|style| style.text_color(rgb(FOREGROUND)))
                     .on_click(
-                        cx.listener(|s, _, _, cx| crate::pages::settings::open_updates(s, cx)),
+                        cx.listener(|s, _, _, cx| crate::views::settings::open_updates(s, cx)),
                     )
                     .text_size(u(12.))
                     .min_w_0()
@@ -275,15 +229,15 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
 
 /// The new-version toast for a release that a notification-only check found.
 pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
-    let d = s.updates.display(cx);
+    let d = display(s);
     if d.phase != Phase::Available {
         return None;
     }
     let version = d.version.clone()?;
-    if s.updates.toast_closed.as_deref() == Some(version.as_str()) {
+    let closed = s.app.app_update.available.clone()?;
+    if s.app.app_update.toast_closed.as_ref() == Some(&closed) {
         return None;
     }
-    let closed = version.clone();
     let toast = row()
         .bg(rgb(POPOVER))
         .border_1()
@@ -303,7 +257,7 @@ pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
                 .id("update-toast-settings")
                 .cursor_pointer()
                 .hover(|style| style.text_color(rgb(FOREGROUND)))
-                .on_click(cx.listener(|s, _, _, cx| crate::pages::settings::open_updates(s, cx)))
+                .on_click(cx.listener(|s, _, _, cx| crate::views::settings::open_updates(s, cx)))
                 .text_size(u(12.))
                 .min_w_0()
                 .line_height(u(17.)),
@@ -321,8 +275,10 @@ pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
                     s.t("common.close"),
                     true,
                     cx.listener(move |s, _, _, cx| {
-                        s.updates.toast_closed = Some(closed.clone());
-                        cx.notify();
+                        s.dispatch(
+                            Action::AppUpdate(app_update::Action::CloseToast(closed.clone())),
+                            cx,
+                        )
                     }),
                 ))
                 .child(button(
@@ -345,7 +301,7 @@ pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
     )
 }
 
-pub(super) fn migration_link(s: &Shell, small: bool) -> Stateful<Div> {
+pub(super) fn migration_link(s: &Shell, small: bool, cx: &Context<Shell>) -> Stateful<Div> {
     button(
         "migration-link",
         if small {
@@ -361,15 +317,15 @@ pub(super) fn migration_link(s: &Shell, small: bool) -> Stateful<Div> {
         None,
         s.t("migration.open"),
         true,
-        |_, _, cx| {
-            let _ = platform::open_external(cx, DOWNLOAD_PAGE);
-        },
+        cx.listener(|s, _, _, cx| {
+            s.dispatch(Action::AppUpdate(app_update::Action::OpenDownloadPage), cx)
+        }),
     )
 }
 
 pub(crate) fn migration(s: &Shell, cx: &Context<Shell>) -> Div {
     let weak = cx.weak_entity();
-    let download_key = match s.updates.recommended {
+    let download_key = match s.app.app_update.recommended {
         Some("deb") => "migration.download.deb",
         Some("rpm") => "migration.download.rpm",
         _ => "migration.download",
@@ -409,17 +365,15 @@ pub(crate) fn migration(s: &Shell, cx: &Context<Shell>) -> Div {
                         s.t("migration.later"),
                         true,
                         cx.listener(|s, _, _, cx| {
-                            s.updates.migration_open = false;
-                            cx.notify();
+                            s.dispatch(Action::AppUpdate(app_update::Action::DismissMigration), cx)
                         }),
                     ))
-                    .child(migration_link(s, false)),
+                    .child(migration_link(s, false, cx)),
             ),
         false,
         move |_, cx| {
             let _ = weak.update(cx, |s, cx| {
-                s.updates.migration_open = false;
-                cx.notify();
+                s.dispatch(Action::AppUpdate(app_update::Action::DismissMigration), cx)
             });
         },
     )
