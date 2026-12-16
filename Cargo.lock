@@ -92,6 +92,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "amm-dev"
+version = "0.3.2"
+dependencies = [
+ "adofai-mod-manager",
+ "amm-domain",
+ "amm-effects",
+ "anyhow",
+ "gpui",
+ "tokio",
+]
+
+[[package]]
 name = "amm-domain"
 version = "0.3.2"
 dependencies = [

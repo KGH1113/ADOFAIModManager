@@ -1,0 +1,14 @@
+[package]
+name = "amm-dev"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+adofai-mod-manager = { path = "../amm-app" }
+amm-domain = { path = "../amm-domain" }
+amm-effects = { path = "../amm-effects" }
+anyhow = "1"
+gpui.workspace = true
+tokio.workspace = true

@@ -287,7 +287,7 @@ Function un.DeleteOwnedShortcut
 FunctionEnd
 
 ; Updater cleanup never recurses. Refuse junctions at every app-owned
-; directory and remove only plain files with names used by amm-update.
+; directory and remove only plain files with names used by the updater.
 !macro requireDirectory path
   System::Call 'kernel32::GetFileAttributesW(w "${path}") i.r9'
   IntOp $9 $9 & 0x410

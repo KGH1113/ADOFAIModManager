@@ -1,4 +1,4 @@
-"""Build the hidden GPUI example once, then render one preview per process on macOS."""
+"""Build the hidden GPUI capture tool once, then render one preview per process on macOS."""
 import argparse
 import json
 import os
@@ -92,9 +92,9 @@ def build():
     subprocess.run([
         "cargo", "build", "--offline", "--target-dir", target,
         "--config", "patch.crates-io.gpui.path=" + json.dumps(str(STAGE / "gpui")),
-        "-p", "adofai-mod-manager", "--example", "capture",
+        "-p", "amm-dev", "--bin", "capture",
     ], cwd=STAGE, check=True)
-    return target / "debug/examples/capture"
+    return target / "debug/capture"
 
 
 def scenes(batch):

@@ -66,5 +66,5 @@ AMM_CONFIG_DIR="$profile" AMM_SIZE=1120x780 \
 ## 구현과 한계
 
 - GPUI 0.2.2의 Metal 렌더러는 비공개다. `scripts/capture-gpui.py`가 Cargo 메타데이터에서 해당 버전을 찾고 `target/gpui-capture/`에 GPUI와 워크스페이스 매니페스트, 잠금 파일을 복사한다. 현재 작업 트리의 `crates/`와 `vendor/`가 있으면 연결한다. 루트의 업데이트 패치를 유지하고 캡처 빌드의 `cargo --config`로 GPUI만 복사본으로 바꾼다. 복사본에만 렌더 대상 변경을 적용하고 `scripts/gpui-capture/metal.rs`를 포함한다. 버전이나 적용 지점이 바뀌면 패치를 검토해야 한다.
-- 스크립트로 빌드한 macOS 디버그 예제 `crates/amm-app/examples/capture.rs`만 사용한다. 저장소의 Cargo 설정과 레지스트리 원본은 바뀌지 않는다. `cargo build -p adofai-mod-manager --release`는 예제를 빌드하지 않고 원래 GPUI를 사용한다. 일반 `cargo run --example capture`에는 텍스처 저장 경로가 없으므로 반드시 위 스크립트를 사용한다.
+- 스크립트로 빌드한 macOS 디버그 도구 `crates/amm-dev/src/bin/capture.rs`(`cargo build -p amm-dev --bin capture`)만 사용한다. 저장소의 Cargo 설정과 레지스트리 원본은 바뀌지 않는다. `cargo build -p adofai-mod-manager --release`는 `amm-dev`를 빌드하지 않고 원래 GPUI를 사용한다. 일반 `cargo run -p amm-dev --bin capture`에는 텍스처 저장 경로가 없으므로 반드시 위 스크립트를 사용한다.
 - Apple Silicon에서 검증했다. AppKit 창을 만들 수 있는 세션이 필요하다. macOS 창 제어 버튼, 창 그림자, 시스템 파일 선택기와 포인터는 PNG에 포함되지 않는다. 작은 글자와 아이콘의 선명도, 줄바꿈, 애니메이션 시점은 실제 창이나 브라우저 원본과 조금 다를 수 있다. 클릭, 키보드 포커스와 OS 대화상자는 별도로 확인한다.

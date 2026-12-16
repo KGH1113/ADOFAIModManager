@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/amm-domain", "crates/amm-effects", "crates/amm-app", "crates/amm-dev"]
 resolver = "3"
 
 [workspace.package]
