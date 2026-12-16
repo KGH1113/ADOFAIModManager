@@ -1,9 +1,16 @@
 //! 모드 버전, 로컬 설치 정보 및 TUF 항목 연결.
+pub mod action;
+pub mod effect;
+pub mod state;
+pub mod update;
+// `imports::Effect` is already here, so the new ones are reached through their modules.
 use crate::{catalog::CatalogMod, engine::InstalledMod, onboarding::Recommendation};
 use regex::Regex;
 pub mod app_mods;
 pub mod imports;
 pub use crate::engine::Inspection;
+// Temporary: logs moved to `crate::logs`.
+pub use crate::logs::{GameLog, LogSource};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
 use url::Url;
@@ -167,38 +174,3 @@ pub enum PresetKind {
     KeyViewer,
 }
 pub type PresetValues = [bool; 3];
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum LogSource {
-    #[default]
-    Game,
-    Umm,
-}
-pub struct GameLog {
-    pub exists: bool,
-    pub text: String,
-    pub path: Option<String>,
-}
-impl LogSource {
-    pub fn query(self, path: Option<&str>) -> Option<(serde_json::Value, crate::QueryPolicy)> {
-        let action = match self {
-            Self::Game => "gamelog",
-            Self::Umm => "logtail",
-        };
-        Some((
-            serde_json::json!({"action":action,"gamePath":path.filter(|s|!s.is_empty())?}),
-            crate::QueryPolicy {
-                stale_ms: 0,
-                retries: 1,
-            },
-        ))
-    }
-}
-impl From<crate::engine::EngineResponse> for GameLog {
-    fn from(r: crate::engine::EngineResponse) -> Self {
-        Self {
-            exists: r.log_exists.unwrap_or_default(),
-            text: r.log_text.unwrap_or_default(),
-            path: r.log_path,
-        }
-    }
-}

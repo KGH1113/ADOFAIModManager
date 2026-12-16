@@ -1,5 +1,13 @@
 //! 저장되는 설정 값. 파일 읽기와 쓰기는 `amm-effects`의 `storage::settings_file`이 담당한다.
+pub mod action;
+pub mod effect;
+pub mod state;
+pub mod update;
+pub use action::Action;
+pub use effect::Effect;
 use serde::{Deserialize, Serialize};
+pub use state::State;
+pub use update::update;
 
 pub const ID: &str = "com.kgh.ADOFAIModManager";
 pub const LANGS: [&str; 5] = ["system", "ko", "en", "es", "zh"];
@@ -41,9 +49,16 @@ impl Settings {
         self
     }
     pub fn account_for(&self, path: Option<&str>) -> Option<&str> {
-        self.account
-            .as_ref()
-            .filter(|(game, _)| Some(game.as_str()) == path)
-            .map(|(_, id)| id.as_str())
+        account_for(self.account.as_ref(), path)
     }
+}
+
+/// The saved Steam account id, if it was saved for exactly this game path.
+pub fn account_for<'a>(
+    account: Option<&'a (String, String)>,
+    path: Option<&str>,
+) -> Option<&'a str> {
+    account
+        .filter(|(game, _)| Some(game.as_str()) == path)
+        .map(|(_, id)| id.as_str())
 }

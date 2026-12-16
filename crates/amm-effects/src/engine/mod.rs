@@ -1,3 +1,6 @@
+pub mod logs;
+pub mod status;
+
 use serde::Deserialize;
 use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Duration};

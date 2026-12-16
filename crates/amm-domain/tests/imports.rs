@@ -282,13 +282,7 @@ fn file_queue_waits_for_game_and_confirmation_and_discards_unmounted_download() 
     assert!(!i.locked(&m));
 }
 #[test]
-fn game_log_defaults_and_query_policy() {
-    assert!(LogSource::Game.query(None).is_none());
-    let (v, p) = LogSource::Umm.query(Some("/game")).unwrap();
-    assert_eq!(v["action"], "logtail");
-    assert_eq!(p.retries, 1);
-    let l = GameLog::from(engine::parse(json!({"ok":true,"detected":true})).unwrap());
-    assert!(!l.exists && l.text.is_empty() && l.path.is_none());
+fn hidden_pages_stop_polling_but_previews_do_not_need_focus() {
     assert!(
         amm_domain::page_active(true, false, false)
             && !amm_domain::page_active(true, false, true)

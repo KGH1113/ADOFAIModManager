@@ -1,10 +1,15 @@
 //! 첫 실행 단계, 권장 모드와 키 설정.
+// `Action`/`State` already name older types here, so the new ones are reached through their modules.
+pub mod action;
 pub mod alpha;
+pub mod effect;
 pub mod element;
 pub mod hand;
 pub mod intro;
 pub mod keys;
 pub mod recommendations;
+pub mod state;
+pub mod update;
 use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

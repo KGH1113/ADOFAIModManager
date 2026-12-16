@@ -1,6 +1,7 @@
 pub mod engine;
 pub mod net;
 pub mod os;
+pub mod route;
 pub mod storage;
 pub mod updater;
 
@@ -9,6 +10,34 @@ use net::downloads::{self, Downloads};
 use std::sync::Arc;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 use tokio_util::sync::CancellationToken;
+
+/// What the effects need to run. No window or GPUI types.
+#[derive(Clone, Default)]
+pub struct Deps {
+    pub runtime: Arc<Runtime>,
+}
+
+/// How an effect sends the `Action` it produced back to the store. It may be called
+/// several times (progress) and from any thread.
+pub type Sink = Arc<dyn Fn(amm_domain::Action) + Send + Sync>;
+
+/// Runs one effect. This is the only list of how the app talks to the outside world:
+/// each feature's own file in `route/` shows what its effects do.
+pub async fn run(effect: amm_domain::Effect, deps: &Deps, sink: Sink) {
+    use amm_domain::Effect;
+    match effect {
+        Effect::Ui(e) => route::ui::run(e, deps, sink).await,
+        Effect::Settings(e) => route::settings::run(e, deps, sink).await,
+        Effect::Game(e) => route::game::run(e, deps, sink).await,
+        Effect::Mods(e) => route::mods::run(e, deps, sink).await,
+        Effect::Catalog(e) => route::catalog::run(e, deps, sink).await,
+        Effect::Logs(e) => route::logs::run(e, deps, sink).await,
+        Effect::Onboarding(e) => route::onboarding::run(e, deps, sink).await,
+        Effect::AppUpdate(e) => route::app_update::run(e, deps, sink).await,
+        // Timers, links and quitting need the window, so the store runs them.
+        Effect::After { .. } | Effect::OpenUrl(_) | Effect::Quit => {}
+    }
+}
 
 #[derive(Default)]
 pub struct Runtime {

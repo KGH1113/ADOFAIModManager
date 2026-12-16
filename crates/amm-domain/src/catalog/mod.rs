@@ -1,5 +1,10 @@
 //! TUF 카탈로그 변환, 검색, 상세 버전 선택.
+// `Action`/`State` already name older types here, so the new ones are reached through their modules.
+pub mod action;
+pub mod effect;
 pub mod schema;
+pub mod state;
+pub mod update;
 use crate::{QueryPolicy, mods::same_version};
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
 pub use schema::Tag;
