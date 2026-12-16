@@ -96,6 +96,30 @@ impl Shell {
                 }
             }
 
+            // Catalog downloads are Mods' work, and Mods has not moved: hand them to its page.
+            // shared with wave C mods worker: these arms go when Mods handles the actions itself.
+            Effect::Mods(amm_domain::mods::effect::Effect::DownloadFromCatalog {
+                slug,
+                version,
+                url,
+            }) => {
+                if let Some(item) = self.app.catalog.release(&slug, &version, &url) {
+                    crate::pages::mods::from_catalog(self, &item, cx);
+                }
+            }
+            Effect::Mods(amm_domain::mods::effect::Effect::CancelDownload) => {
+                // A preview scene has no download to stop: it only ends the "downloading" row.
+                if self.preview {
+                    self.busy = None;
+                    cx.notify();
+                } else {
+                    crate::pages::mods::cancel_download(self, cx);
+                }
+            }
+            Effect::Mods(amm_domain::mods::effect::Effect::SetCatalog(items)) => {
+                self.mods.set_catalog(items)
+            }
+
             // A preview scene supplies what the engine and the network would. Nothing else runs.
             _ if self.preview => {}
 

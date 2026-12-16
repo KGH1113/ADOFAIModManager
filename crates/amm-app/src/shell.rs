@@ -6,7 +6,7 @@ use crate::{
     ui::{self, theme::*},
     updates, views,
 };
-use amm_domain::{Action, AppState, game, logs};
+use amm_domain::{Action, AppState, catalog, game, logs};
 use amm_domain::{i18n::Locale, settings::Settings};
 use amm_effects::{Deps, Runtime, os::system_locale, storage::settings_file};
 use gpui::{prelude::*, *};
@@ -40,7 +40,6 @@ pub struct Shell {
     pub compact: bool,
     pub preview: bool,
     pub installation: pages::installation::State,
-    pub catalog: pages::catalog::State,
     pub mods: pages::mods::State,
     pub settings: pages::settings::State,
     /// What only the window needs for the screens that moved to `views`.
@@ -98,7 +97,6 @@ impl Shell {
             notice: None,
             notice_task: None,
             installation: Default::default(),
-            catalog: Default::default(),
             mods: Default::default(),
             settings: Default::default(),
             view: Default::default(),
@@ -120,7 +118,7 @@ impl Shell {
             shell.refresh(cx);
         }
         #[cfg(debug_assertions)]
-        pages::catalog::preview::init(&mut shell, cx);
+        views::catalog::preview::init(&mut shell, cx);
         pages::onboarding::initialize(&mut shell, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -181,8 +179,11 @@ impl Shell {
         if page == Page::Logs && page != before {
             self.dispatch(Action::Logs(logs::Action::Open), cx);
         }
+        if before == Page::Catalog && page != before {
+            self.dispatch(Action::Catalog(catalog::action::Action::Close), cx);
+        }
         if page == Page::Catalog {
-            pages::catalog::enter(self, cx);
+            self.dispatch(Action::Catalog(catalog::action::Action::Open), cx);
         }
         self.launch.popover = false;
         cx.notify();
@@ -413,7 +414,7 @@ impl Render for Shell {
         } else {
             let page = match self.page {
                 Page::Installation => pages::installation::render(self, window, cx),
-                Page::Catalog => pages::catalog::render(self, window, cx),
+                Page::Catalog => views::catalog::render(self, window, cx),
                 Page::Mods => pages::mods::render(self, window, cx),
                 Page::Logs => views::logs::render(self, window, cx),
             };

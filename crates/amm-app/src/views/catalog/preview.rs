@@ -1,6 +1,8 @@
 //! Debug-only fixtures matching the native screenshot matrix in screens.md.
 use super::*;
 use amm_domain::{
+    Action,
+    catalog::action::Action as CatalogAction,
     engine::{InstalledMod, LaunchState},
     onboarding::Recommendation,
 };
@@ -37,6 +39,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     let Some(p) = name() else { return };
     s.preview = true;
     s.page = crate::pages::Page::Catalog;
+    s.app.catalog.open = true;
     let installed = |key: Recommendation, v: &str| {
         let m = key.info();
         InstalledMod {
@@ -65,41 +68,44 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     }
     s.sync_installation();
     if p == "52-list-hold" || p == "52-list-error" {
-        s.catalog.list.failed = p == "52-list-error";
+        s.app.catalog.list.failed = p == "52-list-error";
         return;
     }
-    list(s);
+    list(s, cx);
     if downloading().is_some() {
         s.busy = Some("catalog.downloading");
     }
     if p.starts_with("51-") || p.starts_with("52-") {
         let id = Recommendation::Chatter.info().slug;
-        s.catalog.browser.select(Some(id.into()));
-        s.catalog.title = Some(cx.focus_handle());
+        s.app.catalog.browser.select(Some(id.into()));
+        s.view.catalog.title = Some(cx.focus_handle());
         detail(s, id, &p);
         if p == "51-confirm" {
-            let item = s.catalog.details[id]
+            let item = s.app.catalog.details[id]
                 .data
                 .as_ref()
                 .unwrap()
-                .download(s.catalog.browser.version_id.as_deref())
+                .download(s.app.catalog.browser.version_id.as_deref())
                 .unwrap();
-            crate::pages::mods::from_catalog(s, &item, cx);
+            let download = mods::action::Action::DownloadFromCatalog {
+                slug: item.id,
+                version: item.version,
+                url: item.url,
+            };
+            s.dispatch(Action::Mods(download), cx);
         }
     } else if p == "50-search" || p == "50-empty" {
-        s.catalog.browser.set_filter(catalog::Filter {
-            search: if p == "50-search" {
-                "keyboard"
-            } else {
-                "no-match"
-            }
-            .into(),
-            ..Default::default()
-        })
+        let search = if p == "50-search" {
+            "keyboard"
+        } else {
+            "no-match"
+        };
+        s.dispatch(Action::Catalog(CatalogAction::Search(search.into())), cx);
     }
 }
 
-pub(super) fn list(s: &mut Shell) {
+/// The list arrives as the real answer would: through `update`, so Mods gets it too.
+pub(super) fn list(s: &mut Shell, cx: &mut Context<Shell>) {
     let data = Recommendation::ALL
         .into_iter()
         .enumerate()
@@ -119,21 +125,25 @@ pub(super) fn list(s: &mut Shell) {
         })
         .collect();
     let items = catalog::parse_list(serde_json::Value::Array(data)).unwrap();
-    finish_list(s, Ok(Listing::new(items)));
+    s.dispatch(Action::Catalog(CatalogAction::Refresh), cx);
+    let request = s.app.catalog.list.loading.unwrap_or_default();
+    let loaded = CatalogAction::ListLoaded {
+        request,
+        result: Ok(items),
+    };
+    s.dispatch(Action::Catalog(loaded), cx);
 }
 
 pub(super) fn detail(s: &mut Shell, id: &str, p: &str) {
-    let q = s.catalog.details.entry(id.into()).or_default();
-    q.failed = p == "52-detail-error";
-    if q.failed || p == "52-detail-hold" {
+    let failed = p == "52-detail-error";
+    s.app.catalog.details.entry(id.into()).or_default().failed = failed;
+    if failed || p == "52-detail-hold" {
         return;
     }
     let item = s
+        .app
         .catalog
-        .list
-        .data
-        .as_ref()
-        .unwrap()
+        .items()
         .iter()
         .find(|m| m.id == id)
         .unwrap()
@@ -162,12 +172,18 @@ pub(super) fn detail(s: &mut Shell, id: &str, p: &str) {
             project_url: None,
         })
         .collect();
-    q.finish(Ok(Detail {
+    let detail = Detail {
         latest_version: item.version.clone(),
         item,
         versions,
-    }));
-    s.catalog.browser.version_id = match p {
+    };
+    s.app
+        .catalog
+        .details
+        .entry(id.into())
+        .or_default()
+        .finish(Ok(detail), 0);
+    s.app.catalog.browser.version_id = match p {
         "51-historical" | "51-progress" | "51-confirm" => Some("0.1.2".into()),
         "52-detail-installed" => Some("0.1.1".into()),
         _ => None,
