@@ -23,12 +23,12 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
+use amm_domain::settings::LANGS;
 use amm_domain::{
     Platform,
     installation::Installation,
     onboarding::{self as model, Event, Recommendation as Mod, Route, Step},
 };
-use amm_effects::settings::LANGS;
 use gpui::{prelude::*, *};
 use std::time::{Duration, Instant};
 
@@ -95,7 +95,7 @@ impl Area {
     }
 }
 
-fn first_run(prefs: &amm_effects::settings::Settings) -> bool {
+fn first_run(prefs: &amm_domain::settings::Settings) -> bool {
     !prefs.welcome_seen && !prefs.completed
 }
 pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {

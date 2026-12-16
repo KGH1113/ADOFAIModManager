@@ -6,7 +6,8 @@ mod status;
 pub mod ui;
 mod updates;
 
-use amm_effects::settings::{Locale, Settings};
+use amm_domain::i18n::Locale;
+use amm_effects::{os::system_locale, storage::settings_file};
 use gpui::{App, AppContext, Application};
 use platform::Instance;
 use shell::Shell;
@@ -26,7 +27,7 @@ fn settings_path() -> anyhow::Result<PathBuf> {
     {
         return Ok(PathBuf::from(path).join("settings.json"));
     }
-    Settings::file()
+    settings_file::path()
         .ok_or_else(|| anyhow::anyhow!("Could not locate the OS configuration directory"))
 }
 
@@ -39,13 +40,13 @@ pub fn run() -> anyhow::Result<()> {
 
     // Must precede GPUI, including any startup update check or prompt.
     let runtime = tokio::runtime::Runtime::new()?;
-    let prefs = Settings::load_or_import(&path, || {
+    let prefs = settings_file::load_or_import(&path, || {
         if pages::preview_enabled() {
             return true;
         }
         runtime.block_on(status::existing_installation())
     });
-    let locale = Locale::new(&prefs.language);
+    let locale = Locale::new(&prefs.language, system_locale().as_deref());
     updates::prepare();
     let handle = runtime.handle().clone();
     let app = Application::new().with_assets(ui::Assets);

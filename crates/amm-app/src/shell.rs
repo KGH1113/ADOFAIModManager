@@ -6,10 +6,8 @@ use crate::{
     ui::{self, theme::*},
     updates,
 };
-use amm_effects::{
-    Runtime,
-    settings::{Locale, Settings},
-};
+use amm_domain::{i18n::Locale, settings::Settings};
+use amm_effects::{Runtime, os::system_locale, storage::settings_file};
 use gpui::{prelude::*, *};
 use serde_json::Value;
 use std::{
@@ -149,9 +147,9 @@ impl Shell {
     }
 
     pub fn save_preferences(&mut self, cx: &mut Context<Self>) {
-        self.locale = Locale::new(&self.prefs.language);
+        self.locale = Locale::new(&self.prefs.language, system_locale().as_deref());
         self.updates.sync(&self.locale, &self.prefs, cx);
-        if let Err(err) = self.prefs.save(&self.settings_file) {
+        if let Err(err) = settings_file::save(&self.prefs, &self.settings_file) {
             eprintln!("Settings: {err}");
             self.notify_user("operation.failed", "operation.retry", cx);
         }

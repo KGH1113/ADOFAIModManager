@@ -3,7 +3,7 @@ use crate::{
     shell::Shell,
     updates::{self, Control},
 };
-use amm_effects::settings::{LANGS, Settings};
+use amm_domain::settings::{LANGS, Settings};
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -232,7 +232,7 @@ mod tests {
 
     #[test]
     fn selecting_language_applies_once_without_touching_other_preferences() {
-        use amm_effects::settings::Locale;
+        use amm_domain::i18n::Locale;
         let mut prefs = Settings {
             language: "ko".into(),
             auto_update: false,
@@ -242,7 +242,10 @@ mod tests {
         for (i, label) in [(2, "General"), (4, "常规"), (3, "General"), (1, "일반")] {
             assert!(choose(&mut prefs, i));
             assert_eq!(index(&prefs), i);
-            assert_eq!(Locale::new(&prefs.language).t(Tab::General.label()), label);
+            assert_eq!(
+                Locale::new(&prefs.language, None).t(Tab::General.label()),
+                label
+            );
             assert!(!choose(&mut prefs, i));
             assert!(!prefs.auto_update);
         }

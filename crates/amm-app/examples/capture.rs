@@ -2,7 +2,8 @@
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn main() -> anyhow::Result<()> {
     use adofai_mod_manager::{pages, platform, shell::Shell, ui};
-    use amm_effects::settings::{Locale, Settings};
+    use amm_domain::i18n::Locale;
+    use amm_effects::{os::system_locale, storage::settings_file};
     use anyhow::{Context, ensure};
     use gpui::{AnyWindowHandle, AppContext, Application, Timer};
     use std::{env, path::PathBuf, time::Duration};
@@ -14,8 +15,8 @@ fn main() -> anyhow::Result<()> {
     let delay = Duration::from_millis(env::var("AMM_CAPTURE_DELAY_MS")?.parse()?);
     let profile = PathBuf::from(env::var_os("AMM_CONFIG_DIR").context("Missing capture profile")?)
         .join("settings.json");
-    let prefs = Settings::load(&profile).context("Invalid capture settings")?;
-    let locale = Locale::new(&prefs.language);
+    let prefs = settings_file::load(&profile).context("Invalid capture settings")?;
+    let locale = Locale::new(&prefs.language, system_locale().as_deref());
     let runtime = tokio::runtime::Runtime::new()?;
     let handle = runtime.handle().clone();
     let target = output.clone();

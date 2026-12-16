@@ -1,9 +1,9 @@
 use crate::{platform, shell::Shell};
+use amm_domain::settings::Settings;
 use amm_effects::{
     Runtime,
     engine::{Action, EngineRequest},
     engine_request,
-    settings::Settings,
 };
 use gpui::Context;
 use serde_json::{Value, json};

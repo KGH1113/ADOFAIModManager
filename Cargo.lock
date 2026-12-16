@@ -107,6 +107,7 @@ dependencies = [
 name = "amm-effects"
 version = "0.3.2"
 dependencies = [
+ "amm-domain",
  "amm-legacy",
  "dirs 6.0.0",
  "reqwest",
@@ -134,6 +135,7 @@ dependencies = [
 name = "amm-update"
 version = "0.3.2"
 dependencies = [
+ "amm-domain",
  "amm-effects",
  "dirs 6.0.0",
  "gpui",

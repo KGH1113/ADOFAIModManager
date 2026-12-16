@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+amm-domain = { path = "../amm-domain" }
 amm-legacy = { path = "../amm-legacy" }
 serde.workspace = true
 serde_json.workspace = true

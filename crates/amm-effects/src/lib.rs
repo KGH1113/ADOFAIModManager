@@ -3,7 +3,8 @@ pub mod element_note;
 pub mod engine;
 #[cfg(any(target_os = "linux", test))]
 pub mod linux_package;
-pub mod settings;
+pub mod os;
+pub mod storage;
 pub mod window_sizing;
 
 use downloads::Downloads;

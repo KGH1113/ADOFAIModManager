@@ -4,10 +4,8 @@ mod notes;
 mod settings;
 mod view;
 use crate::shell::Shell;
-use amm_effects::{
-    Runtime,
-    settings::{Locale, Settings},
-};
+use amm_domain::{i18n::Locale, settings::Settings};
+use amm_effects::Runtime;
 use amm_update::{AppUpdates, Busy, LinuxPackage, Phase};
 use gpui::{prelude::*, *};
 pub(crate) use settings::{Control, activate_control, controls, settings};

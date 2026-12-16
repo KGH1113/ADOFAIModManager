@@ -37,7 +37,7 @@ pub fn options(cx: &App) -> WindowOptions {
             appears_transparent: cfg!(target_os = "macos"),
             ..Default::default()
         }),
-        app_id: Some(amm_effects::settings::ID.into()),
+        app_id: Some(amm_domain::settings::ID.into()),
         show: cfg!(target_os = "linux"),
         focus: false,
         ..Default::default()

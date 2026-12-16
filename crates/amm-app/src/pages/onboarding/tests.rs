@@ -5,7 +5,7 @@ use amm_domain::installation::{
     Manager,
     umm::{Kind, Step as InstallStep, UmmUpdate},
 };
-use amm_effects::settings::Settings;
+use amm_domain::settings::Settings;
 use model::recommendations::{Effect, Flow};
 use serde_json::json;
 
