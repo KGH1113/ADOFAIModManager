@@ -1,5 +1,5 @@
 //! Steam 실행 요청과 1회 재전송. 모든 시간은 같은 시계의 밀리초 값이다.
-use super::{
+use crate::installation::{
     LaunchState, Manager,
     umm::{Kind, Phase},
 };

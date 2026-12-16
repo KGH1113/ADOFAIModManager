@@ -1,10 +1,10 @@
 //! UMM 작업의 상태 전이. Effect는 UI가 수행하고 그 결과를 Manager로 돌려준다.
 //! Steam 종료부터 재시작 요청까지는 같은 작업 잠금을 유지한다.
-use super::{
+use crate::Page;
+use crate::installation::{
     Account, Action, Code, Failure, Installation, Launch, LaunchState, Manager, Outcome,
     WriteOption,
 };
-use crate::Page;
 use serde_json::Value;
 
 pub const STEAM_QUIT_TIMEOUT_MS: u64 = 30_000;
