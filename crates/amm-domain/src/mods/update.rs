@@ -96,21 +96,9 @@ fn handle(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
             let effect = state.imports.confirm(&mut state.ops);
             drive(state, effect)
         }
-        Action::Download { item, updating } => {
-            if env.preview || !state.can_change() || state.gate.modal || state.modal() {
-                return vec![];
-            }
-            let request_id = request_id(state);
-            let effect = state.imports.from_catalog(
-                &mut state.ops,
-                &state.game,
-                &item,
-                updating.as_deref(),
-                request_id,
-            );
-            state.cancelling = false;
-            state.notice = None;
-            drive(state, effect)
+        Action::DownloadFromCatalog { slug, url, .. } => download(state, env, &slug, &url, None),
+        Action::Update { release, installed } => {
+            download(state, env, &release.id, &release.url, Some(&installed))
         }
         Action::CancelDownload => {
             if env.preview || state.cancelling {
@@ -306,6 +294,27 @@ fn handle(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
             vec![]
         }
     }
+}
+
+/// Download a release and inspect it. `updating` is the installed mod it must replace.
+fn download(
+    state: &mut State,
+    env: &Env,
+    slug: &str,
+    url: &str,
+    updating: Option<&crate::engine::InstalledMod>,
+) -> Vec<Effect> {
+    if env.preview || !state.can_change() || state.gate.modal || state.modal() {
+        return vec![];
+    }
+    let request_id = request_id(state);
+    let effect =
+        state
+            .imports
+            .from_catalog(&mut state.ops, &state.game, slug, url, updating, request_id);
+    state.cancelling = false;
+    state.notice = None;
+    drive(state, effect)
 }
 
 /// Look at what the page waits for, now that something changed: the next queued file, or the

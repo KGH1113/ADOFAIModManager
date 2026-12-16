@@ -92,7 +92,7 @@ fn checks_installed_mods_against_tuf_and_downloads_updates_through_the_import_co
         panic!()
     };
     assert!(matches!(
-        i.from_catalog(&mut ops, &game, v, Some(&mods[0]), "id".into()),
+        i.from_catalog(&mut ops, &game, &v.id, &v.url, Some(&mods[0]), "id".into()),
         Some(mods::Effect::Download { .. })
     ));
     assert!(matches!(
@@ -195,10 +195,12 @@ fn rejects_an_update_archive_for_another_mod_and_releases_the_download() {
     ] {
         let mut ops = Operations::default();
         let mut i = Imports::default();
+        let item = &catalog()[0];
         i.from_catalog(
             &mut ops,
             &game_of(0),
-            &catalog()[0],
+            &item.id,
+            &item.url,
             Some(&local()),
             "id".into(),
         );
@@ -240,7 +242,7 @@ fn downloads_and_confirms_the_selected_historical_version_instead_of_the_latest_
     let mut i = Imports::default();
     let v = d.download(Some("2")).unwrap();
     assert_eq!(
-        i.from_catalog(&mut ops, &game_of(0), &v, None, "id".into()),
+        i.from_catalog(&mut ops, &game_of(0), &v.id, &v.url, None, "id".into()),
         Some(mods::Effect::Download {
             url: "https://api.tuforums.com/v2/mods/chatter/0.1.2/download".into(),
             request_id: "id".into()
@@ -261,7 +263,15 @@ fn keeps_a_card_download_cancellable_while_another_mods_details_are_s() {
         let mut ops = Operations::default();
         let mut i = Imports::default();
         let mut b = catalog::Browser::default();
-        i.from_catalog(&mut ops, &game_of(0), &catalog()[0], None, "unique".into());
+        let item = &catalog()[0];
+        i.from_catalog(
+            &mut ops,
+            &game_of(0),
+            &item.id,
+            &item.url,
+            None,
+            "unique".into(),
+        );
         b.select(Some("other".into()));
         if failed {
             assert!(catalog::parse_detail(b.detail_query().unwrap().0, json!({})).is_err())
@@ -296,7 +306,8 @@ fn file_queue_waits_for_game_and_confirmation_and_discards_unmounted_download() 
         matches!(i.next_file(&mut ops, &game), Some(mods::Effect::Inspect { source: Archive::Path(f), .. }) if f == "second")
     );
     i.failed(&mut ops, "bad".into());
-    i.from_catalog(&mut ops, &game, &catalog()[0], None, "1".into());
+    let item = &catalog()[0];
+    i.from_catalog(&mut ops, &game, &item.id, &item.url, None, "1".into());
     i.downloaded("disposable".into());
     assert_eq!(
         i.inspected(&mut ops, info("A", "1"), false),
@@ -368,9 +379,9 @@ fn start_update(state: &mut State) {
     let item = state.catalog.as_ref().unwrap()[0].clone();
     let effects = page(
         state,
-        mods::Action::Download {
-            item: Box::new(item),
-            updating: Some(Box::new(current)),
+        mods::Action::Update {
+            release: Box::new(item),
+            installed: Box::new(current),
         },
     );
     assert!(matches!(effects[..], [mods::Effect::Download { .. }]));
@@ -926,9 +937,10 @@ fn the_download_can_be_cancelled_and_cancelling_is_not_an_error() {
     let item = Box::new(catalog().remove(0));
     let effects = update(
         &mut app,
-        Action::Mods(mods::Action::Download {
-            item: item.clone(),
-            updating: None,
+        Action::Mods(mods::Action::DownloadFromCatalog {
+            slug: item.id.clone(),
+            version: item.version.clone(),
+            url: item.url.clone(),
         }),
         &ENV,
     );

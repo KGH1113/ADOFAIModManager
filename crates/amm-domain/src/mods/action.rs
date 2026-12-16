@@ -65,11 +65,18 @@ pub enum Action {
     /// ZIP files from a drop, the file dialog or the OS: add them to the queue.
     Import(Vec<String>),
     ConfirmImport,
-    /// Download a catalog release and offer to install it. `updating` is the installed mod
-    /// that the release must replace.
-    Download {
-        item: Box<CatalogMod>,
-        updating: Option<Box<InstalledMod>>,
+    /// The catalog page asks: download this release of a catalog mod and offer to install it.
+    /// `url` is the release's own download URL, so a historical version stays that version.
+    /// (`version` is the release the user saw; the URL already says it.)
+    DownloadFromCatalog {
+        slug: String,
+        version: String,
+        url: String,
+    },
+    /// The update badge of an installed mod: download the release that must replace it.
+    Update {
+        release: Box<CatalogMod>,
+        installed: Box<InstalledMod>,
     },
     CancelDownload,
     /// "Check for updates": ask the catalog.
@@ -132,7 +139,8 @@ names!(
     Add,
     Import,
     ConfirmImport,
-    Download,
+    DownloadFromCatalog,
+    Update,
     CancelDownload,
     CheckUpdates,
     SetCatalog,

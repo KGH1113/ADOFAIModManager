@@ -32,9 +32,10 @@ pub fn from_catalog(s: &mut Shell, item: &CatalogMod, cx: &mut Context<Shell>) {
         return;
     }
     s.dispatch(
-        Action::Mods(mods::Action::Download {
-            item: Box::new(item.clone()),
-            updating: None,
+        Action::Mods(mods::Action::DownloadFromCatalog {
+            slug: item.id.clone(),
+            version: item.version.clone(),
+            url: item.url.clone(),
         }),
         cx,
     );

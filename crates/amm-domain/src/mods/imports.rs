@@ -1,7 +1,6 @@
 //! ZIP 대기열과 TUF 토큰 소유권. 확인 시 검사한 게임 경로와 파일을 그대로 쓴다.
 use super::{compare_versions, effect::Effect, state::Game};
 use crate::{
-    catalog::CatalogMod,
     engine::{Inspection, InstalledMod},
     operations::Operations,
 };
@@ -118,14 +117,15 @@ impl Imports {
         &mut self,
         ops: &mut Operations,
         game: &Game,
-        item: &CatalogMod,
+        slug: &str,
+        url: &str,
         updating: Option<&InstalledMod>,
         request_id: String,
     ) -> Option<Effect> {
         if self.pending.is_some() || !ops.begin("onboarding.mods.loading") {
             return None;
         }
-        if item.url.is_empty() {
+        if url.is_empty() {
             ops.finish(Some("download_unavailable".into()));
             return None;
         }
@@ -136,11 +136,11 @@ impl Imports {
         self.updating = updating.map(|u| (u.id.clone(), u.version.clone()));
         self.stage = Stage::Downloading(path);
         self.download = Some(Download {
-            id: item.id.clone(),
+            id: slug.to_owned(),
             request_id: request_id.clone(),
         });
         Some(Effect::Download {
-            url: item.url.clone(),
+            url: url.to_owned(),
             request_id,
         })
     }

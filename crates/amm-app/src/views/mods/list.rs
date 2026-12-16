@@ -395,9 +395,9 @@ fn mod_row(
                 enabled,
                 cx.listener(move |s, _, _, cx| {
                     s.dispatch(
-                        Action::Mods(mods::Action::Download {
-                            item: Box::new(release.clone()),
-                            updating: Some(Box::new(local.clone())),
+                        Action::Mods(mods::Action::Update {
+                            release: Box::new(release.clone()),
+                            installed: Box::new(local.clone()),
                         }),
                         cx,
                     )
