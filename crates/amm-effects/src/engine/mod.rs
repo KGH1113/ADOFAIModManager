@@ -1,5 +1,6 @@
 pub mod logs;
 pub mod status;
+pub mod umm;
 
 use serde::Deserialize;
 use serde_json::Value;

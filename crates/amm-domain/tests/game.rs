@@ -139,14 +139,17 @@ fn the_tick_checks_a_detected_game_once_at_a_time_and_never_in_a_preview() {
     let effects = game(&mut app, game::Action::StatusTick);
     assert!(matches!(
         &effects[..],
-        [Effect::Game(game::Effect::PollRunning)]
+        [Effect::Game(game::Effect::PollRunning(None))]
     ));
     assert!(app.game.polling);
     assert!(
         game(&mut app, game::Action::StatusTick).is_empty(),
         "already checking"
     );
-    game(&mut app, game::Action::RunningChecked(Ok((true, false))));
+    game(
+        &mut app,
+        game::Action::RunningChecked(Ok((true, false, None))),
+    );
     assert!(!app.game.polling && app.game.game_running());
     assert!(!app.game.launch().unwrap().steam_running);
     let preview = Env {

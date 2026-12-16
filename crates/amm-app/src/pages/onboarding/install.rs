@@ -1,5 +1,5 @@
 use super::*;
-use crate::pages::installation;
+use crate::views::game as installation;
 use amm_domain::installation::{
     LaunchState, manual_reason_key,
     umm::{Dialog, Kind, Phase, Source, Step as InstallStep, UmmUpdate},
@@ -55,7 +55,7 @@ pub(super) fn notice(g: &Installation, update: &UmmUpdate, platform: Platform) -
     }
 }
 fn actions(s: &mut Shell, g: &Installation, cx: &mut Context<Shell>) -> Div {
-    let u_state = &s.installation.manager.update;
+    let u_state = &s.app.game.umm;
     let mut line = row().gap(u(20.)).justify_end().mt(u(20.)).min_h(u(36.));
     let pending = u_state.phase == Phase::Updating;
     if u_state.steam_not_back && !pending {
@@ -150,7 +150,7 @@ pub(super) fn render(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let state = &s.installation.manager.update;
+    let state = &s.app.game.umm;
     s.onboarding.manual_seen |= state.dialog == Some(Dialog::Manual);
     let key = notice(g, state, platform(s));
     let line = description(s, key)

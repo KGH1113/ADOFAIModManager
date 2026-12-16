@@ -1,8 +1,11 @@
 //! 설치 카드, Steam 옵션 행 및 첫 실행 화면의 표시 조건.
-use crate::Platform;
-use crate::installation::{
-    InjectionMethod, Installation, LaunchState, manual_reason_key,
+use super::{
+    installation::{Installation, manual_reason_key},
     umm::{Kind, Phase, UmmUpdate},
+};
+use crate::{
+    Platform,
+    engine::{InjectionMethod, LaunchState},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

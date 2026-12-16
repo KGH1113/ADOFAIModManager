@@ -2,7 +2,6 @@ use crate::ui::{column, row};
 use crate::{
     pages::{self, Page},
     platform::{self, Instance, window::Constraints},
-    sidebar::Launch,
     ui::{self, theme::*},
     updates, views,
 };
@@ -30,7 +29,6 @@ pub struct Shell {
     pub app: AppState,
     pub(crate) deps: Deps,
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
-    pub(crate) launch: Launch,
     pub busy: Option<&'static str>,
     pub pending_import: bool,
     pub imports: VecDeque<PathBuf>,
@@ -39,7 +37,6 @@ pub struct Shell {
     pub page: Page,
     pub compact: bool,
     pub preview: bool,
-    pub installation: pages::installation::State,
     pub catalog: pages::catalog::State,
     pub mods: pages::mods::State,
     pub settings: pages::settings::State,
@@ -97,13 +94,11 @@ impl Shell {
             bounds: Constraints::default(),
             notice: None,
             notice_task: None,
-            installation: Default::default(),
             catalog: Default::default(),
             mods: Default::default(),
             settings: Default::default(),
             view: Default::default(),
             onboarding: Default::default(),
-            launch: Launch::default(),
         };
         shell.receive_actions(inbox, cx);
         shell.resize(window, cx);
@@ -168,11 +163,10 @@ impl Shell {
         self.updates.migration_open
             || self.mods.modal()
             || self.settings_open
-            || self.launch.confirm
-            || self.installation.modal()
+            || self.app.game.modal()
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
-        self.installation.navigating();
+        self.dispatch(Action::Game(game::Action::Navigated), cx);
         let before = self.page;
         self.page = page;
         if before == Page::Logs && page != before {
@@ -184,7 +178,7 @@ impl Shell {
         if page == Page::Catalog {
             pages::catalog::enter(self, cx);
         }
-        self.launch.popover = false;
+        self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
         cx.notify();
     }
     pub fn notify_user(&mut self, title: &str, message: &str, cx: &mut Context<Self>) {
@@ -330,11 +324,16 @@ impl Shell {
             }
             if self.settings_open {
                 self.settings_open = false;
-            } else if self.launch.confirm
-                || (!self.installation.escape(self.busy.is_some())
-                    && !pages::mods::escape(self, cx))
-            {
-                self.launch.dismiss();
+            } else if self.app.game.prompt.confirm {
+                self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
+            } else {
+                // Close the game's menu or dialog first, then the mods', then the launch note.
+                let handled = self.app.game.handles_escape();
+                let busy = self.busy.is_some();
+                self.dispatch(Action::Game(game::Action::Escape { busy }), cx);
+                if !handled && !pages::mods::escape(self, cx) {
+                    self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
+                }
             }
             cx.notify();
         } else if (m.platform || m.control) && !m.alt && !m.shift {
@@ -363,7 +362,7 @@ impl Shell {
 }
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.installation_tick(window, cx);
+        views::game::tick(self, window);
         if !self.updates.blocking(cx) {
             pages::mods::sync(self, cx);
         }
@@ -412,13 +411,13 @@ impl Render for Shell {
             root = root.child(pages::onboarding::render(self, window, cx));
         } else {
             let page = match self.page {
-                Page::Installation => pages::installation::render(self, window, cx),
+                Page::Installation => views::game::render(self, window, cx),
                 Page::Catalog => pages::catalog::render(self, window, cx),
                 Page::Mods => pages::mods::render(self, window, cx),
                 Page::Logs => views::logs::render(self, window, cx),
             };
             let status = if notice.is_none() {
-                pages::installation::status_bar(self, cx)
+                views::game::status_bar(self, cx)
                     .or_else(|| updates::toast(self, cx))
                     .map(IntoElement::into_any_element)
                     .or_else(|| pages::mods::workspace_status(self, window, cx))
@@ -462,7 +461,7 @@ impl Render for Shell {
             title = title.children(updates::banner(self, cx));
         }
         root = root.child(title);
-        if self.launch.popover && self.option_warning() {
+        if self.app.game.prompt.popover && self.app.game.option_warning(self.locked()) {
             root = root.child(self.launch_note(cx));
         }
         if self.mods.modal() {
@@ -470,7 +469,7 @@ impl Render for Shell {
         } else if self.settings_open {
             root = root.child(pages::settings::render(self, window, cx));
         } else {
-            root = root.children(pages::installation::overlay(self, window, cx));
+            root = root.children(views::game::overlay(self, window, cx));
         }
         if let Some(notice) = notice {
             root = root.child(notice.absolute().bottom_0().left_0().right_0());

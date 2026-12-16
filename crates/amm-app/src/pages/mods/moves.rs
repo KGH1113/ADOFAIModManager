@@ -42,7 +42,6 @@ pub(super) fn run(s: &mut Shell, cx: &mut Context<Shell>) {
                     s.mods.moves.failed(&mut manager, *failure);
                     if running {
                         s.app.game.set_game_running(true);
-                        s.installation.manager.set_running(true);
                     } else {
                         // The engine preserves successful moves on partial failure.
                         s.refresh(cx);

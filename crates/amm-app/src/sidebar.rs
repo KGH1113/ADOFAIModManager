@@ -3,20 +3,15 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
+use amm_domain::{
+    Action,
+    game::{self, launch::Status},
+};
 use gpui::{prelude::*, *};
 use std::time::Duration;
 
-#[derive(Default)]
-pub(crate) struct Launch {
-    pub popover: bool,
-    pub confirm: bool,
-    hovered: bool,
-}
-impl Launch {
-    pub fn dismiss(&mut self) {
-        self.popover = false;
-        self.confirm = false;
-    }
+fn dispatch(s: &mut Shell, action: game::Action, cx: &mut Context<Shell>) {
+    s.dispatch(Action::Game(action), cx);
 }
 
 impl Shell {
@@ -41,12 +36,7 @@ impl Shell {
             );
         }
         bar = bar.child(div().flex_1());
-        if self
-            .installation
-            .manager
-            .launch_button(self.locked())
-            .visible
-        {
+        if self.app.game.launch_button(self.locked()).visible {
             bar = bar.child(self.launch_button(cx));
         }
         bar.child(div().ml(u(8.)).mt(u(8.)).child(icon_button(
@@ -61,13 +51,22 @@ impl Shell {
         )))
     }
     fn launch_button(&self, cx: &mut Context<Self>) -> Div {
-        let status = self.launch_status();
+        let state = self.app.game.launch_status(self.locked());
+        // The note about a missing launch option keeps the button ready.
+        let status = match state {
+            Status::Ready | Status::NoOption => "ready",
+            Status::Steam => "steam",
+            Status::Starting => "starting",
+            Status::Running => "running",
+            Status::Busy => "busy",
+            Status::Locked => "locked",
+        };
         let ready = status == "ready";
         let running = status == "running";
         let locked = matches!(status, "busy" | "locked");
         let mut container = column().gap(u(8.));
-        if ready && self.option_warning() {
-            let title = self.t(if self.unknown() {
+        if ready && self.app.game.option_warning(self.locked()) {
+            let title = self.t(if self.app.game.option_unverified(self.locked()) {
                 "launch.button.note.unknownTitle"
             } else {
                 "launch.button.note.noOptionTitle"
@@ -87,10 +86,9 @@ impl Shell {
                     .child(icon("alert", 16., WARNING))
                     .child(div().flex_1().child(title))
                     .child(icon("right", 16., WARNING))
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        s.launch.popover = !s.launch.popover;
-                        cx.notify()
-                    })),
+                    .on_click(
+                        cx.listener(|s, _, _, cx| dispatch(s, game::Action::TogglePopover, cx)),
+                    ),
             );
         }
         let glyph = if running {
@@ -111,16 +109,10 @@ impl Shell {
             .bg(rgb(if locked { MUTED } else { PRIMARY }))
             .when_else(
                 glyph == "loading",
-                |e| {
-                    e.child(crate::pages::installation::spinner(
-                        "game-start",
-                        18.,
-                        PRIMARY_TEXT,
-                    ))
-                },
+                |e| e.child(crate::views::game::spinner("game-start", 18., PRIMARY_TEXT)),
                 |e| e.child(icon(glyph, 18., PRIMARY_TEXT)),
             );
-        if self.launch.hovered && ready {
+        if self.view.game.hovered && ready {
             circle = circle.child(
                 div()
                     .absolute()
@@ -142,7 +134,7 @@ impl Shell {
         } else {
             "launch.button.title"
         });
-        let subtitle = if self.installation.manager.launch.waiting_for_user() {
+        let subtitle = if self.app.game.launch.waiting_for_user() {
             self.t("launch.toast.failedHint")
         } else {
             self.t(&format!("launch.button.sub.{status}"))
@@ -179,23 +171,18 @@ impl Shell {
                     e.cursor_pointer()
                         .hover(|s| s.bg(rgb(0x272d23)))
                         .on_hover(cx.listener(|s, over, _, cx| {
-                            s.launch.hovered = *over;
+                            s.view.game.hovered = *over;
                             cx.notify()
                         }))
                         .on_click(cx.listener(|s, _, _, cx| {
-                            s.launch.popover = false;
-                            if s.option_warning() {
-                                s.launch.confirm = true;
-                                cx.notify()
-                            } else {
-                                s.start_launch(cx)
-                            }
+                            let locked = s.locked();
+                            dispatch(s, game::Action::PressLaunch { locked }, cx)
                         }))
                 }),
         )
     }
     pub(crate) fn launch_note(&self, cx: &mut Context<Self>) -> Div {
-        let (title, body) = if self.unknown() {
+        let (title, body) = if self.app.game.option_unverified(self.locked()) {
             (
                 "launch.button.note.unknownTitle",
                 "launch.button.note.unknownBody",
@@ -221,8 +208,7 @@ impl Shell {
                     || from_bottom < scale * 134.
                     || from_bottom > scale * 166.
                 {
-                    s.launch.popover = false;
-                    cx.notify();
+                    dispatch(s, game::Action::DismissPrompt, cx);
                 }
             }))
     }

@@ -1,12 +1,33 @@
 //! Steam 실행 요청과 1회 재전송. 모든 시간은 같은 시계의 밀리초 값이다.
-use crate::installation::{
-    LaunchState, Manager,
+use super::{
+    state::State,
     umm::{Kind, Phase},
 };
+use crate::engine::LaunchState;
 pub const LAUNCH_TIMEOUT_MS: u64 = 60_000;
 const MAX_PREPARATION_MS: u64 = 300_000;
 pub const STEAM_SETTLE_MS: u64 = 10_000;
 pub const STEAM_POLL_MS: u64 = 2_000;
+/// The part of Steam's console log that belongs to this launch. The engine side opens it when the
+/// launch starts, remembering where the file ended, and reads what came after.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LogWatch {
+    pub path: String,
+    pub offset: u64,
+}
+/// What the sidebar's launch button asks of the person: the note about a missing option, and the
+/// dialog that offers to add it first.
+#[derive(Debug, Default, Clone)]
+pub struct Prompt {
+    pub popover: bool,
+    pub confirm: bool,
+}
+impl Prompt {
+    pub fn dismiss(&mut self) {
+        self.popover = false;
+        self.confirm = false;
+    }
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SteamStage {
     Preparing,
@@ -29,19 +50,21 @@ pub struct Button {
     pub status: Status,
     pub unverified: bool,
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct GameLaunch {
     pub launching: Option<Attempt>,
     pub failed: bool,
     pub no_option_open: bool,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Attempt {
     pub steam: bool,
     pub at: u64,
     pub path: Option<String>,
     pub steam_at: Option<u64>,
     pub resent: bool,
+    /// Where Steam's log stood when this attempt started (Linux only).
+    pub watch: Option<LogWatch>,
     stage: Option<SteamStage>,
     waiting_since: Option<u64>,
     timer_start: u64,
@@ -54,9 +77,9 @@ pub enum Effect {
     FinalCheck,
     CheckBeforeResend,
 }
-impl Manager {
+impl State {
     pub fn launch_button(&self, locked: bool) -> Button {
-        let game = self.game.as_ref();
+        let game = self.installation.as_ref();
         let launch = game.and_then(|g| g.launch.as_ref());
         let visible = game.is_some_and(|g| g.installed) && launch.is_some_and(|l| l.steam_found);
         let needs = launch.is_some_and(|l| l.required) && !game.is_some_and(|g| g.patched());
@@ -71,7 +94,7 @@ impl Manager {
             } else {
                 Status::Steam
             }
-        } else if self.update.phase == Phase::Updating && self.update.kind == Kind::Update {
+        } else if self.umm.phase == Phase::Updating && self.umm.kind == Kind::Update {
             Status::Busy
         } else if locked {
             Status::Locked
@@ -106,6 +129,7 @@ impl GameLaunch {
             path: path.clone(),
             steam_at: None,
             resent: false,
+            watch: None,
             stage: None,
             waiting_since: None,
             timer_start: now,
@@ -196,5 +220,26 @@ impl GameLaunch {
             _ => {}
         }
         None
+    }
+}
+impl State {
+    /// A launch is on its way: the running check before it, or the attempt itself.
+    pub fn launch_pending(&self) -> bool {
+        self.launch_check || self.launch.launching.is_some()
+    }
+    /// What the sidebar shows. A running check counts as starting.
+    pub fn launch_status(&self, locked: bool) -> Status {
+        if self.launch_check {
+            return Status::Starting;
+        }
+        self.launch_button(locked).status
+    }
+    /// The sidebar warns that Steam has no launch option for the game.
+    pub fn option_warning(&self, locked: bool) -> bool {
+        self.launch_button(locked).status == Status::NoOption
+    }
+    /// The launch option could not be checked, as opposed to being absent.
+    pub fn option_unverified(&self, locked: bool) -> bool {
+        self.launch_button(locked).unverified
     }
 }

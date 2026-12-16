@@ -49,7 +49,6 @@ pub(super) fn message(f: &Failure) -> String {
 pub(super) fn fail(s: &mut Shell, error: String) {
     if error == "game_running" {
         s.app.game.set_game_running(true);
-        s.installation.manager.set_running(true);
     }
     if error != "cancelled" {
         s.mods.error = Some(error);
