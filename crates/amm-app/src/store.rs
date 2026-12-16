@@ -8,6 +8,12 @@
 //!      ▲                                                               │
 //!      └── sink(Action) ◀── amm_effects::run (tokio) ◀─────────────────┘
 //! ```
+//!
+//! Cancellation is not here yet, because no migrated feature needs it: a result that nobody
+//! waits for any more (a log read of a game that is no longer selected, a status read that an
+//! install replaced) is dropped by `update`. The first feature that must stop work (downloads)
+//! adds a task table keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })`
+//! arm to `run` that aborts the entry. A preview scene never reaches `amm_effects::run`.
 use crate::{platform, shell::Shell};
 use amm_domain::{Action, Effect, Env, game, logs};
 use amm_effects::Sink;
