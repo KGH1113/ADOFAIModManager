@@ -171,6 +171,6 @@ pub(super) fn check_updates(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 async fn fetch_catalog() -> Result<Vec<CatalogMod>, String> {
-    let raw = amm_effects::downloads::catalog().await?;
+    let raw = amm_effects::net::downloads::catalog().await?;
     catalog::parse_list(raw).map_err(|e| e.to_string())
 }

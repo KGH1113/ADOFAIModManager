@@ -49,7 +49,7 @@ fn package() -> Package {
         installed,
         appimage,
         recommended: appimage
-            .then(amm_effects::linux_package::recommended)
+            .then(amm_effects::os::linux_package::recommended)
             .flatten(),
     }
 }

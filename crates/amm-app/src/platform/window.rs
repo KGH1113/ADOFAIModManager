@@ -1,5 +1,5 @@
 //! GPUI takes logical sizes. Use native work areas when the platform reports one.
-use amm_effects::window_sizing::{LogicalSize, Sizing, sizing};
+use amm_domain::ui::window_sizing::{LogicalSize, Sizing, sizing};
 use gpui::{
     App, Bounds, Pixels, Size, TitlebarOptions, Window, WindowBounds, WindowOptions, px, size,
 };

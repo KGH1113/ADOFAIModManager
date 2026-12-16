@@ -34,14 +34,14 @@ pub async fn choose_archive() -> Option<PathBuf> {
         .map(|file| file.path().to_path_buf())
 }
 pub fn open_external(cx: &App, url: &str) -> Result<(), String> {
-    let url = amm_effects::downloads::https_url(url)?;
+    let url = amm_effects::net::downloads::https_url(url)?;
     cx.open_url(url.as_str());
     Ok(())
 }
 pub fn open_system(cx: &App, target: &str, game_path: Option<&str>) -> Result<(), String> {
-    let url = amm_effects::system_link(target).ok_or("Unknown system link.")?;
+    let url = amm_effects::os::links::system_link(target).ok_or("Unknown system link.")?;
     if cfg!(target_os = "linux")
-        && let Some(args) = amm_effects::flatpak_steam_args(url, game_path)
+        && let Some(args) = amm_effects::os::steam::flatpak_steam_args(url, game_path)
     {
         let mut child = Command::new("flatpak")
             .args(args)

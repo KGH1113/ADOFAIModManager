@@ -8,6 +8,7 @@ pub mod onboarding;
 pub mod operations;
 mod schema;
 pub mod settings;
+pub mod ui;
 
 /// 엔진과 UI에서 사용하는 운영체제 구분.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

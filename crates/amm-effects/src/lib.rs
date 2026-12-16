@@ -1,14 +1,10 @@
-pub mod downloads;
-pub mod element_note;
 pub mod engine;
-#[cfg(any(target_os = "linux", test))]
-pub mod linux_package;
+pub mod net;
 pub mod os;
 pub mod storage;
-pub mod window_sizing;
 
-use downloads::Downloads;
 use engine::{Action, EngineRequest};
+use net::downloads::{self, Downloads};
 use std::sync::Arc;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 use tokio_util::sync::CancellationToken;
@@ -118,44 +114,6 @@ pub async fn engine_request_elevated(
     }
 }
 
-/// The settings pages and Steam action that error guidance links to. The app can only
-/// name one of these targets; it never passes a URL of its own.
-pub fn system_link(target: &str) -> Option<&'static str> {
-    match target {
-        "steam_verify" => Some("steam://validate/977950"),
-        // Steam saves its launch options when it quits, so AMM closes it before writing them.
-        "steam_exit" => Some("steam://exit"),
-        "steam_open" => Some("steam://open/main"),
-        // Starting the game through Steam applies the launch option UnityDoorstop needs.
-        "steam_run" => Some("steam://rungameid/977950"),
-        "windows_threat" => Some("windowsdefender://threat"),
-        "windows_security" => Some("windowsdefender://allowappthroughfolder"),
-        "app_management" => {
-            Some("x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles")
-        }
-        _ => None,
-    }
-}
-
-const FLATPAK_STEAM: &str = "com.valvesoftware.Steam";
-
-/// The `flatpak` arguments for a Steam action on a game that Flatpak Steam owns. The desktop's
-/// steam:// handler may belong to a native Steam on the same computer, which would quit, start
-/// or launch the wrong client. Steam takes the link as an argument and passes it to the running
-/// client; quitting uses its own -shutdown flag.
-pub fn flatpak_steam_args(url: &str, game_path: Option<&str>) -> Option<[String; 3]> {
-    let path = game_path?;
-    if !url.starts_with("steam://") || !path.contains(&format!("/.var/app/{FLATPAK_STEAM}/")) {
-        return None;
-    }
-    let action = if url == "steam://exit" {
-        "-shutdown"
-    } else {
-        url
-    };
-    Some(["run".into(), FLATPAK_STEAM.into(), action.into()])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,53 +164,5 @@ mod tests {
                 .await
                 .is_err()
         );
-    }
-
-    #[test]
-    fn opens_only_the_named_system_links() {
-        assert_eq!(system_link("steam_verify"), Some("steam://validate/977950"));
-        assert_eq!(
-            system_link("windows_security"),
-            Some("windowsdefender://allowappthroughfolder")
-        );
-        assert!(
-            system_link("app_management")
-                .unwrap()
-                .ends_with("?Privacy_AppBundles")
-        );
-        assert_eq!(system_link("steam_exit"), Some("steam://exit"));
-        assert_eq!(system_link("steam_run"), Some("steam://rungameid/977950"));
-        assert!(system_link("https://example.com").is_none());
-        assert!(system_link("file:///etc/hosts").is_none());
-    }
-
-    #[test]
-    fn sends_steam_actions_for_flatpak_games_to_flatpak_steam() {
-        let game = "/home/p/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/A Dance of Fire and Ice";
-        assert_eq!(
-            flatpak_steam_args("steam://exit", Some(game)),
-            Some([
-                "run".into(),
-                "com.valvesoftware.Steam".into(),
-                "-shutdown".into()
-            ])
-        );
-        assert_eq!(
-            flatpak_steam_args("steam://rungameid/977950", Some(game)),
-            Some([
-                "run".into(),
-                "com.valvesoftware.Steam".into(),
-                "steam://rungameid/977950".into()
-            ])
-        );
-        assert!(
-            flatpak_steam_args(
-                "steam://exit",
-                Some("/home/p/.steam/steam/steamapps/common/A Dance of Fire and Ice")
-            )
-            .is_none()
-        );
-        assert!(flatpak_steam_args("steam://exit", None).is_none());
-        assert!(flatpak_steam_args("windowsdefender://threat", Some(game)).is_none());
     }
 }
