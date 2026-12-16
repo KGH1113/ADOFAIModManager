@@ -1,4 +1,4 @@
-use amm_models::engine::*;
+use amm_domain::engine::*;
 use serde_json::json;
 #[test]
 fn validates_untrusted_engine_responses_and_treats_missing_games_as_a_setup_state() {
@@ -93,7 +93,7 @@ fn gateway_distinguishes_schema_payload_and_engine_failure() {
     let response = json!({"ok":false,"detected":false,"errorCode":"access_denied"});
     assert!(parse_for("status", response.clone(), 0).is_ok());
     assert!(
-        matches!(parse_for("install",response,2),Err(ResponseError::Failed(f)) if f.at_ms==2&&f.code==amm_models::installation::Code::AccessDenied)
+        matches!(parse_for("install",response,2),Err(ResponseError::Failed(f)) if f.at_ms==2&&f.code==amm_domain::installation::Code::AccessDenied)
     );
     assert!(matches!(
         parse_for("status", json!({}), 0),

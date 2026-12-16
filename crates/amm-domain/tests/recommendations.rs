@@ -1,5 +1,5 @@
 use Key::*;
-use amm_models::{
+use amm_domain::{
     catalog::{self, CatalogMod},
     engine::{self, Inspection, InstalledMod},
     installation::{Installation, Manager},
@@ -440,7 +440,7 @@ fn session_state_does_not_cross_game_paths_or_skip_a_failed_configuration_in_a_b
 
 #[test]
 fn offers_element_only_on_supported_platforms_unless_already_installed() {
-    use amm_models::{Platform::*, onboarding::recommendations::ElementAction::*};
+    use amm_domain::{Platform::*, onboarding::recommendations::ElementAction::*};
     let mut r = Run::default();
     assert_eq!(
         r.flow.element_action(r.game(), Linux, false),

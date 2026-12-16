@@ -10,7 +10,7 @@ test-updates = ["amm-update/test-updates"]
 [dependencies]
 amm-core = { path = "../amm-core" }
 amm-update = { path = "../amm-update" }
-amm-models = { path = "../amm-models" }
+amm-domain = { path = "../amm-domain" }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }

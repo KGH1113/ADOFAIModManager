@@ -4,7 +4,7 @@ use super::{
     preview::mock_snapshot,
 };
 use amm_core::engine::{Action as EngineAction, EngineRequest};
-use amm_models::{
+use amm_domain::{
     Page, Platform,
     installation::{
         Action, Code, Command, Failure, Installation, Manager, Operation, WriteOption,

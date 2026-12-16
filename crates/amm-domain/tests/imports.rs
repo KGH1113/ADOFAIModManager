@@ -1,4 +1,4 @@
-use amm_models::{
+use amm_domain::{
     Page, Platform, catalog, engine,
     installation::{failure::Action as Fix, *},
     mods::{
@@ -290,8 +290,8 @@ fn game_log_defaults_and_query_policy() {
     let l = GameLog::from(engine::parse(json!({"ok":true,"detected":true})).unwrap());
     assert!(!l.exists && l.text.is_empty() && l.path.is_none());
     assert!(
-        amm_models::page_active(true, false, false)
-            && !amm_models::page_active(true, false, true)
-            && !amm_models::page_active(false, true, false)
+        amm_domain::page_active(true, false, false)
+            && !amm_domain::page_active(true, false, true)
+            && !amm_domain::page_active(false, true, false)
     );
 }

@@ -1,6 +1,6 @@
 use super::*;
 use amm_core::engine::EngineRequest;
-use amm_models::{
+use amm_domain::{
     catalog,
     engine::{EngineResponse, ResponseError, parse_for},
     installation::{Code, Command, Failure, Operation},

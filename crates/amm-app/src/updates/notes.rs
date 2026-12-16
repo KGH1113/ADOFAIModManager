@@ -71,7 +71,7 @@ fn parse(source: &str) -> Notes {
             Event::End(TagEnd::Strikethrough) => style.strike = false,
             Event::Start(Tag::CodeBlock(_)) => style.code = true,
             Event::Start(Tag::Link { dest_url, .. }) => {
-                style.link = amm_models::catalog::secure_url(Some(&dest_url));
+                style.link = amm_domain::catalog::secure_url(Some(&dest_url));
             }
             Event::End(TagEnd::Link) => style.link = None,
             Event::Start(Tag::List(start)) => lists.push(start),

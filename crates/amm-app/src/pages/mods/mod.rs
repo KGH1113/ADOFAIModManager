@@ -16,7 +16,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::{
+use amm_domain::{
     catalog::CatalogMod,
     engine::InstalledMod,
     installation::{Installation, Manager},
@@ -99,7 +99,7 @@ impl State {
             return;
         }
         self.snapshot.clone_from(status);
-        let game = amm_models::engine::parse(status.clone())
+        let game = amm_domain::engine::parse(status.clone())
             .ok()
             .map(Installation::from);
         if self.game.as_ref().and_then(|g| g.game_path.as_ref())

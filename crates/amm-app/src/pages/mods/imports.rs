@@ -1,5 +1,5 @@
 use super::{actions::*, *};
-use amm_models::mods::imports::Effect;
+use amm_domain::mods::imports::Effect;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 fn next_id() -> String {

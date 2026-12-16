@@ -3,7 +3,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::{
+use amm_domain::{
     Platform,
     installation::{
         Action, SteamAccount, keeps_own_options, manual_reason_key,

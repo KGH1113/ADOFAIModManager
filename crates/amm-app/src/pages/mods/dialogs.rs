@@ -1,5 +1,5 @@
 use super::*;
-use amm_models::operations::Operations;
+use amm_domain::operations::Operations;
 
 pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
     if let Some(error) = &s.mods.error {

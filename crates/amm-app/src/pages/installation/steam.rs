@@ -1,5 +1,5 @@
 //! Optional Linux launch progress. The engine remains authoritative for running state.
-use amm_models::installation::launch::SteamStage;
+use amm_domain::installation::launch::SteamStage;
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},

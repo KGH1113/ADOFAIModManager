@@ -1,4 +1,4 @@
-//! The onboarding state machine lives in amm-models. Only transient UI and
+//! The onboarding state machine lives in amm-domain. Only transient UI and
 //! in-flight work live here. Nothing on the first-run path writes to a game
 //! until a player explicitly requests installation or saves a binding.
 mod alpha;
@@ -24,7 +24,7 @@ use crate::{
     ui::{theme::*, *},
 };
 use amm_core::settings::LANGS;
-use amm_models::{
+use amm_domain::{
     Platform,
     installation::Installation,
     onboarding::{self as model, Event, Recommendation as Mod, Route, Step},
@@ -180,7 +180,7 @@ fn platform(_shell: &Shell) -> Platform {
 
 fn game(s: &Shell) -> Installation {
     s.installation.manager.game.clone().unwrap_or_else(|| {
-        amm_models::engine::parse(serde_json::json!({"ok":false,"detected":false}))
+        amm_domain::engine::parse(serde_json::json!({"ok":false,"detected":false}))
             .expect("empty installation")
             .into()
     })

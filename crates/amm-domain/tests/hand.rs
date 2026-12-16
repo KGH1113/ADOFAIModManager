@@ -1,4 +1,4 @@
-use amm_models::onboarding::hand::*;
+use amm_domain::onboarding::hand::*;
 fn dist(a: Vector, b: Vector) -> f64 {
     a.iter()
         .zip(b)

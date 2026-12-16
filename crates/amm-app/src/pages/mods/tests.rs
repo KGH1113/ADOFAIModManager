@@ -3,7 +3,7 @@ use super::{
     actions::{checked, message},
 };
 use amm_core::engine::{Action, EngineRequest};
-use amm_models::{
+use amm_domain::{
     catalog,
     engine::Inspection,
     installation::{Code, failure::FileState},
@@ -35,7 +35,7 @@ fn game(path: &str) -> Value {
     })
 }
 
-fn checked_update(state: &mut State) -> amm_models::installation::Manager {
+fn checked_update(state: &mut State) -> amm_domain::installation::Manager {
     state.sync_game(&game("/fixture"));
     state.set_catalog(
         catalog::parse_list(json!([

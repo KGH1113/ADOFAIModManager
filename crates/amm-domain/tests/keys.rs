@@ -1,5 +1,5 @@
 use KeyViewerStyle::*;
-use amm_models::{
+use amm_domain::{
     Platform::*,
     engine::parse,
     onboarding::{element, keys::*},

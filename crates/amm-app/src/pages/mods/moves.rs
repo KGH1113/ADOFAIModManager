@@ -1,5 +1,5 @@
 use super::*;
-use amm_models::{Platform, installation::Code, mods::app_mods::Phase};
+use amm_domain::{Platform, installation::Code, mods::app_mods::Phase};
 
 pub(super) fn open(s: &mut Shell, cx: &mut Context<Shell>) {
     if !s.locked() {

@@ -1,6 +1,6 @@
 //! Debug-only AMM_PREVIEW names match reference screenshot stems (40–43 and 60).
 use super::*;
-use amm_models::{
+use amm_domain::{
     catalog,
     engine::{AppModsMove, Inspection},
     mods::{
@@ -14,7 +14,7 @@ const GAME: &str = "/Preview/ADanceOfFireAndIce.app";
 
 /// The catalog's historical-release preview uses the same confirmation host.
 pub(super) fn catalog_confirmation(s: &mut Shell, item: &CatalogMod) {
-    use amm_models::onboarding::Recommendation;
+    use amm_domain::onboarding::Recommendation;
     let id = Recommendation::ALL
         .into_iter()
         .map(|r| r.info())

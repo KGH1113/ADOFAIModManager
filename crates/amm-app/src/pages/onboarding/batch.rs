@@ -5,7 +5,7 @@ use amm_core::{
     Runtime,
     engine::{Action, EngineRequest},
 };
-use amm_models::{catalog::CatalogMod, engine::EngineResponse, installation::Manager};
+use amm_domain::{catalog::CatalogMod, engine::EngineResponse, installation::Manager};
 use model::recommendations::{Effect, Flow};
 use std::{
     sync::{
@@ -46,8 +46,8 @@ pub(super) fn parse_reply(action: &str, raw: serde_json::Value) -> Result<Engine
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
-    amm_models::engine::parse_for(action, raw, now).map_err(|error| match error {
-        amm_models::engine::ResponseError::Failed(f)
+    amm_domain::engine::parse_for(action, raw, now).map_err(|error| match error {
+        amm_domain::engine::ResponseError::Failed(f)
             if !matches!(
                 code.as_str(),
                 "game_running" | "invalid_game" | "choose_game"
@@ -108,7 +108,7 @@ enum Reply {
     Game(Box<Installation>),
     Catalog(Vec<CatalogMod>),
     Download(String),
-    Inspect(amm_models::engine::Inspection),
+    Inspect(amm_domain::engine::Inspection),
     Changed(Box<Installation>, serde_json::Value),
     Configured,
     Cleaned,
@@ -118,7 +118,7 @@ async fn execute(runtime: Arc<Runtime>, effect: Effect) -> Result<Reply, String>
     match effect {
         Effect::Load(path) => req.game_path = Some(path),
         Effect::Catalog => {
-            return amm_models::catalog::parse_list(amm_core::downloads::catalog().await?)
+            return amm_domain::catalog::parse_list(amm_core::downloads::catalog().await?)
                 .map(Reply::Catalog)
                 .map_err(|e| e.to_string());
         }

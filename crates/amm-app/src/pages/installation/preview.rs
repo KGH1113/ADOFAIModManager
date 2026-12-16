@@ -1,7 +1,7 @@
 //! Debug preview effects are isolated from the engine and system link handlers.
 use super::flow::now;
 use crate::{pages::Page, shell::Shell};
-use amm_models::{
+use amm_domain::{
     Platform,
     installation::{
         Action, Failure, Installation,
@@ -48,7 +48,7 @@ fn failure(code: &str) -> Failure {
         "errorPath":format!("{managed}/{file}"), "rolledBack":true,
         "errorDetail":format!("UnauthorizedAccessException: Access to the path '{managed}/{file}' is denied."),
         "drive":"/","freeBytes":2200000,"requiredBytes":10300000});
-    Failure::engine(&amm_models::engine::parse(raw).unwrap(), at)
+    Failure::engine(&amm_domain::engine::parse(raw).unwrap(), at)
 }
 pub(super) fn mock_snapshot(name: &str) -> Value {
     if name.starts_with("20-") {
@@ -296,7 +296,7 @@ impl Shell {
                 self.status = raw.clone();
                 self.installation
                     .manager
-                    .umm_loaded(amm_models::engine::parse(raw).ok().map(Installation::from))
+                    .umm_loaded(amm_domain::engine::parse(raw).ok().map(Installation::from))
             }
             Effect::QuitSteam(_) => {
                 self.installation.manager.quit_sent(now());

@@ -13,7 +13,7 @@ name = "adofai-mod-manager"
 version = "0.3.2"
 dependencies = [
  "amm-core",
- "amm-models",
+ "amm-domain",
  "amm-update",
  "anyhow",
  "base64 0.22.1",
@@ -109,6 +109,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "amm-domain"
+version = "0.3.2"
+dependencies = [
+ "chrono",
+ "regex",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "amm-legacy"
 version = "0.3.2"
 dependencies = [
@@ -117,17 +128,6 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "amm-models"
-version = "0.3.2"
-dependencies = [
- "chrono",
- "regex",
- "serde",
- "serde_json",
- "url",
 ]
 
 [[package]]

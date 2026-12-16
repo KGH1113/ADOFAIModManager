@@ -22,7 +22,7 @@ pub(super) fn watch(s: &mut Shell, cx: &mut Context<Shell>) {
     s.onboarding.alpha.poll = Some(cx.spawn(async move |this, cx| {
         loop {
             Timer::after(Duration::from_millis(
-                amm_models::installation::ALPHA_POLL_MS,
+                amm_domain::installation::ALPHA_POLL_MS,
             ))
             .await;
             if this.update(cx, check).is_err() {

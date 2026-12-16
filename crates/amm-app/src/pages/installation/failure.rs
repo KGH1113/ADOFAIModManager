@@ -8,7 +8,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::{
+use amm_domain::{
     Platform,
     installation::{
         Code, Failure,

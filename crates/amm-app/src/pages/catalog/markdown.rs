@@ -3,7 +3,7 @@ use crate::{
     platform,
     ui::{column, theme::*},
 };
-use amm_models::catalog::secure_url;
+use amm_domain::catalog::secure_url;
 use gpui::{prelude::*, *};
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use regex::Regex;

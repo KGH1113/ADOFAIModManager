@@ -3,7 +3,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::installation::{
+use amm_domain::installation::{
     failure::short_version,
     umm::{Kind, Phase, Source, Step},
 };
@@ -15,7 +15,7 @@ impl Shell {
             key,
             cx.spawn(async move |this, cx| {
                 Timer::after(std::time::Duration::from_millis(
-                    amm_models::installation::umm::DONE_MS,
+                    amm_domain::installation::umm::DONE_MS,
                 ))
                 .await;
                 let _ = this.update(cx, |s, cx| {
@@ -30,10 +30,10 @@ impl Shell {
 fn toast_kind(s: &Shell) -> Option<Kind> {
     let m = &s.installation.manager;
     let page = match s.page {
-        Page::Installation => amm_models::Page::Install,
-        Page::Catalog => amm_models::Page::Catalog,
-        Page::Mods => amm_models::Page::Mods,
-        Page::Logs => amm_models::Page::Logs,
+        Page::Installation => amm_domain::Page::Install,
+        Page::Catalog => amm_domain::Page::Catalog,
+        Page::Mods => amm_domain::Page::Mods,
+        Page::Logs => amm_domain::Page::Logs,
     };
     m.update.toast(m.game.as_ref()?, page, s.onboarding_open)
 }

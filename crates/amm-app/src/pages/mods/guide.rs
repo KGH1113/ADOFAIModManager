@@ -1,7 +1,7 @@
 //! The move guide uses the model's UMM recovery steps with the _move translations.
 use super::{dialogs::*, *};
 use crate::platform;
-use amm_models::{
+use amm_domain::{
     Platform,
     installation::{
         Failure,

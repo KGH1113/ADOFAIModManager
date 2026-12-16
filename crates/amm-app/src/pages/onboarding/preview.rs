@@ -1,7 +1,7 @@
 //! AMM_PREVIEW=launch AMM_ONBOARDING=12-jrp-16k. Scenario names mirror the
 //! reference matrix. All changes, including retries, live only in memory.
 use super::*;
-use amm_models::installation::umm::{Kind, Source};
+use amm_domain::installation::umm::{Kind, Source};
 use model::{
     intro::{Control, Mode, Navigation},
     keys::{KeyBindings, KeyEditor, KeyViewerStyle as Style},

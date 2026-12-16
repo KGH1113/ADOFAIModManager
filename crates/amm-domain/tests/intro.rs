@@ -1,5 +1,5 @@
 use Navigation::*;
-use amm_models::onboarding::{intro::*, keys::shortcut_pressed};
+use amm_domain::onboarding::{intro::*, keys::shortcut_pressed};
 fn at(n: usize) -> Intro {
     let mut intro = Intro::default();
     for _ in 0..n {

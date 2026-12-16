@@ -1,6 +1,6 @@
 //! Debug-only fixtures matching the native screenshot matrix in screens.md.
 use super::*;
-use amm_models::onboarding::Recommendation;
+use amm_domain::onboarding::Recommendation;
 use serde_json::json;
 const VERSIONS: [&str; 11] = [
     "1.0.0.45 beta45",

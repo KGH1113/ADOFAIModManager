@@ -1,4 +1,4 @@
-use amm_models::onboarding::{
+use amm_domain::onboarding::{
     Event::*, Recommendation as Mod, Route as R, State, Step, Step::*, alpha::*,
 };
 fn at(step: Step) -> State {
@@ -7,7 +7,7 @@ fn at(step: Step) -> State {
         ..Default::default()
     }
 }
-fn walk(s: State, e: &[amm_models::onboarding::Event]) -> State {
+fn walk(s: State, e: &[amm_domain::onboarding::Event]) -> State {
     e.iter().fold(s, |s, &e| s.transition(e, false, true))
 }
 fn visit(mut s: State) -> Vec<Step> {
@@ -175,7 +175,7 @@ fn installs_element_alone_on_the_all_in_one_route_and_leaves_the_effect_remover_
         walk(at(Route), &[Choose(R::Element), Next]).step,
         ElementKeys
     );
-    use amm_models::{
+    use amm_domain::{
         Platform,
         onboarding::{
             element::SavedKeys,
@@ -219,8 +219,8 @@ fn installs_element_alone_on_the_all_in_one_route_and_leaves_the_effect_remover_
 }
 #[test]
 fn offers_to_continue_without_alpha_until_a_completed_alpha_update_is_detected() {
-    let mut g = amm_models::installation::Installation::from(
-        amm_models::engine::parse(serde_json::json!({"ok":true,"detected":true})).unwrap(),
+    let mut g = amm_domain::installation::Installation::from(
+        amm_domain::engine::parse(serde_json::json!({"ok":true,"detected":true})).unwrap(),
     );
     assert!(!ready(Some(&g), false));
     g.alpha_installed = true;

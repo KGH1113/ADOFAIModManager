@@ -1,6 +1,6 @@
 use super::*;
 use crate::pages::installation;
-use amm_models::installation::{
+use amm_domain::installation::{
     LaunchState, manual_reason_key,
     umm::{Dialog, Kind, Phase, Source, Step as InstallStep, UmmUpdate},
 };

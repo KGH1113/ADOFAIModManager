@@ -1,6 +1,6 @@
 use super::flow::{now, running};
 use crate::{platform, shell::Shell};
-use amm_models::installation::launch::{Effect, Status, SteamStage};
+use amm_domain::installation::launch::{Effect, Status, SteamStage};
 use gpui::Context;
 use serde_json::json;
 

@@ -1,4 +1,4 @@
-use amm_models::{catalog::*, engine::InstalledMod, mods::*};
+use amm_domain::{catalog::*, engine::InstalledMod, mods::*};
 use serde_json::json;
 use std::cmp::Ordering::*;
 fn remote(id: &str, name: &str, v: &str) -> CatalogMod {

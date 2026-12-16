@@ -3,7 +3,7 @@ use amm_core::{
     Runtime,
     engine::{self, EngineRequest},
 };
-use amm_models::{
+use amm_domain::{
     Platform,
     engine::{ResponseError, parse_for},
     installation::{

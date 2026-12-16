@@ -15,7 +15,7 @@ pub use toast::has_status;
 pub(crate) use toast::status_bar;
 
 use crate::shell::Shell;
-use amm_models::{
+use amm_domain::{
     Platform,
     installation::{
         Account, Action, Manager,
@@ -108,7 +108,7 @@ impl Shell {
     pub(crate) fn sync_installation(&mut self) {
         let state = &mut self.installation;
         let manager = &mut state.manager;
-        let game = amm_models::engine::parse(self.status.clone())
+        let game = amm_domain::engine::parse(self.status.clone())
             .ok()
             .map(Into::into);
         let old = manager.game.take();
@@ -157,7 +157,7 @@ impl Shell {
         } else if state.done_timer.is_none() && window.is_window_active() && !self.preview {
             state.done_timer = Some(cx.spawn(async move |this, cx| {
                 gpui::Timer::after(Duration::from_millis(
-                    amm_models::installation::umm::DONE_MS,
+                    amm_domain::installation::umm::DONE_MS,
                 ))
                 .await;
                 let _ = this.update(cx, |s, cx| {

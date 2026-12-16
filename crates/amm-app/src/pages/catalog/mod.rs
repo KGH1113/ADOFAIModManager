@@ -11,7 +11,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::{
+use amm_domain::{
     catalog::{self, Browser, CatalogMod, Detail, QUERY},
     engine::InstalledMod,
     mods,

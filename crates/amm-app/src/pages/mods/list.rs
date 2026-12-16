@@ -1,6 +1,6 @@
 use super::*;
 use crate::platform;
-use amm_models::mods::{Update, updates};
+use amm_domain::mods::{Update, updates};
 use std::{collections::HashMap, path::Path};
 
 /// Keep only the row text key and an optional actionable release. Matching a
@@ -472,7 +472,7 @@ pub(super) fn initial(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::State;
-    use amm_models::catalog;
+    use amm_domain::catalog;
     use serde_json::json;
 
     #[test]

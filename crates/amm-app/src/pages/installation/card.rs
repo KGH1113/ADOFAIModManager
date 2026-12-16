@@ -3,7 +3,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::installation::{
+use amm_domain::installation::{
     Action, Installation,
     failure::short_version,
     overview::RowAction,

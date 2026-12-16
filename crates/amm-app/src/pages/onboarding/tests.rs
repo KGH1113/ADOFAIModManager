@@ -2,7 +2,7 @@ use super::{
     Event, Installation, Mod, Platform, Route, Step, batch, first_run, install, model, present,
 };
 use amm_core::settings::Settings;
-use amm_models::installation::{
+use amm_domain::installation::{
     Manager,
     umm::{Kind, Step as InstallStep, UmmUpdate},
 };

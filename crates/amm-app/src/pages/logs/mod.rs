@@ -3,7 +3,7 @@ use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_models::mods::{GameLog, LogSource};
+use amm_domain::mods::{GameLog, LogSource};
 use gpui::{prelude::*, *};
 use std::{path::Path, time::Duration};
 
@@ -55,7 +55,7 @@ fn selected_path(s: &Shell) -> Option<&str> {
 async fn read(backend: &amm_core::Runtime, query: serde_json::Value) -> Result<GameLog, String> {
     let request = serde_json::from_value(query).map_err(|e| e.to_string())?;
     let response = amm_core::engine_request(backend, request).await?;
-    let data = amm_models::engine::parse(response).map_err(|e| e.to_string())?;
+    let data = amm_domain::engine::parse(response).map_err(|e| e.to_string())?;
     if !data.ok {
         return Err(data
             .error_code

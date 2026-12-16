@@ -21,15 +21,15 @@ pub(crate) async fn existing_installation() -> bool {
 }
 
 fn has_umm(response: Value) -> bool {
-    amm_models::engine::parse(response).is_ok_and(|status| {
+    amm_domain::engine::parse(response).is_ok_and(|status| {
         status.ok
             && status.detected
-            && amm_models::installation::Installation::from(status).installed
+            && amm_domain::installation::Installation::from(status).installed
     })
 }
 
 async fn status(runtime: Arc<Runtime>, prefs: Settings) -> Result<Value, String> {
-    let mut retries = amm_models::installation::STATUS_QUERY.retries;
+    let mut retries = amm_domain::installation::STATUS_QUERY.retries;
     loop {
         match load_status(&runtime, &prefs).await {
             Err(_) if retries > 0 => retries -= 1,
