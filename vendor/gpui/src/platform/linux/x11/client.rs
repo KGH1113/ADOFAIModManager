@@ -1608,6 +1608,11 @@ impl LinuxClient for X11Client {
             return;
         };
 
+        // Synchronous XCB replies during window creation can also read
+        // MapNotify and Expose into XCB's queue. In that case the socket
+        // is no longer readable, and the refresh timer has not started yet.
+        let connection = self.0.borrow().xcb_connection.clone();
+        self.process_x11_events(&connection).log_err();
         event_loop.run(None, &mut self.clone(), |_| {}).log_err();
     }
 
