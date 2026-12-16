@@ -35,8 +35,12 @@ fn game(path: &str) -> Value {
     })
 }
 
+fn typed(value: Value) -> Option<amm_domain::engine::EngineResponse> {
+    amm_domain::engine::parse(value).ok()
+}
+
 fn checked_update(state: &mut State) -> amm_domain::installation::Manager {
-    state.sync_game(&game("/fixture"));
+    state.sync_game(&typed(game("/fixture")));
     state.set_catalog(
         catalog::parse_list(json!([
             {"id":1,"slug":"jrp","name":"JipperResourcePack","version":"2.0"}
@@ -86,7 +90,7 @@ fn game_changes_clear_unrelated_move_and_remove_prompts_but_retain_inspected_tar
     assert!(state.modal());
     state.removing = Some(state.installed()[0].clone());
     state.moves.confirm_open = true;
-    state.sync_game(&game("/selected-later"));
+    state.sync_game(&typed(game("/selected-later")));
     assert!(state.removing.is_none() && !state.moves.confirm_open);
     let Some(Effect::Install(args)) = state.imports.confirm(&mut state.manager()) else {
         panic!("expected installation")

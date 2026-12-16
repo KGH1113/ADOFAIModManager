@@ -32,7 +32,7 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
     }
     if let Some(p) = &s.mods.imports.pending {
         let info = &p.inspection;
-        let description = if s.status["gameRunning"] == true {
+        let description = if s.app.game.game_running() {
             "error.game_running"
         } else if info.already_installed {
             "mods.replaceHint"
@@ -68,7 +68,7 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
             ButtonSize::Normal,
             None,
             s.t("common.install"),
-            s.busy.is_none() && s.status["gameRunning"] != true,
+            s.busy.is_none() && !s.app.game.game_running(),
             cx.listener(|s, _, _, cx| imports::confirm(s, cx)),
         );
         return Some(panel(
@@ -84,7 +84,7 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
         ));
     }
     if let Some(item) = &s.mods.removing {
-        let hint = if s.status["gameRunning"] == true {
+        let hint = if s.app.game.game_running() {
             s.t("error.game_running")
         } else {
             s.locale.format("mods.removeHint", &[("name", &item.name)])

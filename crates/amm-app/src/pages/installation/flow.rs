@@ -1,7 +1,7 @@
 use crate::{platform, shell::Shell};
 use amm_domain::{
     Platform,
-    engine::{ResponseError, parse_for},
+    engine::{EngineResponse, ResponseError, parse_for},
     installation::{
         Action, Code, Command, Failure, Installation, Operation,
         umm::{Dialog, Effect, Kind, STEAM_CHECK_MS, STEAM_POLL_MS, Source},
@@ -12,7 +12,7 @@ use amm_effects::{
     engine::{self, EngineRequest},
 };
 use gpui::Context;
-use serde_json::{Value, json};
+use serde_json::Value;
 use std::{
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
@@ -44,9 +44,9 @@ async fn request(backend: Arc<Runtime>, value: Value, elevated: bool) -> Result<
 pub(super) fn decode(
     action: &str,
     result: Result<Value, String>,
-) -> Result<(Value, Installation), Box<Failure>> {
+) -> Result<(EngineResponse, Installation), Box<Failure>> {
     let raw = result.map_err(|e| Box::new(Failure::desktop(&e, timestamp())))?;
-    let dto = parse_for(action, raw.clone(), timestamp()).map_err(|err| match err {
+    let dto = parse_for(action, raw, timestamp()).map_err(|err| match err {
         ResponseError::Failed(f) => f,
         ResponseError::Schema(e) => Box::new(Failure::desktop(
             &format!("engine_invalid_response: {e}"),
@@ -57,7 +57,7 @@ pub(super) fn decode(
             timestamp(),
         )),
     })?;
-    Ok((raw, dto.into()))
+    Ok((dto.clone(), dto.into()))
 }
 
 pub(crate) async fn running() -> Result<(bool, bool), String> {
@@ -174,8 +174,8 @@ impl Shell {
         let Some(effect) = effect else {
             self.umm_release();
             let m = &mut self.installation.manager;
-            if m.game.as_ref().is_some_and(|g| g.game_running) && self.status.is_object() {
-                self.status["gameRunning"] = json!(true);
+            if m.game.as_ref().is_some_and(|g| g.game_running) {
+                self.app.game.set_game_running(true);
             }
             if let Some(key) = m.operations.notice.take() {
                 self.umm_notice(key, cx);
@@ -208,9 +208,7 @@ impl Shell {
                             .ok()
                             .filter(|(_, g)| g.detected && g.game_path.as_deref() == s.game_path())
                             .map(|(raw, g)| {
-                                s.status_task = None;
-                                s.status_error = None;
-                                s.status = raw;
+                                s.app.game.replace(raw);
                                 g
                             });
                         let next = s.installation.manager.umm_loaded(loaded);
@@ -235,7 +233,7 @@ impl Shell {
                     .label()
                     .unwrap_or("operation.busy");
                 self.umm_release();
-                if self.status["gameRunning"] == true {
+                if self.app.game.game_running() {
                     self.umm_finished(Err("game_running".into()), cx);
                 } else if !self.operate(
                     label,
@@ -272,10 +270,16 @@ impl Shell {
         } else {
             "install"
         };
-        let game = decode(action, result).map(|(raw, g)| {
-            self.status_task = None;
-            self.status_error = None;
-            self.status = raw;
+        self.umm_decoded(decode(action, result), cx);
+    }
+
+    pub(super) fn umm_decoded(
+        &mut self,
+        decoded: Result<(EngineResponse, Installation), Box<Failure>>,
+        cx: &mut Context<Self>,
+    ) {
+        let game = decoded.map(|(raw, g)| {
+            self.app.game.replace(raw);
             g
         });
         let next = self.installation.manager.umm_result(game);
@@ -374,25 +378,31 @@ impl Shell {
         } else {
             "remove"
         };
+        self.change_decoded(decode(action, result), cx);
+    }
+
+    pub(super) fn change_decoded(
+        &mut self,
+        decoded: Result<(EngineResponse, Installation), Box<Failure>>,
+        cx: &mut Context<Self>,
+    ) {
         let m = &mut self.installation.manager;
-        match decode(action, result) {
+        match decoded {
             Ok((mut raw, game)) => {
-                if game.launch.is_none() && self.status["launch"].is_object() {
-                    raw["launch"] = self.status["launch"].clone();
+                if game.launch.is_none() && self.app.game.launch().is_some() {
+                    raw.launch = self.app.game.launch().cloned();
                 }
                 m.mutation_result(game, true);
                 m.update.completed = None;
                 m.update.restore_inexact = false;
-                self.status_task = None;
-                self.status_error = None;
-                self.status = raw;
+                self.app.game.replace(raw);
                 self.umm_effect(None, cx);
             }
             Err(f) => {
                 m.operations.finish(Some(f.message));
                 if f.code == Code::GameRunning {
                     m.set_running(true);
-                    self.status["gameRunning"] = json!(true);
+                    self.app.game.set_game_running(true);
                 }
                 let key = m.operations.error_key().unwrap_or("operation.failed");
                 self.notify_user(key, "operation.retry", cx);

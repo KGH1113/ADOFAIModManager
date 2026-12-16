@@ -212,7 +212,7 @@ fn confirm(s: &Shell, action: Action, cx: &mut Context<Shell>) -> Div {
                 } else {
                     "UMM 제거"
                 }),
-                !s.installation_locked() && s.status["gameRunning"] != true,
+                !s.installation_locked() && !s.app.game.game_running(),
                 cx.listener(|s, _, _, cx| s.confirm_change(cx)),
             )),
     }
@@ -506,7 +506,7 @@ fn quit(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t(key),
-                !s.installation_locked() && s.status["gameRunning"] != true,
+                !s.installation_locked() && !s.app.game.game_running(),
                 cx.listener(|s, _, _, cx| s.umm_answer(Answer::Quit, cx)),
             )),
     }

@@ -1,6 +1,7 @@
 //! Debug preview effects are isolated from the engine and system link handlers.
 use super::flow::now;
 use crate::{pages::Page, shell::Shell};
+use amm_domain::engine::{InjectionMethod, LaunchOptionResult, LaunchState};
 use amm_domain::{
     Platform,
     installation::{
@@ -151,15 +152,15 @@ pub(super) fn mock_snapshot(name: &str) -> Value {
 
 impl Shell {
     pub(crate) fn preview_installation(&mut self, cx: &mut Context<Self>) {
-        if !self.status.is_null() {
-            self.status_error = None;
+        if self.app.game.loaded() {
+            self.app.game.status_error = None;
             return;
         }
         let key = scene();
         let name = key.as_str();
-        self.installation_status(mock_snapshot(name));
+        self.installation_status(amm_domain::engine::parse(mock_snapshot(name)).unwrap());
         if name == "20-load-error" {
-            self.status_error = Some("engine_timeout".into());
+            self.app.game.status_error = Some("engine_timeout".into());
         }
         if name == "27-complete" {
             self.umm_notice("operation.complete", cx);
@@ -284,42 +285,58 @@ impl Shell {
             Effect::CheckSteam => self
                 .installation
                 .manager
-                .steam_checked(self.status["launch"]["steamRunning"].as_bool()),
+                .steam_checked(self.app.game.launch().map(|l| l.steam_running)),
             Effect::Load(request) => {
-                let mut raw = self.status.clone();
-                if let Some(id) = request["accountId"].as_str() {
-                    raw["launch"]["accountAmbiguous"] = json!(false);
-                    raw["launch"]["selectedAccount"] = json!(id);
-                    raw["launch"]["reason"] = Value::Null;
-                    raw["launch"]["state"] = json!(if id == "2" { "set" } else { "missing" });
+                let mut raw = self.app.game.status.clone();
+                if let Some(id) = request["accountId"].as_str()
+                    && let Some(launch) = raw.as_mut().and_then(|r| r.launch.as_mut())
+                {
+                    launch.account_ambiguous = false;
+                    launch.selected_account = Some(id.into());
+                    launch.reason = None;
+                    launch.state = if id == "2" {
+                        LaunchState::Set
+                    } else {
+                        LaunchState::Missing
+                    };
                 }
-                self.status = raw.clone();
+                self.app.game.status = raw.clone();
                 self.installation
                     .manager
-                    .umm_loaded(amm_domain::engine::parse(raw).ok().map(Installation::from))
+                    .umm_loaded(raw.map(Installation::from))
             }
             Effect::QuitSteam(_) => {
                 self.installation.manager.quit_sent(now());
-                self.status["launch"]["steamRunning"] = json!(false);
+                self.app.game.set_steam_running(false);
                 self.installation.manager.quit_poll(Some(false), now())
             }
             Effect::Execute { request, .. } => {
-                let mut data = self.status.clone();
-                data["status"]["managerInstalled"] = json!(true);
-                data["status"]["doorstopInstalled"] = json!(true);
-                data["status"]["managerVersion"] = json!("0.34.2.0");
-                data["status"]["injectionMethod"] = json!("none");
-                data["ummUpdateAvailable"] = json!(false);
-                if request["launchOption"] == false {
-                    data["launchOptionResult"] = json!({"outcome":"skipped"});
-                } else if data["launch"]["reason"].is_string() {
-                    data["launchOptionResult"] =
-                        json!({"outcome":"manual","reason":data["launch"]["reason"]});
-                } else {
-                    data["launch"]["state"] = json!("set");
-                    data["launchOptionResult"] = json!({"outcome":"set"});
+                let Some(mut data) = self.app.game.status.clone() else {
+                    return;
+                };
+                if let Some(status) = data.status.as_mut() {
+                    status.manager_installed = Some(true);
+                    status.doorstop_installed = Some(true);
+                    status.manager_version = Some("0.34.2.0".into());
+                    status.injection_method = Some(InjectionMethod::None);
                 }
-                self.umm_finished(Ok(data), cx);
+                data.umm_update_available = false;
+                let reason = data.launch.as_ref().and_then(|l| l.reason.clone());
+                let (outcome, reason) = if request["launchOption"] == false {
+                    ("skipped", None)
+                } else if reason.is_some() {
+                    ("manual", reason)
+                } else {
+                    if let Some(launch) = data.launch.as_mut() {
+                        launch.state = LaunchState::Set;
+                    }
+                    ("set", None)
+                };
+                data.launch_option_result = Some(LaunchOptionResult {
+                    outcome: outcome.into(),
+                    reason,
+                });
+                self.umm_decoded(Ok((data.clone(), data.into())), cx);
                 return;
             }
             Effect::OpenSteam(_) => {
@@ -328,7 +345,7 @@ impl Shell {
                     .manager
                     .update
                     .steam_returned(Some(true), now());
-                self.status["launch"]["steamRunning"] = json!(true);
+                self.app.game.set_steam_running(true);
                 if let Some(l) = self
                     .installation
                     .manager
@@ -357,7 +374,7 @@ impl Shell {
         after: bool,
         cx: &mut Context<Self>,
     ) {
-        let steam = steam.or_else(|| self.status["launch"]["steamRunning"].as_bool());
+        let steam = steam.or_else(|| self.app.game.launch().map(|l| l.steam_running));
         let at = now();
         self.installation
             .manager
@@ -375,8 +392,8 @@ impl Shell {
                             .as_ref()
                             .is_some_and(|a| a.at == at)
                     {
-                        s.status["gameRunning"] = json!(game);
-                        s.status["launch"]["steamRunning"] = json!(true);
+                        s.app.game.set_game_running(game);
+                        s.app.game.set_steam_running(true);
                         s.update_launch_state(game, true, None, cx);
                         cx.notify();
                     }
@@ -390,8 +407,12 @@ impl Shell {
         cx.notify();
     }
     pub(super) fn mock_change(&mut self, cx: &mut Context<Self>) {
-        let mut data = self.status.clone();
-        data["status"]["managerInstalled"] = json!(false);
-        self.change_finished(Ok(data), cx);
+        let Some(mut data) = self.app.game.status.clone() else {
+            return;
+        };
+        if let Some(status) = data.status.as_mut() {
+            status.manager_installed = Some(false);
+        }
+        self.change_decoded(Ok((data.clone(), data.into())), cx);
     }
 }

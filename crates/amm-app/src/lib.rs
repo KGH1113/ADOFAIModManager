@@ -3,8 +3,10 @@ pub mod platform;
 pub mod shell;
 mod sidebar;
 mod status;
+mod store;
 pub mod ui;
 mod updates;
+pub mod views;
 
 use amm_domain::i18n::Locale;
 use amm_effects::{os::system_locale, storage::settings_file};
@@ -44,7 +46,7 @@ pub fn run() -> anyhow::Result<()> {
         if pages::preview_enabled() {
             return true;
         }
-        runtime.block_on(status::existing_installation())
+        runtime.block_on(amm_effects::engine::status::existing_installation())
     });
     let locale = Locale::new(&prefs.language, system_locale().as_deref());
     updates::prepare();

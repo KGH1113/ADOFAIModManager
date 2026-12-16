@@ -66,9 +66,9 @@ pub(super) fn button_for(
     let pending = active_id(s) == Some(m.id.as_str());
     let enabled = m.can_download(
         installed.map(|i| i.version.as_str()),
-        s.status["detected"] == true,
-        s.status["gameRunning"] == true,
-        s.locked() || s.status_task.is_some(),
+        s.app.game.detected(),
+        s.app.game.game_running(),
+        s.locked() || s.app.game.loading,
     );
     let label = if current {
         "catalog.installed"

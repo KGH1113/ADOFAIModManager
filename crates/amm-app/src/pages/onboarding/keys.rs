@@ -180,7 +180,7 @@ pub(super) fn seed(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 fn save(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.locked() || s.status["gameRunning"] == true {
+    if s.locked() || s.app.game.game_running() {
         return;
     }
     let step = s.onboarding.flow.step;
@@ -389,7 +389,7 @@ pub(crate) fn modifiers(
         || s.updates.blocking(cx)
         || s.locked()
         || s.onboarding.keys.selected.is_none()
-        || s.status["gameRunning"] == true
+        || s.app.game.game_running()
     {
         return;
     }
@@ -427,7 +427,7 @@ pub(crate) fn modifiers(
 }
 pub(super) fn capture(s: &mut Shell, e: &KeyDownEvent, cx: &mut Context<Shell>) -> bool {
     let ed = &s.onboarding.keys;
-    if (!ed.recording && ed.selected.is_none()) || s.locked() || s.status["gameRunning"] == true {
+    if (!ed.recording && ed.selected.is_none()) || s.locked() || s.app.game.game_running() {
         return false;
     }
     if e.is_held {

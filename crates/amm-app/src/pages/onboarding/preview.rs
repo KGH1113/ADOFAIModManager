@@ -1,7 +1,10 @@
 //! AMM_PREVIEW=launch AMM_ONBOARDING=12-jrp-16k. Scenario names mirror the
 //! reference matrix. All changes, including retries, live only in memory.
 use super::*;
-use amm_domain::installation::umm::{Kind, Source};
+use amm_domain::{
+    engine::InstalledMod,
+    installation::umm::{Kind, Source},
+};
 use model::{
     intro::{Control, Mode, Navigation},
     keys::{KeyBindings, KeyEditor, KeyViewerStyle as Style},
@@ -16,9 +19,30 @@ fn installed(data: &mut Value, k: Mod, enabled: bool) {
         items.push(json!({"id":info.installed_id,"name":info.name,"version":"1.0","path":format!("/Preview/Mods/{}",info.installed_id),"status":"installed","installed":true,"enabled":enabled}));
     }
 }
+/// The mod appears in the shown snapshot, as if the batch had installed it.
+fn add_installed(s: &mut Shell, k: Mod, enabled: bool) {
+    let info = k.info();
+    let Some(status) = s.app.game.status.as_mut() else {
+        return;
+    };
+    if !status.mods.iter().any(|m| m.id == info.installed_id) {
+        status.mods.push(InstalledMod {
+            id: info.installed_id.into(),
+            name: info.name.into(),
+            version: "1.0".into(),
+            path: format!("/Preview/Mods/{}", info.installed_id),
+            status: "installed".into(),
+            installed: true,
+            enabled,
+            manager_version: None,
+            home_page: None,
+            requirements: vec![],
+        });
+    }
+}
 pub(super) fn install(s: &mut Shell, mods: &[Mod], cx: &mut Context<Shell>) {
     for &k in mods {
-        installed(&mut s.status, k, true)
+        add_installed(s, k, true)
     }
     s.onboarding.batch.flow.failed = None;
     s.sync_installation();
@@ -288,7 +312,7 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
             _ => {}
         }
     }
-    s.installation_status(data);
+    s.installation_status(amm_domain::engine::parse(data).unwrap());
     match scene {
         "accounts" | "quit" => s.start_umm(Source::Page, Kind::Install, false, cx),
         "manual" => s

@@ -2,7 +2,6 @@ use super::flow::{now, running};
 use crate::{platform, shell::Shell};
 use amm_domain::installation::launch::{Effect, Status, SteamStage};
 use gpui::Context;
-use serde_json::json;
 
 impl Shell {
     pub(crate) fn launch_status(&self) -> &'static str {
@@ -69,7 +68,7 @@ impl Shell {
                 Some(self.read_async(cx, running(), move |s, result, cx| {
                     s.installation.launch_check = None;
                     if matches!(result, Ok((true, _))) {
-                        s.status["gameRunning"] = json!(true);
+                        s.app.game.set_game_running(true);
                         s.installation.manager.set_running(true);
                     }
                     s.send_launch(path, result.ok().map(|(_, steam)| steam), after, cx);
@@ -86,7 +85,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let same = self.game_path() == Some(&path);
-        let running = self.status["gameRunning"] == true;
+        let running = self.app.game.game_running();
         let success = if running {
             self.installation.manager.launch.started();
             true

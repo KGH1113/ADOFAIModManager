@@ -5,7 +5,7 @@ use amm_domain::{
     installation::{Code, Command, Failure, Operation},
 };
 use amm_effects::engine::EngineRequest;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -48,7 +48,7 @@ pub(super) fn message(f: &Failure) -> String {
 
 pub(super) fn fail(s: &mut Shell, error: String) {
     if error == "game_running" {
-        s.status["gameRunning"] = json!(true);
+        s.app.game.set_game_running(true);
         s.installation.manager.set_running(true);
     }
     if error != "cancelled" {
@@ -57,18 +57,15 @@ pub(super) fn fail(s: &mut Shell, error: String) {
 }
 
 /// Mod commands do not report launch state. Only replace their part of the snapshot.
-pub(super) fn apply_list(s: &mut Shell, mut data: Value) {
-    if let Some(path) = data["status"]["appPath"].as_str()
+pub(super) fn apply_list(s: &mut Shell, data: EngineResponse) {
+    if let Some(path) = data.status.as_ref().and_then(|s| s.app_path.as_deref())
         && s.game_path() != Some(path)
     {
         return;
     }
-    for key in ["mods", "appMods"] {
-        if let Some(value) = data.get_mut(key) {
-            s.status[key] = value.take();
-        } else if let Some(map) = s.status.as_object_mut() {
-            map.remove(key);
-        }
+    if let Some(status) = &mut s.app.game.status {
+        status.mods = data.mods;
+        status.app_mods = data.app_mods;
     }
     s.sync_installation();
 }
@@ -79,7 +76,7 @@ pub(super) fn refresh_list(s: &mut Shell, cx: &mut Context<Shell>) {
     }
     let Some(path) = s
         .game_path()
-        .filter(|_| s.status["detected"] == true)
+        .filter(|_| s.app.game.detected())
         .map(str::to_owned)
     else {
         return;
@@ -92,12 +89,8 @@ pub(super) fn refresh_list(s: &mut Shell, cx: &mut Context<Shell>) {
                 if s.game_path() != Some(&path) || s.busy.is_some() {
                     return;
                 }
-                match checked("mods", result.clone()) {
-                    Ok(_) => {
-                        if let Ok(data) = result {
-                            apply_list(s, data)
-                        }
-                    }
+                match checked("mods", result) {
+                    Ok(data) => apply_list(s, data),
                     Err(failure) => fail(s, message(&failure)),
                 }
             }),
@@ -125,12 +118,13 @@ pub(super) fn change(s: &mut Shell, item: &InstalledMod, remove: bool, cx: &mut 
         move |s, result, cx| {
             s.mods.removing = None;
             let action = if remove { "removemod" } else { "setmodenabled" };
-            match checked(action, result.clone()) {
-                Ok(_) => {
-                    if let Ok(data) = result {
-                        apply_list(s, data);
-                    }
-                    s.logs.invalidate();
+            match checked(action, result) {
+                Ok(data) => {
+                    apply_list(s, data);
+                    s.dispatch(
+                        amm_domain::Action::Logs(amm_domain::logs::Action::Invalidate),
+                        cx,
+                    );
                     s.refresh(cx);
                 }
                 Err(failure) => fail(s, message(&failure)),

@@ -26,20 +26,22 @@ pub(super) fn run(s: &mut Shell, cx: &mut Context<Shell>) {
         cx,
         actions::request(s.backend.clone(), args),
         move |s, result, cx| {
-            match actions::checked("moveappmods", result.clone()) {
+            match actions::checked("moveappmods", result) {
                 Ok(data) => {
+                    let list = data.clone();
                     s.mods.moves.moved(&mut manager, data.into());
-                    if let Ok(data) = result {
-                        actions::apply_list(s, data);
-                    }
-                    s.logs.invalidate();
+                    actions::apply_list(s, list);
+                    s.dispatch(
+                        amm_domain::Action::Logs(amm_domain::logs::Action::Invalidate),
+                        cx,
+                    );
                     s.refresh(cx);
                 }
                 Err(failure) => {
                     let running = failure.code == Code::GameRunning;
                     s.mods.moves.failed(&mut manager, *failure);
                     if running {
-                        s.status["gameRunning"] = Value::Bool(true);
+                        s.app.game.set_game_running(true);
                         s.installation.manager.set_running(true);
                     } else {
                         // The engine preserves successful moves on partial failure.

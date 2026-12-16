@@ -1,7 +1,11 @@
 //! Interpret the model's installation plan on the shared runtime. A completion
 //! callback claims the next operation synchronously, including token cleanup.
 use super::*;
-use amm_domain::{catalog::CatalogMod, engine::EngineResponse, installation::Manager};
+use amm_domain::{
+    catalog::CatalogMod,
+    engine::{EngineResponse, InstalledMod},
+    installation::Manager,
+};
 use amm_effects::{
     Runtime,
     engine::{Action, EngineRequest},
@@ -109,7 +113,7 @@ enum Reply {
     Catalog(Vec<CatalogMod>),
     Download(String),
     Inspect(amm_domain::engine::Inspection),
-    Changed(Box<Installation>, serde_json::Value),
+    Changed(Box<Installation>, Option<Vec<InstalledMod>>),
     Configured,
     Cleaned,
 }
@@ -159,12 +163,8 @@ async fn execute(runtime: Arc<Runtime>, effect: Effect) -> Result<Reply, String>
     let action = serde_json::json!(req.action);
     let action = action.as_str().unwrap_or_default();
     let raw = amm_effects::engine_request(&runtime, req).await?;
-    let mods = if matches!(action, "installmod" | "setmodenabled") {
-        raw["mods"].clone()
-    } else {
-        serde_json::Value::Null
-    };
     let response = parse_reply(action, raw)?;
+    let mods = matches!(action, "installmod" | "setmodenabled").then(|| response.mods.clone());
     Ok(match action {
         "status" => Reply::Game(Box::new(response.into())),
         "inspectmod" => Reply::Inspect(response.mod_inspection.ok_or("engine_invalid_response")?),
@@ -196,11 +196,10 @@ fn drive(s: &mut Shell, effect: Effect, cx: &mut Context<Shell>) {
             // Keep the original launch/account snapshot, but publish installed
             // mods before enabling Next. A later refresh may finish after the
             // click that decides whether the JRP editor is part of the route.
-            if let Ok(Reply::Changed(g, mods)) = &result
-                && mods.is_array()
+            if let Ok(Reply::Changed(g, Some(mods))) = &result
                 && g.game_path.as_deref() == s.game_path()
             {
-                s.status["mods"] = mods.clone();
+                s.app.game.set_mods(mods.clone());
                 s.sync_installation();
             }
             let b = &mut s.onboarding.batch;

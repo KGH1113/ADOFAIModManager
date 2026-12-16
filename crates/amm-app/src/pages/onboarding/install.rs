@@ -138,7 +138,7 @@ fn actions(s: &mut Shell, g: &Installation, cx: &mut Context<Shell>) -> Div {
             ButtonSize::Normal,
             Some(if pending { "loading" } else { glyph }),
             s.t(key),
-            !s.locked() && g.detected && !g.game_running && s.status_task.is_none(),
+            !s.locked() && g.detected && !g.game_running && !s.app.game.loading,
             cx.listener(move |s, _, _, cx| s.start_umm(Source::Page, kind, false, cx)),
         ))
     }

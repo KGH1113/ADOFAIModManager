@@ -18,7 +18,7 @@ use crate::{
 };
 use amm_domain::{
     catalog::CatalogMod,
-    engine::InstalledMod,
+    engine::{EngineResponse, InstalledMod},
     installation::{Installation, Manager},
     mods::{
         app_mods::AppMods,
@@ -26,7 +26,6 @@ use amm_domain::{
     },
 };
 use gpui::{prelude::*, *};
-use serde_json::Value;
 use std::time::Duration;
 
 pub use imports::{cancel_download, from_catalog};
@@ -34,7 +33,7 @@ pub use list::render;
 
 #[derive(Default)]
 pub struct State {
-    snapshot: Value,
+    snapshot: Option<EngineResponse>,
     game: Option<Installation>,
     list_task: Option<Task<()>>,
     entered: bool,
@@ -94,14 +93,12 @@ impl State {
     fn installed(&self) -> &[InstalledMod] {
         self.game.as_ref().map_or(&[], |g| g.mods.as_slice())
     }
-    fn sync_game(&mut self, status: &Value) {
+    fn sync_game(&mut self, status: &Option<EngineResponse>) {
         if self.snapshot == *status {
             return;
         }
         self.snapshot.clone_from(status);
-        let game = amm_domain::engine::parse(status.clone())
-            .ok()
-            .map(Installation::from);
+        let game = status.clone().map(Installation::from);
         if self.game.as_ref().and_then(|g| g.game_path.as_ref())
             != game.as_ref().and_then(|g| g.game_path.as_ref())
         {
@@ -149,14 +146,17 @@ fn spinner(id: &'static str, color: u32) -> impl IntoElement {
 
 fn can_change(s: &Shell) -> bool {
     !s.locked()
-        && s.status_task.is_none()
-        && s.status["detected"] == true
-        && s.status["gameRunning"] != true
+        && !s.app.game.loading
+        && s.app.game.detected()
+        && !s.app.game.game_running()
         && s.game_path().is_some()
 }
 
 fn complete(s: &mut Shell, cx: &mut Context<Shell>) {
-    s.logs.invalidate();
+    s.dispatch(
+        amm_domain::Action::Logs(amm_domain::logs::Action::Invalidate),
+        cx,
+    );
     s.mods.list_task = None;
     s.refresh(cx);
     s.mods.notice = Some(cx.spawn(async move |this, cx| {
@@ -192,12 +192,12 @@ pub(crate) fn escape(s: &mut Shell, cx: &mut Context<Shell>) -> bool {
 
 /// Observe queue arrivals, navigation and changed engine responses once per transition.
 pub(crate) fn sync(s: &mut Shell, cx: &mut Context<Shell>) {
-    s.mods.sync_game(&s.status);
+    s.mods.sync_game(&s.app.game.status);
     if s.page != Page::Mods {
         s.mods.menu = false;
         s.mods.entered = false;
     }
-    if s.preview || s.locked() || s.status_task.is_some() || s.modal_open() || s.launch_pending() {
+    if s.preview || s.locked() || s.app.game.loading || s.modal_open() || s.launch_pending() {
         return;
     }
     if !s.imports.is_empty() {

@@ -10,7 +10,7 @@ pub(super) struct Guide {
     pub(super) poll: Option<Task<()>>,
 }
 pub(super) fn check(s: &mut Shell, cx: &mut Context<Shell>) {
-    if !s.preview && !s.locked() && s.status_task.is_none() {
+    if !s.preview && !s.locked() && !s.app.game.loading {
         s.refresh(cx)
     }
 }
@@ -160,7 +160,7 @@ pub(super) fn render(
     let guide = &s.onboarding.alpha;
     let c = s.compact;
     let active = guide.active;
-    let ready = alpha::ready(Some(g), s.status_error.is_some());
+    let ready = alpha::ready(Some(g), s.app.game.status_error.is_some());
     let (prev, fade, travel, expand) = guide.previous.filter(|_| !s.onboarding.reduced).map_or(
         (active, 1., 1., 1.),
         |(prev, time)| {
@@ -318,7 +318,7 @@ pub(super) fn render(
                 "alpha-refresh",
                 "refresh",
                 s.t("common.refresh"),
-                !s.locked() && s.status_task.is_none(),
+                !s.locked() && !s.app.game.loading,
                 cx.listener(|s, _, _, cx| check(s, cx)),
             ))
     };

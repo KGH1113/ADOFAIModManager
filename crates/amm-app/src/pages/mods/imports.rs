@@ -12,7 +12,7 @@ fn next_id() -> String {
 /// While active, use `s.mods.download()` for progress and [cancel_download] to stop it.
 pub fn from_catalog(s: &mut Shell, item: &CatalogMod, cx: &mut Context<Shell>) {
     #[cfg(debug_assertions)]
-    if s.preview && !s.locked() && s.status["detected"] == true && s.status["gameRunning"] != true {
+    if s.preview && !s.locked() && s.app.game.detected() && !s.app.game.game_running() {
         super::preview::catalog_confirmation(s, item);
         cx.notify();
         return;
@@ -84,7 +84,7 @@ pub(super) fn next_file(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 pub(super) fn confirm(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.preview || s.busy.is_some() || s.status["gameRunning"] == true {
+    if s.preview || s.busy.is_some() || s.app.game.game_running() {
         return;
     }
     let mut manager = s.mods.manager();
@@ -170,11 +170,9 @@ fn drive(s: &mut Shell, mut manager: Manager, effect: Option<Effect>, cx: &mut C
                 cx,
                 request(backend, args),
                 move |s, result, cx| {
-                    let next = match checked("installmod", result.clone()) {
-                        Ok(_) => {
-                            if let Ok(data) = result {
-                                apply_list(s, data);
-                            }
+                    let next = match checked("installmod", result) {
+                        Ok(data) => {
+                            apply_list(s, data);
                             s.mods.imports.installed(&mut manager, next_id())
                         }
                         Err(failure) => {

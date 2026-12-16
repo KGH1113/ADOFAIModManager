@@ -142,9 +142,9 @@ fn version_panel(
                 },
             )
             .into_any_element();
-            let blocked = if s.status["detected"] != true {
+            let blocked = if !s.app.game.detected() {
                 Some("error.choose_game")
-            } else if s.status["gameRunning"] == true {
+            } else if s.app.game.game_running() {
                 Some("error.game_running")
             } else {
                 None

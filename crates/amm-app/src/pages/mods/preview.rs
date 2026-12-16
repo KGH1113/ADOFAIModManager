@@ -8,7 +8,7 @@ use amm_domain::{
         imports::{Archive, Pending},
     },
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 const GAME: &str = "/Preview/ADanceOfFireAndIce.app";
 
@@ -20,9 +20,7 @@ pub(super) fn catalog_confirmation(s: &mut Shell, item: &CatalogMod) {
         .map(|r| r.info())
         .find(|r| r.slug == item.id)
         .map_or(item.id.as_str(), |r| r.installed_id);
-    let already_installed = s.status["mods"]
-        .as_array()
-        .is_some_and(|mods| mods.iter().any(|m| m["id"] == id && m["installed"] == true));
+    let already_installed = s.app.game.mods().iter().any(|m| m.id == id && m.installed);
     s.mods.imports.pending = Some(Pending {
         source: Archive::Path("/Preview/mod.zip".into()),
         game_path: s.game_path().unwrap_or(GAME).to_owned(),
@@ -130,8 +128,8 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
           "managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"doorstop"},
           "launch":{"steamFound":true,"required":true,"state":"set","steamRunning":true},"mods":mods,"appMods":bundle})
     };
-    s.installation_status(data);
-    s.mods.sync_game(&s.status);
+    s.installation_status(amm_domain::engine::parse(data).unwrap());
+    s.mods.sync_game(&s.app.game.status);
     if group == "42" {
         if state == "failure" {
             s.mods.catalog_failed = true;
@@ -208,7 +206,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
             s.mods.moves.details_open = state != "failed";
             s.mods.details = state == "details";
         }
-        _ if group == "60" => s.logs.preview(state),
+        _ if group == "60" => crate::views::logs::preview::scene(s, state),
         _ => {}
     }
     cx.notify();

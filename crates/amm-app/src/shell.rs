@@ -4,12 +4,12 @@ use crate::{
     platform::{self, Instance, window::Constraints},
     sidebar::Launch,
     ui::{self, theme::*},
-    updates,
+    updates, views,
 };
+use amm_domain::{Action, AppState, game, logs};
 use amm_domain::{i18n::Locale, settings::Settings};
-use amm_effects::{Runtime, os::system_locale, storage::settings_file};
+use amm_effects::{Deps, Runtime, os::system_locale, storage::settings_file};
 use gpui::{prelude::*, *};
-use serde_json::Value;
 use std::{
     collections::VecDeque,
     path::PathBuf,
@@ -26,10 +26,10 @@ pub struct Shell {
     settings_file: PathBuf,
     pub backend: Arc<Runtime>,
     pub io: Handle,
-    pub status: Value,
-    pub status_error: Option<String>,
-    pub(crate) status_task: Option<Task<()>>,
-    pub(crate) polling: bool,
+    /// State of the features that moved to the one-way flow. Change it with `dispatch`.
+    pub app: AppState,
+    pub(crate) deps: Deps,
+    pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
     pub(crate) launch: Launch,
     pub busy: Option<&'static str>,
     pub pending_import: bool,
@@ -42,8 +42,9 @@ pub struct Shell {
     pub installation: pages::installation::State,
     pub catalog: pages::catalog::State,
     pub mods: pages::mods::State,
-    pub logs: pages::logs::State,
     pub settings: pages::settings::State,
+    /// What only the window needs for the screens that moved to `views`.
+    pub view: views::ViewState,
     pub(crate) updates: updates::State,
     pub onboarding: pages::onboarding::State,
     focus: FocusHandle,
@@ -65,7 +66,11 @@ impl Shell {
         window.focus(&focus);
         let demo = updates::preview();
         let preview = pages::preview_enabled();
-        let backend = Arc::default();
+        let backend: Arc<Runtime> = Arc::default();
+        let deps = Deps {
+            runtime: Arc::clone(&backend),
+        };
+        let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
         let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
         let mut shell = Self {
             updates,
@@ -74,10 +79,9 @@ impl Shell {
             settings_file,
             io,
             backend,
-            status: Value::Null,
-            status_error: None,
-            status_task: None,
-            polling: false,
+            app: AppState::default(),
+            deps,
+            outbox,
             busy: None,
             pending_import: false,
             imports: VecDeque::new(),
@@ -96,22 +100,23 @@ impl Shell {
             installation: Default::default(),
             catalog: Default::default(),
             mods: Default::default(),
-            logs: Default::default(),
             settings: Default::default(),
+            view: Default::default(),
             onboarding: Default::default(),
             launch: Launch::default(),
         };
+        shell.receive_actions(inbox, cx);
         shell.resize(window, cx);
         cx.observe_window_bounds(window, Self::resize).detach();
         cx.observe_window_activation(window, |this, w, cx| {
             if w.is_window_active() {
-                this.poll(cx);
+                this.dispatch(Action::Game(game::Action::StatusTick), cx);
             }
         })
         .detach();
         #[cfg(debug_assertions)]
         pages::mods::preview::prepare(&mut shell, cx);
-        if !shell.preview || shell.status.is_null() {
+        if !shell.preview || !shell.app.game.loaded() {
             shell.refresh(cx);
         }
         #[cfg(debug_assertions)]
@@ -123,7 +128,7 @@ impl Shell {
                 if this
                     .update_in(cx, |s, w, cx| {
                         if w.is_window_active() || s.launch_pending() {
-                            s.poll(cx);
+                            s.dispatch(Action::Game(game::Action::StatusTick), cx);
                         }
                     })
                     .is_err()
@@ -168,10 +173,14 @@ impl Shell {
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.installation.navigating();
-        if self.page == Page::Logs && page != self.page {
-            self.logs.invalidate();
-        }
+        let before = self.page;
         self.page = page;
+        if before == Page::Logs && page != before {
+            self.dispatch(Action::Logs(logs::Action::Close), cx);
+        }
+        if page == Page::Logs && page != before {
+            self.dispatch(Action::Logs(logs::Action::Open), cx);
+        }
         if page == Page::Catalog {
             pages::catalog::enter(self, cx);
         }
@@ -406,7 +415,7 @@ impl Render for Shell {
                 Page::Installation => pages::installation::render(self, window, cx),
                 Page::Catalog => pages::catalog::render(self, window, cx),
                 Page::Mods => pages::mods::render(self, window, cx),
-                Page::Logs => pages::logs::render(self, window, cx),
+                Page::Logs => views::logs::render(self, window, cx),
             };
             let status = if notice.is_none() {
                 pages::installation::status_bar(self, cx)

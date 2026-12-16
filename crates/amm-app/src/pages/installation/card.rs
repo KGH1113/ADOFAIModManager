@@ -122,14 +122,14 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
     let game = m.game.as_ref();
     let detected = game.is_some_and(|g| g.detected);
     let running = game.is_some_and(|g| g.game_running);
-    let path = if s.status_task.is_some() {
+    let path = if s.app.game.loading {
         s.t("common.loading")
     } else if detected {
         s.game_path().unwrap_or_default().into()
     } else {
         s.t("onboarding.game.missing")
     };
-    let value = if running && s.status_task.is_none() {
+    let value = if running && !s.app.game.loading {
         description(s.t("setup.gameRunning"))
             .text_color(rgb(WARNING))
             .truncate()
@@ -431,7 +431,7 @@ pub fn compact_card(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>)
 fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Shell>) -> Div {
     let m = &s.installation.manager;
     let outdated = m.game.as_ref().is_some_and(|g| g.update_available);
-    let loading = s.status_task.is_some();
+    let loading = s.app.game.loading;
     let (title, subtitle) = match m.update.step {
         Some(Step::Quit) => ("launch.progress.quitTitle", "launch.progress.quitBody"),
         Some(_) => ("launch.progress.workTitle", "launch.progress.workBody"),
@@ -487,9 +487,10 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
 }
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let setup = setup_card(s, false, window, cx);
-    let loading = s.status_task.is_some();
+    let loading = s.app.game.loading;
     let m = &s.installation.manager;
-    let retry = s.status_error.is_some() || (m.game.is_none() && !loading && !s.status.is_null());
+    let retry =
+        s.app.game.status_error.is_some() || (m.game.is_none() && !loading && s.app.game.loaded());
     let header = page_header(
         "SETUP",
         s.t("manager.install.title"),

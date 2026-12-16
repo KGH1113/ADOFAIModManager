@@ -268,8 +268,7 @@ fn deprecation(s: &Shell, v: &str) -> Div {
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     search::setup(s, cx);
     let items = s.catalog.list.data.as_deref().unwrap_or_default();
-    let installed =
-        serde_json::from_value::<Vec<InstalledMod>>(s.status["mods"].clone()).unwrap_or_default();
+    let installed = s.app.game.mods().to_vec();
     let ids: Vec<_> = if let Some(m) = s.catalog.browser.selected(items) {
         let item = s
             .catalog

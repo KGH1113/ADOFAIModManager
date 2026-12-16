@@ -23,7 +23,6 @@ use amm_domain::{
     },
 };
 use gpui::{Context, Task, Window};
-use serde_json::Value;
 use std::time::Duration;
 
 pub use card::{compact_card, render, update_button};
@@ -59,7 +58,7 @@ pub struct State {
 }
 
 impl State {
-    fn platform(&self) -> Platform {
+    pub(crate) fn platform(&self) -> Platform {
         self.platform.unwrap_or(if cfg!(windows) {
             Platform::Windows
         } else if cfg!(target_os = "macos") {
@@ -108,9 +107,7 @@ impl Shell {
     pub(crate) fn sync_installation(&mut self) {
         let state = &mut self.installation;
         let manager = &mut state.manager;
-        let game = amm_domain::engine::parse(self.status.clone())
-            .ok()
-            .map(Into::into);
+        let game = self.app.game.status.clone().map(Into::into);
         let old = manager.game.take();
         manager.game = game;
         if old.as_ref().and_then(|g| g.game_path.as_ref())
@@ -139,7 +136,7 @@ impl Shell {
         }
     }
     fn installation_locked(&self) -> bool {
-        self.locked() || self.status_task.is_some() || self.launch_pending()
+        self.locked() || self.app.game.loading || self.launch_pending()
     }
     pub(crate) fn launch_pending(&self) -> bool {
         self.installation.launch_check.is_some()
@@ -174,12 +171,6 @@ impl Shell {
             self.installation.manager.update.cancel_quit();
             cx.notify()
         }
-    }
-    pub(crate) fn installation_status(&mut self, value: Value) {
-        self.status_task = None;
-        self.status_error = None;
-        self.status = value;
-        self.sync_installation();
     }
 }
 

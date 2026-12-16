@@ -40,17 +40,3 @@ impl From<crate::engine::EngineResponse> for GameLog {
         }
     }
 }
-
-// Temporary: the old page in the app crate still calls this. Removed when the page moves.
-impl LogSource {
-    pub fn query(self, path: Option<&str>) -> Option<(serde_json::Value, QueryPolicy)> {
-        let action = match self {
-            Self::Game => "gamelog",
-            Self::Umm => "logtail",
-        };
-        Some((
-            serde_json::json!({"action":action,"gamePath":path.filter(|s|!s.is_empty())?}),
-            QUERY,
-        ))
-    }
-}

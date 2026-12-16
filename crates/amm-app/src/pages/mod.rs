@@ -1,6 +1,5 @@
 pub mod catalog;
 pub mod installation;
-pub mod logs;
 pub mod mods;
 pub mod onboarding;
 pub mod settings;

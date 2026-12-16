@@ -1,6 +1,9 @@
 //! Debug-only fixtures matching the native screenshot matrix in screens.md.
 use super::*;
-use amm_domain::onboarding::Recommendation;
+use amm_domain::{
+    engine::{InstalledMod, LaunchState},
+    onboarding::Recommendation,
+};
 use serde_json::json;
 const VERSIONS: [&str; 11] = [
     "1.0.0.45 beta45",
@@ -34,17 +37,32 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     let Some(p) = name() else { return };
     s.preview = true;
     s.page = crate::pages::Page::Catalog;
-    s.status["launch"]["state"] = json!("set");
-    s.status["detected"] = json!(p != "52-detail-missing");
-    s.status["gameRunning"] = json!(p == "52-detail-running");
     let installed = |key: Recommendation, v: &str| {
         let m = key.info();
-        json!({"id":m.installed_id,"name":m.name,"path":format!("/Preview/{}",m.slug),"version":v,"status":"installed","installed":true,"enabled":true})
+        InstalledMod {
+            id: m.installed_id.into(),
+            name: m.name.into(),
+            version: v.into(),
+            path: format!("/Preview/{}", m.slug),
+            status: "installed".into(),
+            installed: true,
+            enabled: true,
+            manager_version: None,
+            home_page: None,
+            requirements: vec![],
+        }
     };
-    s.status["mods"] = json!([
-        installed(Recommendation::Chatter, "0.1.1"),
-        installed(Recommendation::Jrp, "1.5.2.0")
-    ]);
+    if let Some(status) = s.app.game.status.as_mut() {
+        if let Some(launch) = status.launch.as_mut() {
+            launch.state = LaunchState::Set;
+        }
+        status.detected = p != "52-detail-missing";
+        status.game_running = p == "52-detail-running";
+        status.mods = vec![
+            installed(Recommendation::Chatter, "0.1.1"),
+            installed(Recommendation::Jrp, "1.5.2.0"),
+        ];
+    }
     s.sync_installation();
     if p == "52-list-hold" || p == "52-list-error" {
         s.catalog.list.failed = p == "52-list-error";

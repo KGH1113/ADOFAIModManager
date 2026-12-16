@@ -273,9 +273,9 @@ fn menu(s: &Shell, cx: &mut Context<Shell>) -> Stateful<Div> {
 }
 
 fn empty(s: &Shell, bundle: usize, cx: &mut Context<Shell>) -> AnyElement {
-    let (glyph, title, hint, action) = if s.status.is_null() && s.status_task.is_some() {
+    let (glyph, title, hint, action) = if !s.app.game.loaded() && s.app.game.loading {
         ("loading", s.t("common.loading"), "", None)
-    } else if s.status["detected"] != true {
+    } else if !s.app.game.detected() {
         (
             "folder",
             s.t("umm.failure.game_not_found.title"),
@@ -481,7 +481,7 @@ mod tests {
         let mut game = json!({"ok":true,"detected":true,"status":{"appPath":"fixture"},
             "mods":[{"id":"JipperResourcePack","name":"JRP","version":"1.0","installed":true,
                 "enabled":false,"status":"installed","path":"mods/JRP"}]});
-        state.sync_game(&game);
+        state.sync_game(&amm_domain::engine::parse(game.clone()).ok());
         assert!(state.badges.available.is_none());
         let entries =
             catalog::parse_list(json!([{"id":1,"slug":"jrp","name":"JRP","version":"2.0"}]))
@@ -502,7 +502,7 @@ mod tests {
         assert!(state.badges.by_path.is_empty());
         state.set_catalog(entries);
         game["mods"][0]["version"] = json!("2.0");
-        state.sync_game(&game);
+        state.sync_game(&amm_domain::engine::parse(game.clone()).ok());
         assert_eq!(state.badges.available, Some(0));
         assert_eq!(state.badges.by_path["mods/JRP"].key, "mods.update.current");
     }

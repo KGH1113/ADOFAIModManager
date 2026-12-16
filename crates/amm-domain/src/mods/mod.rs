@@ -9,8 +9,6 @@ use regex::Regex;
 pub mod app_mods;
 pub mod imports;
 pub use crate::engine::Inspection;
-// Temporary: logs moved to `crate::logs`.
-pub use crate::logs::{GameLog, LogSource};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashMap, sync::LazyLock};
 use url::Url;
