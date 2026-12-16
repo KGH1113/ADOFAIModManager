@@ -7,7 +7,9 @@ use crate::{
         http::{MAX_SMALL, client, https_url, read_small, retry},
     },
 };
+use std::sync::LazyLock;
 use tempfile::TempPath;
+use tokio::sync::Semaphore;
 
 pub const CATALOG_URL: &str = "https://api.tuforums.com/v2/mods";
 
@@ -131,7 +133,10 @@ async fn download_from(
     }
 }
 
+/// At most four pictures are downloaded at a time.
 pub async fn image(url: &str) -> Result<Vec<u8>, String> {
+    static LIMIT: LazyLock<Semaphore> = LazyLock::new(|| Semaphore::new(4));
+    let _permit = LIMIT.acquire().await.map_err(|e| e.to_string())?;
     let url = https_url(url)?;
     let client = client()?;
     retry(|| read_small(client.get(url.clone()), MAX_SMALL)).await
