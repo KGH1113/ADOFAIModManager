@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { executable, icon, packageDesktop, product } from "./package-desktop.mjs";
+import { checkPackageListing, normalizePackageModes } from "./package-modes.mjs";
 
 const description = "ADOFAI Mod Manager desktop shell";
 const desktop = `[Desktop Entry]
@@ -51,6 +52,24 @@ const rpmLibs = [
   "libz.so.1",
 ];
 
+function normalize(tree, extras = []) {
+  normalizePackageModes(tree, [
+    join(tree, "usr/bin", executable),
+    join(tree, "usr/bin/UMMInstallerEngine"),
+    ...extras,
+  ]);
+}
+
+function inspect(format, dest) {
+  const run = (tool, ...args) => execFileSync(tool, args, { encoding: "utf8" });
+  if (format === "deb") return run("dpkg-deb", "--contents", dest);
+  if (format === "rpm")
+    return run("rpm", "-qp", "--queryformat", "[%{FILEMODES:perms} %{FILENAMES}\\n]", dest);
+  const offset = run(dest, "--appimage-offset").trim();
+  if (!/^\d+$/.test(offset)) throw new Error("Invalid AppImage offset");
+  return run("unsquashfs", "-ll", "-offset", offset, dest);
+}
+
 function deb(tree, dest, version) {
   mkdirSync(join(tree, "DEBIAN"));
   writeFileSync(
@@ -66,12 +85,14 @@ Recommends: pkexec | policykit-1, zenity | kdialog, xdg-desktop-portal
 Description: ${description}
 `,
   );
+  normalize(tree);
   execFileSync("dpkg-deb", ["--root-owner-group", "-Zxz", "-z4", "--build", tree, dest], {
     stdio: "inherit",
   });
 }
 
 function rpm(tree, dest, version, stage) {
+  normalize(tree);
   const top = join(stage, "rpmbuild");
   for (const dir of ["BUILD", "RPMS", "SOURCES", "SPECS", "SRPMS", "BUILDROOT"])
     mkdirSync(join(top, dir), { recursive: true });
@@ -125,11 +146,11 @@ exec "$APPDIR/usr/bin/${executable}" "$@"
   );
   copyFileSync(png, join(tree, `${executable}.png`));
   writeFileSync(join(tree, `${executable}.desktop`), desktop);
+  normalize(tree, [join(tree, "AppRun")]);
   execFileSync(process.env.APPIMAGETOOL || "appimagetool", [tree, dest], {
     stdio: "inherit",
     env: { ...process.env, ARCH: "x86_64", APPIMAGE_EXTRACT_AND_RUN: "1" },
   });
-  chmodSync(dest, 0o755);
 }
 
 packageDesktop("linux", ({ version, stage, out, populate }) => {
@@ -163,6 +184,8 @@ packageDesktop("linux", ({ version, stage, out, populate }) => {
     if (format === "deb") deb(tree, dest, version);
     else if (format === "rpm") rpm(tree, dest, version, stage);
     else appImage(tree, dest, png);
-    console.log(`${dest} (${statSync(dest).size} bytes)`);
+    chmodSync(dest, format === "appimage" ? 0o755 : 0o644);
+    const count = checkPackageListing(inspect(format, dest));
+    console.log(`${dest} (${statSync(dest).size} bytes, ${count} readable files)`);
   }
 });

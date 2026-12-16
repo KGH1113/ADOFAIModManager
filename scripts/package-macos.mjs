@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { checkMachO, copyPayload, minimumMacOS, publishEngine } from "./desktop-engine.mjs";
+import { normalizePackageModes } from "./package-modes.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({
@@ -128,6 +129,7 @@ function bundle(stage) {
   run("plutil", "-convert", "xml1", plist);
   run("plutil", "-lint", plist);
   run("codesign", "--force", "--sign", "-", app);
+  normalizePackageModes(image, [join(macos, executable), join(macos, "UMMInstallerEngine")]);
   run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app);
 
   const dmg = join(output, `${base}.dmg`);
@@ -137,7 +139,10 @@ function bundle(stage) {
   run("tar", "--no-xattrs", "-czf", archive, "-C", image, appName);
   renameSync(app, join(output, appName));
   run("plutil", "-p", join(output, appName, "Contents/Info.plist"));
-  for (const file of [dmg, archive]) console.log(`${file} (${statSync(file).size} bytes)`);
+  for (const file of [dmg, archive]) {
+    chmodSync(file, 0o644);
+    console.log(`${file} (${statSync(file).size} bytes)`);
+  }
 }
 
 mkdirSync(output, { recursive: true });

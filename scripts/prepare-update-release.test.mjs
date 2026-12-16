@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -10,6 +10,38 @@ import {
   validateVersions,
 } from "./prepare-update-release.mjs";
 import { verifyDraft, verifyGpuiManifest, verifyManifest } from "./verify-update-release.mjs";
+import { checkPackageListing, normalizePackageModes } from "./package-modes.mjs";
+
+describe("package permissions", () => {
+  it.skipIf(process.platform === "win32")("normalizes private sources in the staging tree", () => {
+    const root = mkdtempSync(join(tmpdir(), "amm-modes-"));
+    try {
+      const resources = join(root, "ADOFAI Mod Manager");
+      const program = join(root, "AppRun");
+      const payload = join(resources, "0Harmony.dll");
+      mkdirSync(resources, { mode: 0o700 });
+      writeFileSync(program, "app", { mode: 0o600 });
+      writeFileSync(payload, "test", { mode: 0o600 });
+      const mode = (file) => statSync(file).mode & 0o777;
+      normalizePackageModes(root, [program]);
+      expect([root, resources, program, payload].map(mode)).toEqual([0o755, 0o755, 0o755, 0o644]);
+      chmodSync(payload, 0o755);
+      normalizePackageModes(root, [program]);
+      expect(mode(payload)).toBe(0o644);
+      expect(() => normalizePackageModes(root, [join(root, "missing")])).toThrow("Missing");
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  });
+
+  it("rejects private files or inaccessible directories in finished archives", () => {
+    const files = "-rwxr-xr-x root/root 1 2026-01-01 ./AppRun\n-rw-r--r-- /usr/lib/test";
+    expect(checkPackageListing(files)).toBe(2);
+    expect(() => checkPackageListing(files + "\n-rw------- root/root 1 license")).toThrow("license");
+    expect(() => checkPackageListing(files + "\ndrwx------ /usr/share")).toThrow("/usr/share");
+    expect(() => checkPackageListing("unexpected output")).toThrow("No regular files");
+  });
+});
 
 const files = [
   "update-aarch64-apple-darwin/macos/ADOFAI Mod Manager.app.tar.gz",
