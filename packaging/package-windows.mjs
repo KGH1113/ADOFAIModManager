@@ -39,7 +39,7 @@ packageDesktop("win32", ({ stage, out, version, populate }) => {
       `/DVERSION=${version}`,
       `/DFILES=${files}`,
       `/DOUTPUT=${destination}`,
-      join(root, "scripts/package-windows.nsi"),
+      join(root, "packaging/package-windows.nsi"),
     ],
     { stdio: "inherit" },
   );

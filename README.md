@@ -64,7 +64,7 @@ Windows·Linux 설치 파일과 운영체제 서명, 구버전에서의 이전 �
 - `crates/amm-app`에서 네이티브 창, 화면, 키보드 입력, 파일 열기와 앱 업데이트 UI를 구현합니다.
 - `crates/amm-core`는 엔진 통신, 다운로드, 설정과 번역을 담당합니다. `crates/amm-models`에는 화면과 분리한 도메인 규칙과 테스트가 있습니다.
 - `crates/amm-legacy`는 기존 설정을 처음 한 번 읽고, `crates/amm-update`는 서명 검증과 설치를 관리합니다.
-- `engine/`에는 .NET 엔진과 검사 코드, `resources/`에는 아이콘·UMM 페이로드·라이선스 고지, `scripts/`에는 빌드와 검증 도구가 있습니다.
+- `engine/`에는 .NET 엔진과 검사 코드, `resources/`에는 아이콘·UMM 페이로드·라이선스 고지, `packaging/`에는 패키징 스크립트, `scripts/`에는 개발과 검증 도구가 있습니다.
 
 ## 설치 엔진
 

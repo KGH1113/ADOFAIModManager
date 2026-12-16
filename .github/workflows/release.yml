@@ -4,7 +4,7 @@ on:
     tags: ['v*']
   pull_request:
     paths:
-      - 'scripts/package-windows.*'
+      - 'packaging/package-windows.*'
       - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - run: choco install nsis -y --no-progress
       - name: Exercise silent installs and Tauri takeover with isolated Windows fixtures
-        run: ./scripts/package-windows.test.ps1
+        run: ./packaging/package-windows.test.ps1
   packages:
     if: github.ref_type == 'tag'
     strategy:
@@ -64,8 +64,8 @@ jobs:
       - name: Check release version, architecture and feed tests
         run: |
           test "$(rustc --print host-tuple)" = "${{ matrix.target }}"
-          bun scripts/prepare-update-release.mjs "$RELEASE_TAG"
-          bun test scripts/prepare-update-release.test.mjs
+          bun packaging/prepare-update-release.mjs "$RELEASE_TAG"
+          bun test packaging/prepare-update-release.test.mjs
       - name: Install Linux build tools
         if: runner.os == 'Linux'
         run: |
@@ -88,9 +88,9 @@ jobs:
       - name: Package release binaries
         run: |
           case "$RUNNER_OS" in
-            macOS)   bun scripts/package-macos.mjs --out release-build ;;
-            Windows) bun scripts/package-windows.mjs --engine target/release/UMMInstallerEngine.exe --out release-build ;;
-            Linux)   bun scripts/package-linux.mjs --engine target/release/UMMInstallerEngine --out release-build ;;
+            macOS)   bun packaging/package-macos.mjs --out release-build ;;
+            Windows) bun packaging/package-windows.mjs --engine target/release/UMMInstallerEngine.exe --out release-build ;;
+            Linux)   bun packaging/package-linux.mjs --engine target/release/UMMInstallerEngine --out release-build ;;
             *)       exit 1 ;;
           esac
       - uses: actions/upload-artifact@v4
@@ -151,7 +151,7 @@ jobs:
           artifacts=(release-builds/update-*/*)
           test "${#artifacts[@]}" = 8
           for file in "${artifacts[@]}"; do sign "$file"; done
-          bun scripts/prepare-update-release.mjs "$RELEASE_TAG" release-builds release-assets release-notes.md
+          bun packaging/prepare-update-release.mjs "$RELEASE_TAG" release-builds release-assets release-notes.md
           for feed in release-assets/{latest,gpui}.json; do
             sign "$feed"
             mv "$feed.sig" "$RUNNER_TEMP/"
@@ -191,4 +191,4 @@ jobs:
           gh release create "$RELEASE_TAG" release-assets/* --verify-tag --draft --title "$RELEASE_TAG" --notes-file release-notes.md
           gh release view "$RELEASE_TAG" --json tagName,isDraft,assets > uploaded-release.json
           jq -e '.isDraft == true' uploaded-release.json
-          bun scripts/verify-update-release.mjs release-assets/latest.json uploaded-release.json release-assets/gpui.json
+          bun packaging/verify-update-release.mjs release-assets/latest.json uploaded-release.json release-assets/gpui.json
