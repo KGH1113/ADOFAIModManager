@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 상단 작은 문구 | UMM 설치 완료 | UMM INSTALLED |
 | 제목 | 이제 모드 메뉴를 열 수 있어요 | You can now open the mod menu |
-| 설명 | 얼불춤을 실행한 뒤 Ctrl + F10을 눌러 보세요. | Launch A Dance of Fire and Ice, then press Ctrl + F10. |
+| 설명 | 얼불춤을 실행한 뒤 Ctrl + F10 키를 눌러 보세요. | Launch A Dance of Fire and Ice, then press Ctrl + F10. |
 | 중심 시각 요소 | `Ctrl` + `F10` 키캡 | `Ctrl` + `F10` keycaps |
 | 보조 안내 | 모드 메뉴에서 설치된 모드의 설정을 바꿀 수 있어요. | Use the mod menu to adjust settings for your installed mods. |
 | 다음 버튼 | 알겠어요 | Got it |
