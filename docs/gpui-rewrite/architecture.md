@@ -102,7 +102,7 @@ s.logs.task = Some(s.read_async(
 
 ### 실패 안내
 
-전송 실패는 `Err("engine_timeout: …")`처럼 첫 `:` 앞의 코드로 분기한다. 전송이 성공해도 `ok: false`일 수 있으므로 `errorCode`, `errorPath`, `errorDetail`, `rolledBack`을 보존한다. 상태 조회에서 `detected: false`는 게임을 선택할 수 있는 정상 상태다. 예시는 `pages/installation/flow.rs`와 `pages/mods/actions.rs`의 응답 분기를 참고한다.
+전송 실패는 `Err("engine_timeout: …")`처럼 첫 `:` 앞의 코드로 분기한다. 전송이 성공해도 `ok: false`일 수 있으므로 `errorCode`, `errorPath`, `errorDetail`, `rolledBack`을 보존한다. 상태 조회에서 `detected: false`는 게임을 선택할 수 있는 정상 상태다. 예시는 `amm-domain/src/game/update.rs`와 `pages/mods/actions.rs`의 응답 분기를 참고한다.
 
 | 코드 | 안내 키 |
 | --- | --- |
@@ -112,7 +112,7 @@ s.logs.task = Some(s.read_async(
 | `game_running` | `error.game_running` |
 | 분류되지 않은 실패 | `operation.failed`와 `operation.retry` |
 
-공통 알림은 `s.notify_user(title_key, message_key, cx)`로 표시한다. 알림 하나를 6초간 유지하며 새 알림은 기존 알림을 교체한다. 복구 동작이 있는 안내는 해당 화면의 설명 줄 또는 대화상자에서 처리한다. 공통 알림이 없는 동안 하단 행은 `pages::installation::status_bar`를 먼저 사용하고 비어 있을 때만 `pages::mods::workspace_status`를 표시한다.
+공통 알림은 `s.notify_user(title_key, message_key, cx)`로 표시한다. 알림 하나를 6초간 유지하며 새 알림은 기존 알림을 교체한다. 복구 동작이 있는 안내는 해당 화면의 설명 줄 또는 대화상자에서 처리한다. 공통 알림이 없는 동안 하단 행은 `views::game::status_bar`를 먼저 사용하고 비어 있을 때만 `pages::mods::workspace_status`를 표시한다.
 
 ## 공통 UI
 
