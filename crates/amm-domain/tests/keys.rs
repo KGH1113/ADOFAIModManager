@@ -438,3 +438,95 @@ fn keeps_the_editor_available_after_a_failed_save_and_retries_the_selected_style
     assert!(!e.save_failed);
     assert_eq!(e.save_request("/game").unwrap()["keyViewerStyle"], 12);
 }
+
+// ── Moved from the app crate's key editor ──
+
+mod editor {
+    use super::KeyViewerStyle::{self, *};
+    use amm_domain::{
+        Platform,
+        onboarding::{
+            Step,
+            editor::{Editor, physical_key},
+            element,
+            keys::{self as binding, KeyBindings, KeyEditor},
+        },
+    };
+    const JRP: Step = Step::KeyBindings;
+    fn editor() -> Editor {
+        Editor {
+            jrp: Some(KeyEditor::open(
+                KeyBindings {
+                    style: Key10,
+                    layouts: Default::default(),
+                },
+                None,
+            )),
+            note: Some(KeyEditor::open(
+                element::SavedKeys::default().merged(),
+                None,
+            )),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn highlight_is_independent_of_capture_and_blur_cancels_both() {
+        let mut e = editor();
+        e.jrp.as_mut().unwrap().hovered = Some(6);
+        e.select(JRP, 0);
+        let view = e.board(false).unwrap();
+        assert_eq!(view.hover, binding::slot_guide(Key10, 6));
+        assert_eq!(view.active, binding::slot_guide(Key10, 0));
+        e.select(JRP, 3);
+        e.bind(JRP, "F19", Platform::Macos);
+        assert_eq!(e.selected, Some(3));
+        assert_eq!(
+            e.board(false).unwrap().message,
+            Some(("onboarding.keys.unsupported", None))
+        );
+        e.bind(JRP, "Escape", Platform::Macos);
+        assert!(e.selected.is_none());
+        e.select(JRP, 2);
+        e.blur();
+        let view = e.board(false).unwrap();
+        assert!(view.hover.is_none() && view.active.is_none() && e.selected.is_none());
+    }
+
+    #[test]
+    fn element_note_keeps_native_names_and_uses_its_own_finger_order() {
+        let mut e = editor();
+        e.choose(Step::ElementKeys, Key16);
+        e.select(Step::ElementKeys, 8);
+        assert_eq!(
+            e.board(true).unwrap().active,
+            binding::slot_guide(Key16, 12)
+        );
+        e.bind(
+            Step::ElementKeys,
+            &amm_domain::onboarding::editor::code("a"),
+            Platform::Windows,
+        );
+        let (tab, names) = e.note.as_mut().unwrap().save_hand().unwrap();
+        assert_eq!(tab, "hand-16k");
+        assert_eq!(names[8], element::key_name("KeyA").unwrap());
+        assert_eq!(e.jrp.unwrap().draft.layouts, Default::default());
+    }
+
+    #[test]
+    fn appkit_positions_are_layout_independent() {
+        for (vk, expected) in [
+            (0, "KeyA"),
+            (0x1e, "BracketRight"),
+            (0x28, "KeyK"),
+            (0x2a, "Backslash"),
+            (0x4c, "NumpadEnter"),
+            (0x5c, "Numpad9"),
+        ] {
+            assert_eq!(physical_key(vk).as_deref(), Some(expected));
+        }
+        assert_eq!(physical_key(0x35), None);
+    }
+    #[allow(dead_code)]
+    fn _unused(_: KeyViewerStyle) {}
+}

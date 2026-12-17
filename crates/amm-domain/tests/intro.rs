@@ -141,3 +141,41 @@ fn keeps_ordinary_recommendation_videos_on_native_autoplay_and_looping() {
     let p = playback(0., 0., true, false, false);
     assert!(p.looping && p.autoplay && p.play && p.seek.is_none());
 }
+
+#[test]
+fn locked_links_keyboard_ownership_and_final_chevron() {
+    for link in [Link::Home, Link::Community, Link::Resources] {
+        assert!(link.url(true).is_none());
+        assert!(link.url(false).unwrap().starts_with("https://"));
+    }
+    let mut intro = Intro::default();
+    for slide in [
+        Slide::Home,
+        Slide::Levels,
+        Slide::Difficulty,
+        Slide::Scores,
+        Slide::Community,
+    ] {
+        assert_eq!(intro.slide(), slide);
+        assert_eq!(
+            intro.navigate(Navigation::Next, true, false),
+            Transition::Stay
+        );
+        assert_eq!(
+            intro.navigate(Navigation::Right, false, true),
+            Transition::Stay
+        );
+        if slide != Slide::Community {
+            assert_eq!(
+                intro.navigate(Navigation::Right, false, false),
+                Transition::Move {
+                    focus_heading: true
+                }
+            );
+        }
+    }
+    assert_eq!(
+        intro.navigate(Navigation::Next, false, false),
+        Transition::Continue
+    );
+}

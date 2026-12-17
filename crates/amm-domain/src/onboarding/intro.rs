@@ -38,7 +38,7 @@ impl Link {
         })
     }
 }
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Intro {
     index: usize,
     pub difficulty: Difficulty,
@@ -110,7 +110,7 @@ pub enum Control {
     Left,
     Right,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Difficulty {
     mode: Mode,
     tier: Tier,
@@ -210,4 +210,12 @@ pub fn playback(start: f64, current: f64, visible: bool, metadata: bool, ended: 
         play: visible && (!trimmed || metadata),
         seek: (trimmed && metadata && (ended || current < start)).then_some(start),
     }
+}
+
+/// The rating the emblem shows: the number in the icon's name.
+pub fn rating(d: &Difficulty) -> u8 {
+    d.icon()
+        .trim_start_matches(|ch: char| !ch.is_ascii_digit())
+        .parse()
+        .unwrap_or_default()
 }

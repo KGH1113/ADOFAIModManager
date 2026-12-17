@@ -16,48 +16,18 @@ const TOPICS: [(&str, &str); 5] = [
     ("settings", "settings"),
 ];
 
-pub(super) struct Tour {
-    pub active: usize,
-    pub split: u8,
-    focused: bool,
-}
-impl Default for Tour {
-    fn default() -> Self {
-        Self {
-            active: 0,
-            split: 50,
-            focused: false,
-        }
-    }
-}
-pub(super) fn keyboard(s: &mut Shell, e: &KeyDownEvent, cx: &mut Context<Shell>) -> bool {
-    if !s.onboarding.tour.focused || s.locked() {
-        return false;
-    }
-    let split = &mut s.onboarding.tour.split;
-    *split = match e.keystroke.key.as_str() {
-        "left" | "down" => split.saturating_sub(1),
-        "right" | "up" => split.saturating_add(1).min(100),
-        "home" => 0,
-        "end" => 100,
-        _ => return false,
-    };
-    cx.notify();
-    true
-}
 /// Use the final, scaled bounds so dragging works inside a scrolling panel.
 pub(super) fn slider(
     id: &'static str,
     cx: &Context<Shell>,
-    set: fn(&mut Shell, f32),
+    set: fn(&mut Shell, f32, &mut Context<Shell>),
 ) -> Stateful<Div> {
     let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
     let measure = bounds.clone();
     let set_ratio = move |s: &mut Shell, x: Pixels, cx: &mut Context<Shell>| {
         let rect = bounds.get();
         if rect.size.width > px(0.) && !s.locked() {
-            set(s, ((x - rect.origin.x) / rect.size.width).clamp(0., 1.));
-            cx.notify()
+            set(s, ((x - rect.origin.x) / rect.size.width).clamp(0., 1.), cx);
         }
     };
     let drag = set_ratio.clone();
@@ -92,7 +62,7 @@ fn tag(label: String) -> Div {
         .border_color(rgba(0xffffff38))
 }
 pub(super) fn comparison(s: &Shell, width: f32, height: f32, cx: &Context<Shell>) -> AnyElement {
-    let split = width * s.onboarding.tour.split as f32 / 100.;
+    let split = width * ob(s).tour.split as f32 / 100.;
     let layer = |before: bool| {
         let name = if before { "before" } else { "after" };
         let image = img(format!("onboarding/effects/{name}.webp"))
@@ -100,9 +70,7 @@ pub(super) fn comparison(s: &Shell, width: f32, height: f32, cx: &Context<Shell>
             .top_0()
             .w(u(width))
             .h(u(height))
-            .when(s.onboarding.flow.step == Step::Effects, |el| {
-                el.rounded(u(12.))
-            })
+            .when(ob(s).flow.step == Step::Effects, |el| el.rounded(u(12.)))
             .object_fit(ObjectFit::Cover);
         div()
             .absolute()
@@ -125,15 +93,19 @@ pub(super) fn comparison(s: &Shell, width: f32, height: f32, cx: &Context<Shell>
                 |d| d.right(u(12.)),
             ))
     };
-    slider("compare", cx, |s, ratio| {
-        s.onboarding.tour.focused = true;
-        s.onboarding.tour.split = (ratio * 100.).round() as u8
+    slider("compare", cx, |s, ratio, cx| {
+        let percent = (ratio * 100.).round() as u8;
+        s.dispatch(Action::Onboarding(Guide::SetSplit(percent)), cx)
     })
-    .on_mouse_down_out(cx.listener(|s, _, _, _| s.onboarding.tour.focused = false))
+    .on_mouse_down_out(cx.listener(|s, _, _, cx| {
+        if s.app.onboarding.tour.focused {
+            s.dispatch(Action::Onboarding(Guide::BlurSplit), cx)
+        }
+    }))
     .w(u(width))
     .h(u(height))
     .overflow_hidden()
-    .rounded(u(if s.onboarding.flow.step == Step::Element {
+    .rounded(u(if ob(s).flow.step == Step::Element {
         0.
     } else {
         12.
@@ -182,7 +154,7 @@ pub(super) fn render(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let i = s.onboarding.tour.active;
+    let i = ob(s).tour.active;
     let compact = a.height <= 640.;
     let width = if a.height <= 720. {
         a.w.min(a.height * 1.7)
@@ -283,13 +255,7 @@ pub(super) fn render(
                 )
                 .when(active, |e| e.child(icon("right", 15., BRAND_TEXT)))
                 .on_click(cx.listener(move |s, _, _, cx| {
-                    if s.onboarding.tour.active != idx {
-                        s.onboarding.tour = Tour {
-                            active: idx,
-                            ..Default::default()
-                        };
-                        cx.notify()
-                    }
+                    s.dispatch(Action::Onboarding(Guide::SelectTopic(idx)), cx)
                 }))
         }));
     let disabled = g
@@ -313,7 +279,7 @@ pub(super) fn render(
                 ),
         )
         .child(recommendations::element_button(s, g, cx).mt(u(3.)));
-    let status = if disabled && !g.game_running && s.onboarding.batch.flow.active.is_none() {
+    let status = if disabled && !g.game_running && ob(s).batch.flow.active.is_none() {
         row().child(muted(s.t("onboarding.element.intro.disabled")).text_color(rgb(WARNING)))
     } else {
         recommendations::status(s, g, cx)

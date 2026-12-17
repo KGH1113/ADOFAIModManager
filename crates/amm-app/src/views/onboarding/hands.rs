@@ -140,11 +140,11 @@ pub(super) fn render(
     for side in [Hand::Left, Hand::Right] {
         let finger = active.filter(|g| g.hand == side).and_then(|g| g.finger);
         let highlight = hover.filter(|g| g.hand == side).map(|g| g.highlight);
-        let art = s.onboarding.keys.hands.0[side as usize].draw(
+        let art = s.view.onboarding.keys.hands.0[side as usize].draw(
             side,
             finger,
             highlight,
-            s.onboarding.reduced,
+            s.view.onboarding.reduced,
             w,
         );
         let label = if side == Hand::Left {

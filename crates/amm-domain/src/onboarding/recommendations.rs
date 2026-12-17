@@ -39,7 +39,7 @@ pub enum Effect {
     Cleanup(Vec<String>),
     Finished(bool),
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Session {
     installed: HashSet<(String, Key)>,
     configured: HashSet<(String, Key)>,
@@ -49,7 +49,7 @@ pub struct Active {
     pub key: Key,
     pub name: &'static str,
 }
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 enum Stage {
     #[default]
     Idle,
@@ -62,7 +62,7 @@ enum Stage {
     Configure,
     Cleanup(Option<String>),
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Flow {
     session: Session,
     pub active: Option<Active>,

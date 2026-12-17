@@ -8,6 +8,7 @@ pub mod catalog;
 pub mod game;
 pub mod logs;
 pub mod mods;
+pub mod onboarding;
 pub mod settings;
 
 #[derive(Default)]
@@ -15,6 +16,7 @@ pub struct ViewState {
     pub catalog: catalog::ViewState,
     pub game: game::ViewState,
     pub logs: logs::ViewState,
+    pub onboarding: onboarding::ViewState,
     pub settings: settings::ViewState,
     pub app_update: app_update::ViewState,
 }

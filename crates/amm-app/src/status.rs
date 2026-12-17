@@ -38,13 +38,14 @@ impl Shell {
     }
 
     /// The pages edit `app.game.status` in place after a mod command. The card's view of it is
-    /// derived again here.
+    /// derived again here. Only the preview scenes still do.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub(crate) fn sync_installation(&mut self) {
         self.app.game.resync();
     }
 
-    /// A snapshot that did not come from `Game::StatusLoaded`: the result of a mod command or a
-    /// preview scene.
+    /// A snapshot that did not come from `Game::StatusLoaded`: a preview scene's.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub(crate) fn installation_status(&mut self, status: EngineResponse) {
         self.app.game.replace(status);
     }

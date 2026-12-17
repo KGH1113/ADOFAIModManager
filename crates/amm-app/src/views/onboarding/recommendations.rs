@@ -2,7 +2,7 @@ use super::*;
 use model::recommendations::ElementAction;
 
 pub(super) fn status(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
-    let flow = &s.onboarding.batch.flow;
+    let flow = &ob(s).batch.flow;
     let mut line = row()
         .justify_between()
         .gap(u(8.))
@@ -35,7 +35,7 @@ pub(super) fn status(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
     line
 }
 pub(super) fn element_button(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Stateful<Div> {
-    let flow = &s.onboarding.batch.flow;
+    let flow = &ob(s).batch.flow;
     let (action, enabled) = flow.element_action(g, platform(s), s.locked());
     let ready = action == ElementAction::Continue;
     let glyph = if flow.active.is_some() {
@@ -54,7 +54,7 @@ pub(super) fn element_button(s: &Shell, g: &Installation, cx: &Context<Shell>) -
         enabled,
         cx.listener(move |s, _, _, cx| {
             if ready {
-                keys::seed(s, cx)
+                s.dispatch(Action::Onboarding(Guide::Seed), cx)
             } else {
                 batch::start(s, &[Mod::Element], false, cx)
             }
@@ -64,7 +64,7 @@ pub(super) fn element_button(s: &Shell, g: &Installation, cx: &Context<Shell>) -
     .when(ready, |e| e.child(icon("right", 16., PRIMARY_TEXT)))
 }
 fn install(s: &Shell, g: &Installation, k: Mod, cx: &Context<Shell>) -> Stateful<Div> {
-    let flow = &s.onboarding.batch.flow;
+    let flow = &ob(s).batch.flow;
     let b = flow.buttons(g, k, s.locked());
     let done = present(g, k) && flow.failed != Some(k);
     let glyph = match flow.active {
@@ -88,7 +88,7 @@ fn install(s: &Shell, g: &Installation, k: Mod, cx: &Context<Shell>) -> Stateful
     )
 }
 fn actions(s: &Shell, g: &Installation, keys: &'static [Mod], cx: &Context<Shell>) -> Div {
-    let flow = &s.onboarding.batch.flow;
+    let flow = &ob(s).batch.flow;
     let done = flow.complete(g, keys);
     row()
         .gap(u(12.))
@@ -147,7 +147,7 @@ fn single(
             .child(media::clip(s, key, w, cx).0)
             .into_any_element()
     };
-    let b = s.onboarding.batch.flow.buttons(g, k, s.locked());
+    let b = ob(s).batch.flow.buttons(g, k, s.locked());
     let nav = if present(g, k) {
         Variant::Primary
     } else {
@@ -196,15 +196,12 @@ fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
         "info",
         hint,
         true,
-        cx.listener(|s, _, _, cx| {
-            s.onboarding.details = !s.onboarding.details;
-            cx.notify()
-        }),
+        cx.listener(|s, _, _, cx| s.dispatch(Action::Onboarding(Guide::ToggleInfo), cx)),
     )
     .size(u(28.))
     .relative();
     let mut group = div().relative().size(u(28.)).child(trigger);
-    if s.onboarding.details {
+    if ob(s).details {
         let panel = popover()
             .w(u(340.))
             .p(u(16.))
@@ -220,10 +217,9 @@ fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
                 .top_0()
                 .pt(u(35.))
                 .w(u(340.))
-                .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                    s.onboarding.details = false;
-                    cx.notify()
-                }))
+                .on_mouse_down_out(
+                    cx.listener(|s, _, _, cx| s.dispatch(Action::Onboarding(Guide::CloseInfo), cx)),
+                )
                 .child(deferred(panel).with_priority(2)),
         );
     }
@@ -241,21 +237,17 @@ fn tuf(
     let gap = if c { 24. } else { 28. };
     let col = (width - gap) / 2.;
     let height = a.h.min(col * 9. / 16. + if c { 224. } else { 276. });
-    let busy = s.onboarding.batch.flow.active.is_some()
-        || s.onboarding.batch.flow.failed.is_some()
-        || g.game_running;
+    let busy =
+        ob(s).batch.flow.active.is_some() || ob(s).batch.flow.failed.is_some() || g.game_running;
     let media_w =
         col.min((height - if c { 215. } else { 248. } - if busy { 32. } else { 0. }) * 16. / 9.);
     let mut options = div().flex().gap(u(gap)).flex_1().min_h_0();
     for (k, key) in [(Mod::Tuf, "tuf"), (Mod::TufLite, "tufLite")] {
         let preview = media::clip(s, key, w, cx).0;
-        let t = if s.onboarding.reduced {
+        let t = if s.view.onboarding.reduced {
             1.
         } else {
-            s.onboarding
-                .transition
-                .as_ref()
-                .map_or(1., |old| ease(progress(old.at, 200.)))
+            fading(s).map_or(1., |(_, at)| ease(progress(at, 200.)))
         };
         options = options.child(
             column()
@@ -313,8 +305,8 @@ fn more(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -> AnyElement
         .mods
         .iter()
         .any(|m| m.enabled && m.id.eq_ignore_ascii_case("element"));
-    let mods = s.onboarding.flow.route().more(enabled);
-    let handle = &s.onboarding.batch.scroll;
+    let mods = ob(s).flow.route().more(enabled);
+    let handle = &s.view.onboarding.more;
     let list = column()
         .id("more-mods-list")
         .track_scroll(handle)
@@ -413,7 +405,7 @@ pub(super) fn render(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    match s.onboarding.flow.step {
+    match ob(s).flow.step {
         Step::Tuf => tuf(s, g, a, w, cx),
         Step::More => more(s, g, a, cx),
         step => single(

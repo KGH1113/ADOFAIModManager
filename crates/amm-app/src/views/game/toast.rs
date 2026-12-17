@@ -20,7 +20,7 @@ fn toast_kind(s: &Shell) -> Option<Kind> {
         Page::Logs => amm_domain::Page::Logs,
     };
     m.umm
-        .toast(m.installation.as_ref()?, page, s.onboarding_open)
+        .toast(m.installation.as_ref()?, page, s.app.onboarding.open)
 }
 
 pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {

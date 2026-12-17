@@ -1,5 +1,6 @@
 //! AMM_PREVIEW=launch AMM_ONBOARDING=12-jrp-16k. Scenario names mirror the
-//! reference matrix. All changes, including retries, live only in memory.
+//! reference matrix. All changes, including retries, live only in memory. A scene fills
+//! `AppState::onboarding` and the game status directly: no effect runs in a preview.
 use super::*;
 use amm_domain::{
     engine::InstalledMod,
@@ -7,7 +8,7 @@ use amm_domain::{
 };
 use model::{
     intro::{Control, Mode, Navigation},
-    keys::{KeyBindings, KeyEditor, KeyViewerStyle as Style},
+    keys::KeyViewerStyle as Style,
     recommendations::Active,
 };
 use serde_json::{Value, json};
@@ -44,34 +45,12 @@ pub(super) fn install(s: &mut Shell, mods: &[Mod], cx: &mut Context<Shell>) {
     for &k in mods {
         add_installed(s, k, true)
     }
-    s.onboarding.batch.flow.failed = None;
+    s.app.onboarding.batch.flow.failed = None;
     s.sync_installation();
     if mods == [Mod::Element] {
         send(s, Event::Next, cx)
     }
     cx.notify()
-}
-pub(super) fn open_keys(ed: &mut keys::Editor, step: Step) {
-    match step {
-        Step::ElementKeys => {
-            ed.note = Some(KeyEditor::open(
-                model::element::SavedKeys::default().merged(),
-                ed.note.as_ref(),
-            ))
-        }
-        Step::KeyBindings => {
-            ed.jrp = Some(KeyEditor::open(
-                KeyBindings {
-                    style: Style::Key10,
-                    layouts: Default::default(),
-                },
-                ed.jrp.as_ref(),
-            ))
-        }
-        _ => {
-            ed.shortcut.get_or_insert_default();
-        }
-    }
 }
 pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
     if !s.preview {
@@ -102,19 +81,18 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
         .and_then(|v| v.to_digit(10))
         .unwrap_or(1)
         .saturating_sub(1) as usize;
-    s.onboarding_open = true;
-    s.view.game.on_manual_continue = (step == Step::Installation).then_some(continue_installation);
+    s.app.onboarding.open = true;
     let mut data = json!({"ok":true,"detected":true,"bundledVersion":"0.34.2.0","mods":[],
         "status":{"appPath":"/Preview/ADanceOfFireAndIce.app","managerInstalled":true,"managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"none"},
         "launch":{"steamFound":true,"required":true,"state":"set","steamRunning":true,"option":"\"/Preview/run.sh\" %command%"}});
-    let ob = &mut s.onboarding;
-    ob.preview_platform = Some(if scene.contains("linux") || scene == "proton" {
+    s.view.onboarding.platform = Some(if scene.contains("linux") || scene == "proton" {
         Platform::Linux
     } else if scene.starts_with("windows") {
         Platform::Windows
     } else {
         Platform::Macos
     });
+    let ob = &mut s.app.onboarding;
     ob.flow.step = step;
     ob.flow.ready_back = if scene == "ready-returning" {
         Step::Experience
@@ -191,7 +169,7 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
             installed(&mut data, Mod::Jrp, true)
         }
         if !matches!(scene, "loading" | "error") {
-            open_keys(ed, step)
+            ed.open_preview(step)
         }
         ed.failed = scene == "error";
         if step == Step::ModSettings {
@@ -221,6 +199,7 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
                 }
             }
             if matches!(scene, "listening" | "unsupported" | "bound" | "save-failed") {
+                s.view.onboarding.keys.pulse = Some(Instant::now());
                 ed.select(step, 0)
             }
             if matches!(scene, "bound" | "save-failed") {
@@ -306,6 +285,7 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
                         k.info().name
                     },
                 });
+                ob.operation = Some("onboarding.recommend.installing");
                 s.busy = Some("onboarding.recommend.installing");
             }
             _ => {}

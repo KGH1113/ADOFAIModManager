@@ -55,7 +55,7 @@ rtk sips -g pixelWidth -g pixelHeight "output/gpui-screens/$lang-$size-install.p
 
 ### 온보딩과 모달 순서
 
-- `pages/onboarding/mod.rs`에서 `initialize`, `replay`와 단계 전환을 관리한다. 설정의 안내 다시 보기에서는 `pages::onboarding::replay(s, cx)`를 호출한다. 설치 수동 진행 콜백을 해제하고 동작 줄이기 설정을 다시 읽으며 기존 완료 기록을 유지한다.
+- 단계 전환과 안내의 모든 판단은 `amm-domain/src/onboarding/`(`state.rs`, `update.rs`)에 있고, 화면은 `amm-app/src/views/onboarding/`이다. 설정의 안내 다시 보기는 `Settings(Replay)`를 `flow.rs`가 `Onboarding(Replay)`로 바꾸어 처음부터 다시 연다. 설치 수동 진행 콜백은 `views::onboarding::sync`가 단계에 맞게 맞추고, 동작 줄이기 설정은 창이 다시 활성화될 때와 환영 화면에서 다시 읽으며 기존 완료 기록을 유지한다.
 - `amm_domain::onboarding`이 단계와 추천 경로를 정한다. `batch.rs`에서 추천 설치와 실패 후 재시도, `keys.rs`에서 단축키와 물리 키 입력, `media.rs`와 `motion.rs`에서 미리보기 수명과 애니메이션을 관리한다.
 - 업데이트 차단 창과 AppImage 안내가 키 입력을 먼저 처리한다. 모달이 없을 때만 온보딩으로 키를 전달한다. 모드 확인창이 열려 있으면 Esc를 해당 창에 보낸다. 표시 순서와 키 입력 순서를 함께 수정한다.
 

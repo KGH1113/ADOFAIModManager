@@ -93,7 +93,7 @@ pub(super) fn clip(
         .overflow_hidden()
         .bg(rgb(BACKGROUND));
     let mut time = 0.;
-    let clock = s.onboarding.clips.0.entry(name).or_default();
+    let clock = s.view.onboarding.clips.0.entry(name).or_default();
     match window.use_asset::<ImgResourceLoader>(&resource(name), cx) {
         Some(Ok(data)) if data.frame_count() > 0 => {
             let start = clock.started.get_or_insert_with(Instant::now);
@@ -109,7 +109,7 @@ pub(super) fn clip(
                 clock.wake = Some(cx.spawn(async move |this, cx| {
                     Timer::after(Duration::from_secs_f64(delay.max(0.001))).await;
                     let _ = this.update(cx, |s, cx| {
-                        if let Some(clock) = s.onboarding.clips.0.get_mut(name) {
+                        if let Some(clock) = s.view.onboarding.clips.0.get_mut(name) {
                             clock.wake = None;
                             cx.notify();
                         }
