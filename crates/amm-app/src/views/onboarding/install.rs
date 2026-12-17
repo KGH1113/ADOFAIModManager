@@ -1,59 +1,12 @@
 use super::*;
 use crate::views::game as installation;
-use amm_domain::installation::{
-    LaunchState, manual_reason_key,
-    umm::{Dialog, Kind, Phase, Source, Step as InstallStep, UmmUpdate},
-};
+use amm_domain::installation::umm::{Kind, Phase, Source, Step as InstallStep};
 
-pub(super) fn outdated(g: &Installation) -> bool {
-    g.welcome_action() == Some(Kind::Update)
-}
+pub(super) use model::install::{notice, outdated};
 pub(super) fn update(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
     installation::update_button(s, cx)
 }
 
-pub(super) fn notice(g: &Installation, update: &UmmUpdate, platform: Platform) -> &'static str {
-    if let Some(step) = update.step {
-        return match step {
-            InstallStep::Quit => "onboarding.install.progress.quit",
-            InstallStep::Relaunch => "onboarding.install.progress.relaunch",
-            InstallStep::Install => match update.kind {
-                Kind::Update => "onboarding.install.progress.update",
-                Kind::Option => "onboarding.install.progress.option",
-                _ => "onboarding.install.progress.install",
-            },
-        };
-    }
-    if outdated(g) {
-        return "onboarding.install.outdated";
-    }
-    if g.kept() {
-        return "onboarding.launch.kept";
-    }
-    let Some(l) = g.launch.as_ref().filter(|l| l.required) else {
-        return "onboarding.install.subtitle";
-    };
-    if g.installed && l.needs_option() && !g.patched() {
-        return if l.state != LaunchState::Unknown {
-            "onboarding.launch.noMods"
-        } else if l.account_ambiguous {
-            "launch.unknown.subtitle"
-        } else {
-            manual_reason_key(l.reason.as_deref())
-        };
-    }
-    if g.installed && !l.needs_option() {
-        if l.proton {
-            "onboarding.install.doneSteam.proton"
-        } else if platform == Platform::Linux {
-            "onboarding.install.doneSteam.linux"
-        } else {
-            "onboarding.install.doneSteam.macos"
-        }
-    } else {
-        "onboarding.install.subtitleSteam"
-    }
-}
 fn actions(s: &mut Shell, g: &Installation, cx: &mut Context<Shell>) -> Div {
     let u_state = &s.app.game.umm;
     let mut line = row().gap(u(20.)).justify_end().mt(u(20.)).min_h(u(36.));
@@ -97,7 +50,7 @@ fn actions(s: &mut Shell, g: &Installation, cx: &mut Context<Shell>) -> Div {
             cx.listener(|s, _, _, cx| send(s, Event::Next, cx)),
         ))
         .child(update(s, cx))
-    } else if g.can_continue(s.onboarding.manual_seen) {
+    } else if g.can_continue(ob(s).manual_seen) {
         line.child(
             row()
                 .gap(u(8.))
@@ -151,7 +104,6 @@ pub(super) fn render(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let state = &s.app.game.umm;
-    s.onboarding.manual_seen |= state.dialog == Some(Dialog::Manual);
     let key = notice(g, state, platform(s));
     let line = description(s, key)
         .h(u(if s.compact { 44. } else { 48. }))

@@ -1,55 +1,29 @@
 use super::*;
 use model::alpha::{self, ACCESS_CODE, ASPECT, STEPS, Screen};
 
+/// What only the window needs for the beta guide.
 #[derive(Default)]
-pub(super) struct Guide {
-    pub active: usize,
-    pub copied: bool,
+pub(super) struct Motion {
     previous: Option<(usize, Instant)>,
     scroll: ScrollHandle,
-    pub(super) poll: Option<Task<()>>,
-}
-pub(super) fn check(s: &mut Shell, cx: &mut Context<Shell>) {
-    if !s.preview && !s.locked() && !s.app.game.loading {
-        s.refresh(cx)
-    }
-}
-pub(super) fn watch(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.preview {
-        return;
-    }
-    check(s, cx);
-    s.onboarding.alpha.poll = Some(cx.spawn(async move |this, cx| {
-        loop {
-            Timer::after(Duration::from_millis(
-                amm_domain::installation::ALPHA_POLL_MS,
-            ))
-            .await;
-            if this.update(cx, check).is_err() {
-                break;
-            }
-        }
-    }));
 }
 fn select(s: &mut Shell, i: usize, cx: &mut Context<Shell>) {
-    let guide = &mut s.onboarding.alpha;
-    if guide.active == i {
+    let active = s.app.onboarding.alpha.active;
+    if active == i {
         return;
     }
-    guide.previous = Some((guide.active, Instant::now()));
-    guide.active = i;
-    guide.copied = false;
+    s.view.onboarding.alpha.previous = Some((active, Instant::now()));
+    s.dispatch(Action::Onboarding(Guide::SelectAlpha(i)), cx);
     cx.spawn(async move |this, cx| {
         Timer::after(Duration::from_millis(260)).await;
         let _ = this.update(cx, |s, cx| {
-            if s.onboarding.flow.step == Step::Alpha && s.onboarding.alpha.active == i {
-                s.onboarding.alpha.scroll.scroll_to_item(i);
+            if s.app.onboarding.flow.step == Step::Alpha && s.app.onboarding.alpha.active == i {
+                s.view.onboarding.alpha.scroll.scroll_to_item(i);
                 cx.notify()
             }
         });
     })
     .detach();
-    cx.notify();
 }
 fn spotlight(index: usize, from: usize, amount: f32, width: f32) -> Div {
     let scene = STEPS[index].screen;
@@ -108,7 +82,7 @@ fn spotlight(index: usize, from: usize, amount: f32, width: f32) -> Div {
         )
 }
 fn code(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
-    let copied = s.onboarding.alpha.copied;
+    let copied = ob(s).alpha.copied;
     row()
         .w_full()
         .justify_between()
@@ -137,15 +111,12 @@ fn code(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
                 true,
                 cx.listener(|s, _, _, cx| {
                     cx.stop_propagation();
-                    cx.write_to_clipboard(ClipboardItem::new_string(ACCESS_CODE.to_owned()));
-                    s.onboarding.alpha.copied = true;
-                    cx.notify()
+                    s.dispatch(Action::Onboarding(Guide::CopyCode), cx);
                 }),
             )
             .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                if s.onboarding.alpha.copied {
-                    s.onboarding.alpha.copied = false;
-                    cx.notify()
+                if s.app.onboarding.alpha.copied {
+                    s.dispatch(Action::Onboarding(Guide::ResetCopied), cx);
                 }
             })),
         )
@@ -157,13 +128,14 @@ pub(super) fn render(
     w: &Window,
     cx: &Context<Shell>,
 ) -> AnyElement {
-    let guide = &s.onboarding.alpha;
+    let guide = &s.view.onboarding.alpha;
     let c = s.compact;
-    let active = guide.active;
+    let active = ob(s).alpha.active;
     let ready = alpha::ready(Some(g), s.app.game.status_error.is_some());
-    let (prev, fade, travel, expand) = guide.previous.filter(|_| !s.onboarding.reduced).map_or(
-        (active, 1., 1., 1.),
-        |(prev, time)| {
+    let (prev, fade, travel, expand) = guide
+        .previous
+        .filter(|_| !s.view.onboarding.reduced)
+        .map_or((active, 1., 1., 1.), |(prev, time)| {
             let t = progress(time, 620.);
             if t < 1. {
                 w.request_animation_frame()
@@ -174,8 +146,7 @@ pub(super) fn render(
                 bezier(t, [0.22, 1., 0.36, 1.]),
                 bezier(progress(time, 240.), [0.25, 0.1, 0.25, 1.]),
             )
-        },
-    );
+        });
     let width = a.w.min(1048.);
     let image_w =
         (width - 360. - if c { 24. } else { 32. }).min((a.h - if c { 153. } else { 203. }) * 1.6);
@@ -319,7 +290,7 @@ pub(super) fn render(
                 "refresh",
                 s.t("common.refresh"),
                 !s.locked() && !s.app.game.loading,
-                cx.listener(|s, _, _, cx| check(s, cx)),
+                cx.listener(|s, _, _, cx| s.dispatch(Action::Onboarding(Guide::CheckGame), cx)),
             ))
     };
     column()

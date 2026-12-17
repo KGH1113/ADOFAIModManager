@@ -31,7 +31,6 @@ pub struct Shell {
     pub(crate) deps: Deps,
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
     pub busy: Option<&'static str>,
-    pub onboarding_open: bool,
     pub page: Page,
     pub compact: bool,
     pub preview: bool,
@@ -39,7 +38,6 @@ pub struct Shell {
     pub view: views::ViewState,
     /// The app updater, which the store runs the `app_update` effects on.
     pub(crate) updater: Entity<AppUpdates>,
-    pub onboarding: pages::onboarding::State,
     focus: FocusHandle,
     bounds: Constraints,
     notice: Option<(String, String)>,
@@ -94,13 +92,11 @@ impl Shell {
             page: Page::default(),
             compact: false,
             preview,
-            onboarding_open: false,
             focus,
             bounds: Constraints::default(),
             notice: None,
             notice_task: None,
             view: Default::default(),
-            onboarding: Default::default(),
         };
         shell.receive_actions(inbox, cx);
         shell.resize(window, cx);
@@ -118,7 +114,7 @@ impl Shell {
         }
         #[cfg(debug_assertions)]
         views::catalog::preview::init(&mut shell, cx);
-        pages::onboarding::initialize(&mut shell, window, cx);
+        views::onboarding::initialize(&mut shell, window, cx);
         views::app_update::start(&mut shell, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -312,7 +308,7 @@ impl Shell {
             if !matches!(key.as_str(), "w" | "q") {
                 return;
             }
-        } else if pages::onboarding::key_down(self, event, window, cx) {
+        } else if views::onboarding::key_down(self, event, window, cx) {
             cx.stop_propagation();
             return;
         }
@@ -342,7 +338,7 @@ impl Shell {
                 "q" if cfg!(target_os = "macos") => cx.quit(),
                 _ if self.modal_open() => {}
                 "," => self.dispatch(Action::Ui(ui_state::Action::OpenSettings), cx),
-                _ if !self.onboarding_open => {
+                _ if !self.app.onboarding.open => {
                     if let Some((page, ..)) = key
                         .parse::<usize>()
                         .ok()
@@ -361,6 +357,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         views::game::tick(self, window);
         views::mods::gate::sync(self, cx);
+        views::onboarding::sync(self);
         views::app_update::sync_busy(self, cx);
         let mut root = div()
             .id("root")
@@ -374,7 +371,7 @@ impl Render for Shell {
             .text_color(rgb(FOREGROUND))
             .bg(rgb(BACKGROUND))
             .on_key_down(cx.listener(Self::key_down))
-            .on_modifiers_changed(cx.listener(pages::onboarding::modifiers))
+            .on_modifiers_changed(cx.listener(views::onboarding::modifiers))
             .drag_over::<ExternalPaths>(|style, _, _, _| {
                 style.border_2().border_color(rgb(PRIMARY))
             })
@@ -402,8 +399,8 @@ impl Render for Shell {
                     }),
                 ))
         });
-        if self.onboarding_open {
-            root = root.child(pages::onboarding::render(self, window, cx));
+        if self.app.onboarding.open {
+            root = root.child(views::onboarding::render(self, window, cx));
         } else {
             let page = match self.page {
                 Page::Installation => views::game::render(self, window, cx),
@@ -438,7 +435,7 @@ impl Render for Shell {
             .absolute()
             .top_0()
             .left_0()
-            .right(u(if self.onboarding_open { 84. } else { 0. }))
+            .right(u(if self.app.onboarding.open { 84. } else { 0. }))
             .h(u(28.))
             .justify_end();
         #[cfg(target_os = "macos")]
@@ -452,7 +449,7 @@ impl Render for Shell {
                     }),
             );
         }
-        if !self.modal_open() && !pages::onboarding::error_open(self) {
+        if !self.modal_open() && !views::onboarding::error_open(self) {
             title = title.children(views::app_update::banner(self, cx));
         }
         root = root.child(title);

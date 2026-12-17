@@ -58,7 +58,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
         return;
     };
     s.preview = true;
-    s.onboarding_open = false;
+    s.app.onboarding.open = false;
     s.page = Page::Mods;
     let mut mods = vec![];
     let mut bundle = vec![];

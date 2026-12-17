@@ -1,5 +1,3 @@
-pub mod onboarding;
-
 pub fn preview_enabled() -> bool {
     #[cfg(debug_assertions)]
     if crate::views::mods::preview::scene().is_some()

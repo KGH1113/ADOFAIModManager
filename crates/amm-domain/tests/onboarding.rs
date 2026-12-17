@@ -238,7 +238,7 @@ fn still_skips_the_guide_when_alpha_is_already_installed_before_setup_begins() {
     assert!(!R::Element.steps(true, true).contains(&Alpha));
 }
 
-// ── Moved from the app crate's pages/onboarding tests ──
+// ── Moved from the old guide page's tests in the app crate ──
 
 mod guide {
     use amm_domain::{

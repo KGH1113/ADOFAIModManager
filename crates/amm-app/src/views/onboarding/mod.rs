@@ -1,6 +1,8 @@
-//! The onboarding state machine lives in amm-domain. Only transient UI and
-//! in-flight work live here. Nothing on the first-run path writes to a game
-//! until a player explicitly requests installation or saves a binding.
+//! The welcome guide's screens. Every decision (the step, what is selected, what installs, the
+//! key bindings and their conflicts, how the install went) is `amm_domain::onboarding`'s. This
+//! folder draws that state, and keeps what only the window needs in `ViewState`. Nothing on the
+//! first-run path writes to a game until a player explicitly requests installation or saves a
+//! binding.
 mod alpha;
 mod install;
 mod keys;
@@ -13,13 +15,12 @@ mod motion;
 #[cfg(debug_assertions)]
 mod preview;
 mod recommendations;
-#[cfg(test)]
-mod tests;
 mod tour;
 mod tuf;
+mod view_state;
+pub use view_state::ViewState;
 
 use crate::{
-    pages::Page,
     shell::Shell,
     ui::{theme::*, *},
 };
@@ -28,49 +29,22 @@ use amm_domain::{Action, settings};
 use amm_domain::{
     Platform,
     installation::Installation,
-    onboarding::{self as model, Event, Recommendation as Mod, Route, Step},
+    onboarding::{
+        self as model, Event, Recommendation as Mod, Route, Step, action::Action as Guide,
+        state::State,
+    },
 };
 use gpui::{prelude::*, *};
 use std::time::{Duration, Instant};
 
-#[derive(Default)]
-pub struct State {
-    flow: model::State,
-    language: bool,
-    hover: [motion::Hover; 2],
-    transition: Option<Box<Outgoing>>,
-    alpha: alpha::Guide,
-    keys: keys::Editor,
-    tour: tour::Tour,
-    batch: batch::Batch,
-    tuf: tuf::Slides,
-    details: bool,
-    manual_seen: bool,
-    reduced: bool,
-    clips: media::Clips,
-    #[cfg(debug_assertions)]
-    preview_platform: Option<Platform>,
-}
-
-// The outgoing layer retains visual state for 220 ms, but never owns a
-// running poll, key listener or installation operation.
-struct Outgoing {
-    flow: model::State,
-    alpha: alpha::Guide,
-    tour: tour::Tour,
-    tuf: tuf::Slides,
-    manual_seen: bool,
-    at: Instant,
-}
-impl Outgoing {
-    fn swap_view(&mut self, active: &mut State) {
-        use std::mem::swap;
-        swap(&mut self.flow, &mut active.flow);
-        swap(&mut self.alpha, &mut active.alpha);
-        swap(&mut self.tour, &mut active.tour);
-        swap(&mut self.tuf, &mut active.tuf);
-        swap(&mut self.manual_seen, &mut active.manual_seen);
-    }
+/// The state the guide draws: the step that is fading out while it fades, the current one
+/// otherwise.
+fn ob(s: &Shell) -> &State {
+    s.view
+        .onboarding
+        .shown
+        .as_ref()
+        .unwrap_or(&s.app.onboarding)
 }
 
 #[derive(Clone, Copy)]
@@ -96,177 +70,95 @@ impl Area {
     }
 }
 
-fn first_run(prefs: &amm_domain::settings::Settings) -> bool {
-    !prefs.welcome_seen && !prefs.completed
-}
 pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
-    s.onboarding.reduced = reduce_motion();
-    if !s.preview && first_run(&s.app.settings.prefs) {
-        s.onboarding_open = true;
-        s.dispatch(Action::Settings(settings::Action::SeeWelcome), cx);
-    }
+    s.view.onboarding.reduced = reduce_motion();
     #[cfg(debug_assertions)]
     if s.preview
         && let Ok(name) = std::env::var("AMM_ONBOARDING")
     {
         preview::show(s, &name, cx);
     }
+    // A first run opens the guide (`flow`). A preview scene opened its own.
+    s.dispatch(Action::Onboarding(Guide::Started), cx);
     cx.observe_window_activation(window, |s, w, cx| {
-        if !s.onboarding_open {
+        if !s.app.onboarding.open {
             return;
         }
-        if !w.is_window_active() {
-            s.onboarding.keys.blur();
-            s.onboarding.alpha.copied = false;
-            s.onboarding.language = false;
-            s.onboarding.details = false;
-            cx.notify();
-        } else {
-            s.onboarding.reduced = reduce_motion();
-            if s.onboarding.flow.step == Step::Alpha {
-                alpha::check(s, cx)
-            }
+        if w.is_window_active() {
+            s.view.onboarding.reduced = reduce_motion();
         }
+        s.dispatch(
+            Action::Onboarding(Guide::Activated(w.is_window_active())),
+            cx,
+        );
     })
     .detach();
 }
 
-pub fn replay(s: &mut Shell, cx: &mut Context<Shell>) {
-    if !s.locked() {
-        s.view.game.on_manual_continue = None;
-        s.onboarding = State {
-            reduced: reduce_motion(),
-            ..State::default()
-        };
-        s.onboarding_open = true;
-        cx.notify()
-    }
+/// Tell the game's manual guide whether "continue" belongs to the install step.
+pub(crate) fn sync(s: &mut Shell) {
+    let wanted = s.app.onboarding.open && s.app.onboarding.flow.step == Step::Installation;
+    s.view.game.on_manual_continue = wanted.then_some(continue_installation);
 }
 
 fn finish(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.locked() {
-        return;
-    }
-    s.onboarding_open = false;
-    s.view.game.on_manual_continue = None;
-    s.onboarding = State::default();
-    s.dispatch(Action::Settings(settings::Action::CompleteGuide), cx);
-    s.navigate(
-        if s.installed() {
-            Page::Mods
-        } else {
-            Page::Installation
-        },
-        cx,
-    );
+    s.dispatch(Action::Onboarding(Guide::Finish), cx);
 }
 
-fn platform(_shell: &Shell) -> Platform {
+fn platform(s: &Shell) -> Platform {
     #[cfg(debug_assertions)]
-    if let Some(p) = _shell.onboarding.preview_platform {
+    if let Some(p) = s.view.onboarding.platform {
         return p;
     }
-    if cfg!(target_os = "macos") {
-        Platform::Macos
-    } else if cfg!(windows) {
-        Platform::Windows
-    } else {
-        Platform::Linux
-    }
+    s.platform()
 }
 
 fn game(s: &Shell) -> Installation {
-    s.app.game.installation.clone().unwrap_or_else(|| {
-        amm_domain::engine::parse(serde_json::json!({"ok":false,"detected":false}))
-            .expect("empty installation")
-            .into()
-    })
+    s.app
+        .game
+        .installation
+        .clone()
+        .unwrap_or_else(model::state::absent)
 }
 
 fn present(g: &Installation, k: Mod) -> bool {
-    g.mods
-        .iter()
-        .any(|m| m.installed && m.id.eq_ignore_ascii_case(k.info().installed_id))
+    model::present(g, k)
 }
 
 fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
-    if s.locked() || !s.onboarding_open {
-        return;
-    }
-    let g = game(s);
-    let old = s.onboarding.flow;
-    let new = old.transition(event, g.alpha_installed, present(&g, Mod::Jrp));
-    if old == new {
-        return;
-    }
-    let state = &mut s.onboarding;
-    state.alpha.poll = None;
-    state.transition = Some(Box::new(Outgoing {
-        flow: old,
-        alpha: std::mem::take(&mut state.alpha),
-        tour: std::mem::take(&mut state.tour),
-        tuf: std::mem::take(&mut state.tuf),
-        manual_seen: std::mem::take(&mut state.manual_seen),
-        at: Instant::now(),
-    }));
-    state.flow = new;
-    s.view.game.on_manual_continue = if new.step == Step::Installation {
-        Some(continue_installation)
-    } else {
-        None
-    };
-    state.language = false;
-    state.hover = Default::default();
-    state.details = false;
-    state.keys.blur();
-    state.keys.read = None;
-    match new.step {
-        Step::Alpha => alpha::watch(s, cx),
-        Step::ModSettings | Step::KeyBindings | Step::ElementKeys => keys::load(s, cx),
-        _ => {}
-    }
-    cx.notify();
+    s.dispatch(Action::Onboarding(Guide::Go(event)), cx);
 }
 
 pub fn continue_installation(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.onboarding_open && s.onboarding.flow.step == Step::Installation {
-        send(s, Event::Next, cx)
-    }
+    s.dispatch(Action::Onboarding(Guide::ContinueInstallation), cx);
 }
 
 pub(crate) fn error_open(s: &Shell) -> bool {
-    s.onboarding_open && s.onboarding.batch.error.is_some()
+    s.app.onboarding.error_open()
 }
 
+/// A key press while the guide is open. True when the guide took it.
 pub(crate) fn key_down(
     s: &mut Shell,
     e: &KeyDownEvent,
-    w: &mut Window,
+    _: &mut Window,
     cx: &mut Context<Shell>,
 ) -> bool {
-    if !s.onboarding_open || s.modal_open() {
+    if !s.app.onboarding.listening() || s.modal_open() {
         return false;
     }
-    if error_open(s) {
-        if e.keystroke.key == "escape" {
-            s.onboarding.batch.error = None;
-            cx.notify()
-        }
-        return true;
-    }
-    if e.keystroke.key == "escape" && (s.onboarding.language || s.onboarding.details) {
-        s.onboarding.language = false;
-        s.onboarding.details = false;
-        cx.notify();
-        return true;
-    }
-    if keys::capture(s, e, cx) {
-        return true;
-    }
-    if s.onboarding.flow.step == Step::TufIntro {
-        return tuf::keyboard(s, e, w, cx);
-    }
-    tour::keyboard(s, e, cx)
+    let m = e.keystroke.modifiers;
+    let press = model::action::KeyPress {
+        key: e.keystroke.key.clone(),
+        code: keys::physical(&e.keystroke.key),
+        shift: m.shift,
+        control: m.control,
+        alt: m.alt,
+        platform: m.platform,
+        held: e.is_held,
+    };
+    s.dispatch(Action::Onboarding(Guide::Key(press)), cx);
+    s.app.onboarding.claimed
 }
 
 fn advance(
@@ -312,14 +204,11 @@ fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
         "globe",
         s.t("settings.language"),
         true,
-        cx.listener(|s, _, _, cx| {
-            s.onboarding.language = !s.onboarding.language;
-            cx.notify();
-        }),
+        cx.listener(|s, _, _, cx| s.dispatch(Action::Onboarding(Guide::ToggleLanguage), cx)),
     )
     .relative();
     let mut group = div().relative().size(u(36.)).child(trigger);
-    if s.onboarding.language {
+    if ob(s).language {
         let labels = [
             s.t("settings.system"),
             "한국어".into(),
@@ -350,7 +239,7 @@ fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
                     .text_size(u(13.))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         cx.stop_propagation();
-                        s.onboarding.language = false;
+                        s.dispatch(Action::Onboarding(Guide::CloseLanguage), cx);
                         s.dispatch(Action::Settings(settings::Action::ChooseLanguage(i)), cx);
                     }))
             }));
@@ -360,8 +249,7 @@ fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
                 .top_0()
                 .pt(u(40.))
                 .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-                    s.onboarding.language = false;
-                    cx.notify();
+                    s.dispatch(Action::Onboarding(Guide::CloseLanguage), cx)
                 }))
                 .right_0()
                 .w(u(212.))
@@ -371,7 +259,7 @@ fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
     group
 }
 fn footer(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
-    let flow = s.onboarding.flow;
+    let flow = ob(s).flow;
     let (idx, count) = flow.progress(g.alpha_installed, present(g, Mod::Jrp));
     let mut actions = row().gap(u(8.));
     if !matches!(flow.step, Step::Welcome | Step::Experience) {
@@ -401,10 +289,10 @@ fn footer(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
             cx.listener(move |s, _, _, cx| send(s, ev, cx)),
         ));
     }
-    let (prev, t) = s.onboarding.transition.as_ref().map_or((idx, 1.), |old| {
+    let (prev, t) = fading(s).map_or((idx, 1.), |(old, at)| {
         (
             old.flow.progress(g.alpha_installed, present(g, Mod::Jrp)).0,
-            progress(old.at, 180.),
+            progress(at, 180.),
         )
     });
     row()
@@ -452,7 +340,7 @@ fn scene(
     window: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    match s.onboarding.flow.step {
+    match ob(s).flow.step {
         Step::Welcome => scenes::welcome(s, area, cx),
         Step::Experience => scenes::experience(s, area, window, cx),
         Step::Alpha => alpha::render(s, g, area, window, cx),
@@ -462,8 +350,39 @@ fn scene(
         Step::Element => tour::render(s, g, area, window, cx),
         Step::ModSettings => keys::shortcut(s, g, area, window, cx),
         Step::ElementKeys | Step::KeyBindings => keys::render(s, g, area, window, cx),
-        Step::TufIntro => tuf::render(s, area, window, cx),
+        Step::TufIntro => {
+            tuf::sync(s);
+            tuf::render(s, area, window, cx)
+        }
         _ => recommendations::render(s, g, area, window, cx),
+    }
+}
+
+/// The step the guide just left, while it fades out, and when the fade began.
+fn fading(s: &Shell) -> Option<(&model::state::Leaving, Instant)> {
+    let at = s.view.onboarding.moved_at?;
+    let old = s.app.onboarding.leaving.as_deref()?;
+    let ms = if s.view.onboarding.reduced {
+        100.
+    } else {
+        220.
+    };
+    (progress(at, ms) < 1.).then_some((old, at))
+}
+
+/// A move to another step (or a restart) starts the fade clock, and the motion state of the old
+/// step goes with it.
+fn moved(s: &mut Shell) {
+    let moves = s.app.onboarding.moves;
+    let view = &mut s.view.onboarding;
+    if view.seen != moves {
+        view.seen = moves;
+        view.moved_at = Some(Instant::now());
+        view.hover = Default::default();
+        view.departing = Some(Box::new((
+            std::mem::take(&mut view.alpha),
+            std::mem::take(&mut view.tuf),
+        )));
     }
 }
 
@@ -474,15 +393,10 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         size.height / window.rem_size() * 16.,
     );
     let g = game(s);
-    let step = s.onboarding.flow.step;
-    // Settings reopens the guide by replacing its state with Default.
-    // A manual installation callback from the prior visit must not survive.
+    moved(s);
+    let step = s.app.onboarding.flow.step;
     if step == Step::Welcome {
-        s.view.game.on_manual_continue = None;
-        s.onboarding.reduced = reduce_motion();
-    }
-    if s.modal_open() || crate::views::app_update::holds_window(s) {
-        s.onboarding.keys.blur();
+        s.view.onboarding.reduced = reduce_motion();
     }
     let pad = if s.compact { 8. } else { 12. };
     let mut incoming = column()
@@ -493,44 +407,53 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         .items_center()
         .justify_center();
     let mut stage = column().relative().flex_1().min_h_0();
-    if let Some(mut old) = s.onboarding.transition.take() {
-        let t = progress(old.at, if s.onboarding.reduced { 100. } else { 220. });
-        if t < 1. {
-            let opacity = ease(t);
-            let direction = if s.onboarding.reduced {
-                0.
-            } else if old.flow.step as usize > step as usize {
-                -1.
-            } else {
-                1.
-            };
-            old.swap_view(&mut s.onboarding);
-            let departing = scene(s, &g, area, window, cx);
-            old.swap_view(&mut s.onboarding);
-            stage = stage.child(
-                column()
-                    .id("outgoing")
-                    .absolute()
-                    .size_full()
-                    .py(u(pad))
-                    .items_center()
-                    .justify_center()
-                    .left(u(-8. * direction * opacity))
-                    .opacity(1. - opacity)
-                    .child(departing)
-                    .child(div().absolute().inset_0().occlude()),
-            );
-            incoming = incoming
-                .left(u(12. * direction * (1. - opacity)))
-                .opacity(opacity);
-            s.onboarding.transition = Some(old);
-            window.request_animation_frame();
+    let fade = fading(s).map(|(old, at)| (old.clone(), at));
+    if let Some((old, at)) = fade.clone() {
+        let reduced = s.view.onboarding.reduced;
+        let t = progress(at, if reduced { 100. } else { 220. });
+        let opacity = ease(t);
+        let direction = if reduced {
+            0.
+        } else if old.flow.step as usize > step as usize {
+            -1.
+        } else {
+            1.
+        };
+        // Draw the old step with the state and the motion it had when it was left.
+        s.view.onboarding.shown = Some(s.app.onboarding.shown(&old));
+        let view = &mut s.view.onboarding;
+        if let Some(motion) = view.departing.as_deref_mut() {
+            std::mem::swap(&mut view.alpha, &mut motion.0);
+            std::mem::swap(&mut view.tuf, &mut motion.1);
         }
+        let departing = scene(s, &g, area, window, cx);
+        let view = &mut s.view.onboarding;
+        if let Some(motion) = view.departing.as_deref_mut() {
+            std::mem::swap(&mut view.alpha, &mut motion.0);
+            std::mem::swap(&mut view.tuf, &mut motion.1);
+        }
+        view.shown = None;
+        stage = stage.child(
+            column()
+                .id("outgoing")
+                .absolute()
+                .size_full()
+                .py(u(pad))
+                .items_center()
+                .justify_center()
+                .left(u(-8. * direction * opacity))
+                .opacity(1. - opacity)
+                .child(departing)
+                .child(div().absolute().inset_0().occlude()),
+        );
+        incoming = incoming
+            .left(u(12. * direction * (1. - opacity)))
+            .opacity(opacity);
+        window.request_animation_frame();
     }
-    if s.onboarding.transition.is_none() {
-        s.onboarding
-            .clips
-            .retain(step, s.onboarding.tour.active, window, cx);
+    if fade.is_none() {
+        let topic = s.app.onboarding.tour.active;
+        s.view.onboarding.clips.retain(step, topic, window, cx);
     }
     let body = scene(s, &g, area, window, cx);
     column()

@@ -46,10 +46,10 @@ pub(super) fn experience(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) ->
                         .into_iter()
                         .enumerate()
                         .map(|(index, (name, glyph, event))| {
-                            let t = s.onboarding.hover[index].amount(
+                            let t = s.view.onboarding.hover[index].amount(
                                 150.,
                                 false,
-                                s.onboarding.reduced,
+                                s.view.onboarding.reduced,
                                 w,
                             );
                             let label = |key: &str| s.t(&format!("onboarding.{name}.{key}"));
@@ -199,8 +199,9 @@ pub(super) fn route(
     let small = a.height <= 620.;
     let width = a.w.min(860.);
     let hero = ((width - 2.) * 1.15 / 2.15_f32).min((a.h - 175.) * 16. / 9.);
-    let shift = |i: usize| 3. * s.onboarding.hover[i].amount(150., true, s.onboarding.reduced, w);
-    let tint = s.onboarding.hover[1].amount(150., false, s.onboarding.reduced, w);
+    let shift =
+        |i: usize| 3. * s.view.onboarding.hover[i].amount(150., true, s.view.onboarding.reduced, w);
+    let tint = s.view.onboarding.hover[1].amount(150., false, s.view.onboarding.reduced, w);
     let next = if unsupported {
         button(
             "element-unsupported",

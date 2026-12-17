@@ -209,7 +209,7 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
         row()
             .id("update-banner")
             .max_w(relative(0.7))
-            .mr(u(if s.onboarding_open { 0. } else { 24. }))
+            .mr(u(if s.app.onboarding.open { 0. } else { 24. }))
             .gap(u(10.))
             .child(
                 muted(message(s, d.status, Some(version)))

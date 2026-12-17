@@ -78,9 +78,10 @@ pub(super) fn track(
     cx: &Context<Shell>,
 ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     cx.listener(move |s, entered: &bool, window, cx| {
-        let hover = &mut s.onboarding.hover[index];
+        let reduced = s.view.onboarding.reduced;
+        let hover = &mut s.view.onboarding.hover[index];
         if hover.inside != *entered {
-            hover.from = hover.amount(ms, false, s.onboarding.reduced, window);
+            hover.from = hover.amount(ms, false, reduced, window);
             hover.inside = *entered;
             hover.start = Some(Instant::now());
             cx.notify()

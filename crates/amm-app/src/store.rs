@@ -15,7 +15,7 @@
 //! adds a task table keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })`
 //! arm to `run` that aborts the entry. A preview scene never reaches `amm_effects::run`.
 use crate::{pages::Page, platform, shell::Shell};
-use amm_domain::{Action, Effect, Env, Platform, game, logs, mods, settings};
+use amm_domain::{Action, Effect, Env, Platform, game, logs, mods, onboarding, settings};
 use amm_effects::Sink;
 use gpui::{ClipboardItem, Context, Timer};
 use std::{
@@ -41,6 +41,7 @@ impl Shell {
         }
         let env = self.env();
         let held = self.app.game.hold();
+        let guide = self.app.onboarding.hold();
         for effect in amm_domain::update(&mut self.app, action, &env) {
             self.run(effect, cx);
         }
@@ -49,6 +50,7 @@ impl Shell {
             self.locale = Arc::clone(&self.app.settings.locale);
         }
         self.mirror_game_hold(held);
+        self.mirror_guide_hold(guide);
         cx.notify();
     }
 
@@ -56,6 +58,16 @@ impl Shell {
     /// it shows there too, and only then: another feature's own hold is left alone.
     fn mirror_game_hold(&mut self, before: Option<&'static str>) {
         let held = self.app.game.hold();
+        if held.is_some() {
+            self.busy = held;
+        } else if before.is_some() && self.busy == before {
+            self.busy = None;
+        }
+    }
+
+    /// The same for what the welcome guide holds while it saves keys or installs mods.
+    fn mirror_guide_hold(&mut self, before: Option<&'static str>) {
+        let held = self.app.onboarding.hold();
         if held.is_some() {
             self.busy = held;
         } else if before.is_some() && self.busy == before {
@@ -142,10 +154,25 @@ impl Shell {
             Effect::Settings(settings::Effect::SaveFailed) => {
                 self.notify_user("operation.failed", "operation.retry", cx)
             }
-            // The welcome guide is still an old page.
-            Effect::Settings(settings::Effect::Replay) => {
-                crate::pages::onboarding::replay(self, cx)
+
+            // The welcome guide's effects that need the window.
+            Effect::Onboarding(onboarding::effect::Effect::Copy(text)) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text))
             }
+            Effect::Onboarding(onboarding::effect::Effect::OpenUrl(url)) => {
+                if platform::open_external(cx, &url).is_err() {
+                    self.notify_user("operation.failed", "operation.retry", cx)
+                }
+            }
+            Effect::Onboarding(onboarding::effect::Effect::Navigate { installed }) => self
+                .navigate(
+                    if installed {
+                        Page::Mods
+                    } else {
+                        Page::Installation
+                    },
+                    cx,
+                ),
 
             // A preview scene supplies what the engine and the network would. Nothing else runs.
             _ if self.preview => {}

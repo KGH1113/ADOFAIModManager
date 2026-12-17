@@ -4,7 +4,7 @@ use amm_domain::{Platform, mods::app_mods::Phase};
 
 /// Mount under the page body only if the UMM/launch status slot is free.
 pub(crate) fn workspace_status(s: &mut Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
-    if s.onboarding_open {
+    if s.app.onboarding.open {
         return None;
     }
     let toast = toast(s, cx);

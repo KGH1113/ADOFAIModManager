@@ -1,118 +1,36 @@
 use super::*;
-use model::intro::{
-    Control, Difficulty, Intro, Link, Mode, Navigation, Slide, Special, Transition,
+use model::{
+    intro::{Control, Difficulty, Link, Mode, Navigation, Slide, Special, rating},
+    state::Focus,
 };
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-enum Focus {
-    #[default]
-    Heading,
-    Tabs,
-    Slider,
-}
+/// What only the window needs for the slides: transition clocks and tweens.
 #[derive(Default)]
-pub(super) struct Slides {
-    pub intro: Intro,
-    focus: Focus,
+pub(super) struct Motion {
     change: Option<(Slide, Difficulty, Instant)>,
     emblem: Option<Instant>,
+    seen_moves: u32,
+    seen_emblems: u32,
     modes: [motion::Tween; 3],
     tiers: [motion::Tween; 3],
 }
-fn move_slide(s: &mut Shell, event: Navigation, cx: &mut Context<Shell>) {
-    if s.locked() {
-        return;
+/// The slide and emblem changes that `update` counted start the transition clocks.
+pub(super) fn sync(s: &mut Shell) {
+    let slides = &ob(s).tuf;
+    let (moves, emblems) = (slides.moves, slides.emblems);
+    let from = slides.from.clone();
+    let view = &mut s.view.onboarding.tuf;
+    if view.seen_moves != moves {
+        view.seen_moves = moves;
+        view.change = from.map(|(slide, d)| (slide, d, Instant::now()));
     }
-    let slides = &mut s.onboarding.tuf;
-    let slide = slides.intro.slide();
-    let old = std::mem::take(&mut slides.intro.difficulty);
-    match slides.intro.navigate(event, false, false) {
-        Transition::Continue => send(s, Event::Next, cx),
-        Transition::Stay => slides.intro.difficulty = old,
-        Transition::Move { .. } => {
-            slides.focus = Focus::Heading;
-            slides.change = Some((slide, old, Instant::now()));
-            cx.notify();
-        }
+    if view.seen_emblems != emblems {
+        view.seen_emblems = emblems;
+        view.emblem = Some(Instant::now());
     }
 }
-fn change(s: &mut Shell, c: Control, focus: Focus) {
-    if s.locked() {
-        return;
-    }
-    let slides = &mut s.onboarding.tuf;
-    let before = slides.intro.difficulty.icon();
-    slides.intro.difficulty.change(c, false);
-    if before != slides.intro.difficulty.icon() {
-        slides.emblem = Some(Instant::now())
-    }
-    slides.focus = focus;
-}
-fn rating(d: &Difficulty) -> u8 {
-    d.icon()
-        .trim_start_matches(|ch: char| !ch.is_ascii_digit())
-        .parse()
-        .unwrap_or_default()
-}
-pub(super) fn keyboard(
-    s: &mut Shell,
-    e: &KeyDownEvent,
-    _: &mut Window,
-    cx: &mut Context<Shell>,
-) -> bool {
-    let m = e.keystroke.modifiers;
-    if m.control || m.alt || m.platform || s.locked() {
-        return false;
-    }
-    let key = e.keystroke.key.as_str();
-    let slides = &mut s.onboarding.tuf;
-    if slides.intro.slide() == Slide::Difficulty {
-        let d = &slides.intro.difficulty;
-        if key == "tab" {
-            slides.focus = match (slides.focus, m.shift) {
-                (Focus::Heading, false) | (Focus::Slider, true) => Focus::Tabs,
-                (Focus::Tabs, false) | (Focus::Heading, true) if d.slider().is_some() => {
-                    Focus::Slider
-                }
-                _ => Focus::Heading,
-            };
-            cx.notify();
-            return true;
-        }
-        if slides.focus == Focus::Tabs {
-            let c = match key {
-                "left" => Control::Left,
-                "right" => Control::Right,
-                "home" => Control::Home,
-                "end" => Control::End,
-                _ => return false,
-            };
-            change(s, c, Focus::Tabs);
-            cx.notify();
-            return true;
-        }
-        if slides.focus == Focus::Slider
-            && let Some((min, max)) = d.slider()
-        {
-            let v = match key {
-                "left" | "down" => rating(d).saturating_sub(1),
-                "right" | "up" => rating(d) + 1,
-                "home" => min,
-                "end" => max,
-                _ => return false,
-            };
-            change(s, Control::Value(v), Focus::Slider);
-            cx.notify();
-            return true;
-        }
-    }
-    let event = match key {
-        "left" => Navigation::Left,
-        "right" => Navigation::Right,
-        _ => return false,
-    };
-    move_slide(s, event, cx);
-    true
+fn change(s: &mut Shell, control: Control, focus: Focus, cx: &mut Context<Shell>) {
+    s.dispatch(Action::Onboarding(Guide::Difficulty { control, focus }), cx)
 }
 fn t(s: &Shell, k: &str) -> String {
     s.t(&format!("onboarding.tufIntro.{k}"))
@@ -125,14 +43,7 @@ fn link(s: &Shell, key: &str, link: Link, cx: &Context<Shell>) -> Stateful<Div> 
         None,
         t(s, key),
         !s.locked(),
-        cx.listener(move |s, _, _, cx| {
-            if let Some(url) = link.url(s.locked())
-                && !s.preview
-                && crate::platform::open_external(cx, url).is_err()
-            {
-                s.notify_user("operation.failed", "operation.retry", cx)
-            }
-        }),
+        cx.listener(move |s, _, _, cx| s.dispatch(Action::Onboarding(Guide::OpenLink(link)), cx)),
     )
     .child(icon("external", 18., FOREGROUND))
 }
@@ -145,7 +56,8 @@ fn chevron(
     cx: &Context<Shell>,
 ) -> Stateful<Div> {
     let enabled = !s.locked() && (next || slide != Slide::Home);
-    let amount = s.onboarding.hover[next as usize].amount(160., false, s.onboarding.reduced, w);
+    let amount =
+        s.view.onboarding.hover[next as usize].amount(160., false, s.view.onboarding.reduced, w);
     let fg = if next { BRAND_TEXT } else { FOREGROUND };
     let key = if !next {
         "previousAction"
@@ -189,15 +101,12 @@ fn chevron(
                     ))
                     .active(|st| st.opacity(0.75))
                     .on_click(cx.listener(move |s, _, _, cx| {
-                        move_slide(
-                            s,
-                            if next {
-                                Navigation::Next
-                            } else {
-                                Navigation::Previous
-                            },
-                            cx,
-                        )
+                        let event = if next {
+                            Navigation::Next
+                        } else {
+                            Navigation::Previous
+                        };
+                        s.dispatch(Action::Onboarding(Guide::Slide(event)), cx)
                     }))
             },
             |el| el.opacity(0.24),
@@ -407,7 +316,7 @@ fn community(s: &Shell, cx: &Context<Shell>) -> Div {
         )))
 }
 pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> AnyElement {
-    let slides = &s.onboarding.tuf;
+    let slides = &ob(s).tuf;
     let current = slides.intro.slide();
     let narrow = a.w <= 900.;
     let side = if narrow { 44. } else { 56. };
@@ -416,9 +325,10 @@ pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> Any
     let height = a.h - if s.compact { 64. } else { 83. };
     let mut slide = current;
     let mut d = &slides.intro.difficulty;
+    let motion = &s.view.onboarding.tuf;
     let (mut opacity, mut offset) = (1., 0.);
-    if let Some((prev, old, at)) = &slides.change
-        && !s.onboarding.reduced
+    if let Some((prev, old, at)) = &motion.change
+        && !s.view.onboarding.reduced
     {
         let x = progress(*at, 360.) * 2.;
         let dir = if current as usize > *prev as usize {
@@ -519,8 +429,12 @@ fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
         .into_iter()
         .map(|(mode, key)| {
             let on = d.mode() == mode;
-            let amount =
-                s.onboarding.tuf.modes[mode as usize].sample(on, 160., s.onboarding.reduced, w);
+            let amount = s.view.onboarding.tuf.modes[mode as usize].sample(
+                on,
+                160.,
+                s.view.onboarding.reduced,
+                w,
+            );
             row()
                 .id(key)
                 .flex_1()
@@ -531,7 +445,7 @@ fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
                 .border_1()
                 .border_color(motion::mix(rgba(INPUT), rgba(0xb8e48044), amount))
                 .bg(motion::mix(rgb(BACKGROUND), rgb(0x22291c), amount))
-                .when(on && s.onboarding.tuf.focus == Focus::Tabs, |el| {
+                .when(on && ob(s).tuf.focus == Focus::Tabs, |el| {
                     el.border_color(rgb(RING))
                 })
                 .child(
@@ -550,8 +464,7 @@ fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
                     e.cursor_pointer()
                         .hover(|st| st.border_color(rgb(RING)))
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            change(s, Control::Mode(mode), Focus::Tabs);
-                            cx.notify()
+                            change(s, Control::Mode(mode), Focus::Tabs, cx)
                         }))
                 })
         }),
@@ -594,8 +507,7 @@ fn special(s: &Shell, name: &str, cx: &Context<Shell>) -> Div {
                             e.cursor_pointer()
                                 .hover(|st| st.bg(rgb(ACCENT)))
                                 .on_click(cx.listener(move |s, _, _, cx| {
-                                    change(s, Control::Special(kind), Focus::Heading);
-                                    cx.notify()
+                                    change(s, Control::Special(kind), Focus::Heading, cx)
                                 }))
                         })
                 })),
@@ -608,8 +520,12 @@ fn tiers(s: &Shell, d: &Difficulty, color: u32, w: &Window, cx: &Context<Shell>)
         .children(d.tiers().iter().map(|&tier| {
             let label = format!("{tier:?}");
             let on = d.icon().starts_with(&label);
-            let amount =
-                s.onboarding.tuf.tiers[tier as usize].sample(on, 180., s.onboarding.reduced, w);
+            let amount = s.view.onboarding.tuf.tiers[tier as usize].sample(
+                on,
+                180.,
+                s.view.onboarding.reduced,
+                w,
+            );
             row()
                 .id(("tier", tier as usize))
                 .px(u(8.))
@@ -627,8 +543,7 @@ fn tiers(s: &Shell, d: &Difficulty, color: u32, w: &Window, cx: &Context<Shell>)
                     e.cursor_pointer()
                         .hover(|st| st.bg(rgb(ACCENT)))
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            change(s, Control::Tier(tier), Focus::Heading);
-                            cx.notify()
+                            change(s, Control::Tier(tier), Focus::Heading, cx)
                         }))
                 })
         }))
@@ -640,12 +555,13 @@ fn range(s: &Shell, d: &Difficulty, color: u32, width: f32, cx: &Context<Shell>)
         .trim_end_matches(|c: char| c.is_ascii_digit())
         .to_owned();
     let ratio = (rating(d) - min) as f32 / (max - min) as f32;
-    let slider = tour::slider("difficulty-slider", cx, |s, f| {
-        if let Some((min, max)) = s.onboarding.tuf.intro.difficulty.slider() {
+    let slider = tour::slider("difficulty-slider", cx, |s, f, cx| {
+        if let Some((min, max)) = s.app.onboarding.tuf.intro.difficulty.slider() {
             change(
                 s,
                 Control::Value(min + (f * (max - min) as f32).round() as u8),
                 Focus::Slider,
+                cx,
             )
         }
     })
@@ -742,10 +658,11 @@ fn difficulty(
         ),
     };
     let anim = s
+        .view
         .onboarding
         .tuf
         .emblem
-        .filter(|_| !s.onboarding.reduced)
+        .filter(|_| !s.view.onboarding.reduced)
         .map_or(1., |t| progress(t, 160.));
     if anim < 1. {
         w.request_animation_frame()
@@ -821,50 +738,11 @@ fn difficulty(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Control, Difficulty, Intro, Link, Mode, Navigation, Slide, Special, Transition, rating,
-    };
+    use super::{Control, Difficulty, Mode, Special, rating};
     use gpui::AssetSource;
     fn assert_emblem(d: &Difficulty) {
         let file = format!("onboarding/tuf-difficulties/{}.png", d.icon());
         assert!(crate::ui::Assets.load(&file).unwrap().is_some(), "{file}");
-    }
-    #[test]
-    fn locked_links_keyboard_ownership_and_final_chevron() {
-        for link in [Link::Home, Link::Community, Link::Resources] {
-            assert!(link.url(true).is_none());
-            assert!(link.url(false).unwrap().starts_with("https://"));
-        }
-        let mut intro = Intro::default();
-        for slide in [
-            Slide::Home,
-            Slide::Levels,
-            Slide::Difficulty,
-            Slide::Scores,
-            Slide::Community,
-        ] {
-            assert_eq!(intro.slide(), slide);
-            assert_eq!(
-                intro.navigate(Navigation::Next, true, false),
-                Transition::Stay
-            );
-            assert_eq!(
-                intro.navigate(Navigation::Right, false, true),
-                Transition::Stay
-            );
-            if slide != Slide::Community {
-                assert_eq!(
-                    intro.navigate(Navigation::Right, false, false),
-                    Transition::Move {
-                        focus_heading: true
-                    }
-                );
-            }
-        }
-        assert_eq!(
-            intro.navigate(Navigation::Next, false, false),
-            Transition::Continue
-        );
     }
     #[test]
     fn all_ratings_resolve_to_bundled_icons_and_match_the_slider() {
