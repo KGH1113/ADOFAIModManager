@@ -25,11 +25,15 @@ pub fn render(s: &mut Store, _: &mut Window, cx: &mut Context<Store>) -> AnyElem
         .size_full()
         .child(header(s, results, bundle, cx))
         .child(content)
+        // The divider marks where the scrolled list ends, so a clipped last row
+        // reads as scrolled content instead of text under the hint.
         .child(
             muted(s.t("mods.dropHint"))
                 .text_size(u(12.))
                 .line_height(u(18.))
                 .flex_shrink_0()
+                .border_t_1()
+                .border_color(rgba(BORDER))
                 .px(u(28.))
                 .pt(u(12.))
                 .pb(u(18.)),
