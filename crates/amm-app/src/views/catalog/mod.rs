@@ -7,8 +7,6 @@ mod detail;
 mod download;
 mod list;
 mod markdown;
-#[cfg(debug_assertions)]
-pub(crate) mod preview;
 mod search;
 mod view_state;
 

@@ -7,7 +7,7 @@ use amm_domain::settings::{LANGS, Settings};
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Tab {
+pub enum Tab {
     #[default]
     General,
     Updates,

@@ -50,7 +50,7 @@ impl Display {
     // Offline screens use the same status card, key bindings and lock rules.
     #[cfg(test)]
     pub(super) fn fixture(scene: &str, language: &str, busy: bool) -> Self {
-        Self::of(&super::preview::state(scene, language, busy))
+        Self::of(&app_update::fixture::state(scene, language, busy))
     }
 }
 

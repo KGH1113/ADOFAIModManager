@@ -1,6 +1,5 @@
 //! The Logs page: renders `app.logs` and sends `Logs` actions. Opening the page, switching the
 //! source and reading the log are decided in `amm_domain::logs`.
-pub mod preview;
 mod view_state;
 
 use crate::{

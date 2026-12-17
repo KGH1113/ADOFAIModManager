@@ -10,7 +10,8 @@ use crate::{
 };
 use amm_domain::{Action, settings, ui};
 use gpui::{prelude::*, *};
-use input::{Focus, Tab};
+use input::Focus;
+pub use input::Tab;
 pub use view_state::ViewState;
 
 pub(crate) const RULE: u32 = 0xffffff14;

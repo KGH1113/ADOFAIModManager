@@ -12,8 +12,6 @@ pub(crate) use keys::modifiers;
 mod batch;
 mod media;
 mod motion;
-#[cfg(debug_assertions)]
-mod preview;
 mod recommendations;
 mod tour;
 mod tuf;
@@ -72,13 +70,7 @@ impl Area {
 
 pub(crate) fn initialize(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) {
     s.view.onboarding.reduced = reduce_motion();
-    #[cfg(debug_assertions)]
-    if s.preview
-        && let Ok(name) = std::env::var("AMM_ONBOARDING")
-    {
-        preview::show(s, &name, cx);
-    }
-    // A first run opens the guide (`flow`). A preview scene opened its own.
+    // A first run opens the guide (`flow`). An offline scene opened its own.
     s.dispatch(Action::Onboarding(Guide::Started), cx);
     cx.observe_window_activation(window, |s, w, cx| {
         if !s.app.onboarding.open {
@@ -100,7 +92,6 @@ fn finish(s: &mut Store, cx: &mut Context<Store>) {
 }
 
 fn platform(s: &Store) -> Platform {
-    #[cfg(debug_assertions)]
     if let Some(p) = s.view.onboarding.platform {
         return p;
     }

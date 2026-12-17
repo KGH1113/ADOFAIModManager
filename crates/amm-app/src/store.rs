@@ -14,8 +14,9 @@
 //! more (a log read of a game that is no longer selected, a status read that an install
 //! replaced) is dropped by `update`. The first feature that must stop work adds a task table
 //! keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })` arm to `run` that
-//! aborts the entry. A preview scene never reaches `amm_effects::run`.
+//! aborts the entry. An offline store never reaches `amm_effects::run`.
 use crate::{
+    EffectsMode, Responder, RunOptions,
     platform::{self, Instance, window::Constraints},
     views,
 };
@@ -33,6 +34,7 @@ use amm_effects::{
 use gpui::{ClipboardItem, Context, Entity, FocusHandle, Timer, Window};
 use std::{
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{Arc, LazyLock, mpsc},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -55,7 +57,9 @@ pub struct Store {
     pub app: AppState,
     pub(crate) deps: Deps,
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
-    pub preview: bool,
+    /// Whether effects run. An offline store runs none that leaves the app.
+    pub effects: EffectsMode,
+    responder: Option<Rc<dyn Responder>>,
     /// What only the window needs for the screens that moved to `views`.
     pub view: views::ViewState,
     /// The app updater, which the store runs the `app_update` effects on.
@@ -72,10 +76,10 @@ impl Store {
         io: Handle,
         window: &mut Window,
         cx: &mut Context<Self>,
+        options: RunOptions,
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
-        let preview = views::preview_enabled();
         let backend: Arc<Runtime> = Arc::default();
         let deps = Deps {
             runtime: Arc::clone(&backend),
@@ -89,17 +93,18 @@ impl Store {
             })
         };
         let updater = views::app_update::controller(Arc::clone(&backend), sink, cx);
-        let app = AppState {
-            settings: settings::State {
-                prefs: prefs.clone(),
-                locale: Arc::new(locale),
-                system_locale: system_locale(),
-                saves: 0,
-            },
-            ..AppState::default()
+        // The profile owns the settings. A caller's state owns the rest, the app update included.
+        let shaped = options.initial.is_some();
+        let mut app = options.initial.unwrap_or_default();
+        app.settings = settings::State {
+            prefs: prefs.clone(),
+            locale: Arc::new(locale),
+            system_locale: system_locale(),
+            saves: 0,
         };
-        let mut app = app;
-        app.app_update = views::app_update::state(&updater, &prefs, &app.settings.locale, cx);
+        if !shaped {
+            app.app_update = views::app_update::state(&updater, &prefs, &app.settings.locale, cx);
+        }
         let mut store = Self {
             updater,
             io,
@@ -107,10 +112,11 @@ impl Store {
             app,
             deps,
             outbox,
-            preview,
+            effects: options.effects,
+            responder: options.responder,
             focus,
-            bounds: Constraints::default(),
-            view: Default::default(),
+            bounds: Constraints::new(options.window.start),
+            view: views::ViewState::seeded(&options.view_seed, cx),
         };
         store.receive_actions(inbox, cx);
         store.resize(window, cx);
@@ -121,15 +127,14 @@ impl Store {
             }
         })
         .detach();
-        #[cfg(debug_assertions)]
-        views::mods::preview::prepare(&mut store, cx);
-        if !store.preview || !store.app.game.loaded() {
+        if !store.offline() || !store.app.game.loaded() {
             store.refresh(cx);
         }
-        #[cfg(debug_assertions)]
-        views::catalog::preview::init(&mut store, cx);
         views::onboarding::initialize(&mut store, window, cx);
         views::app_update::start(&mut store, window, cx);
+        for action in options.then {
+            store.dispatch(action, cx);
+        }
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -156,6 +161,11 @@ impl Store {
             self.dispatch(Action::Ui(ui::Action::SetCompact(compact)), cx);
         }
         cx.notify();
+    }
+
+    /// Effects do not leave the app: `Env.preview` is on, and a responder answers for the rest.
+    pub fn offline(&self) -> bool {
+        self.effects == EffectsMode::Offline
     }
 
     pub fn t(&self, key: &str) -> String {
@@ -236,6 +246,13 @@ impl Store {
         if *TRACE {
             eprintln!("action {}", action.name());
         }
+        if self.offline()
+            && let Some(responder) = self.responder.clone()
+            && responder.intercept(self, &action, cx)
+        {
+            cx.notify();
+            return;
+        }
         let navigated = matches!(action, Action::Ui(ui::Action::Navigate(_)));
         let env = self.env();
         let effects = amm_domain::update(&mut self.app, action, &env);
@@ -255,7 +272,7 @@ impl Store {
         self.dispatch(Action::Ui(ui::Action::Notify { title, message }), cx);
     }
 
-    /// The platform the app runs on. A preview scene may pretend to run on another one.
+    /// The platform the app runs on. A tool may make the window pretend to run on another one.
     pub(crate) fn platform(&self) -> Platform {
         self.view.game.platform.unwrap_or(if cfg!(windows) {
             Platform::Windows
@@ -272,7 +289,7 @@ impl Store {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |d| d.as_millis() as u64),
             platform: self.platform(),
-            preview: self.preview,
+            preview: self.offline(),
         }
     }
 
@@ -293,8 +310,8 @@ impl Store {
             }
             Effect::Quit => cx.quit(),
 
-            // The game's effects: some need the window or the settings, a preview answers the
-            // rest itself, and amm-effects runs what is left.
+            // The game's effects: some need the window or the settings, an offline store hands
+            // the rest to its responder, and amm-effects runs what is left.
             Effect::Game(effect) => {
                 if let Some(effect) = self.run_game(effect, cx) {
                     self.send(Effect::Game(effect));
@@ -354,8 +371,9 @@ impl Store {
                 self.dispatch(Action::Ui(ui::Action::Navigate(page)), cx)
             }
 
-            // A preview scene supplies what the engine and the network would. Nothing else runs.
-            _ if self.preview => {}
+            // An offline store runs nothing else: a responder may supply what the engine and the
+            // network would.
+            effect if self.offline() => self.answer(effect, cx),
 
             // The updater entity lives in GPUI: it runs these and answers through the inbox.
             Effect::AppUpdate(effect) => {
@@ -366,6 +384,13 @@ impl Store {
             // Everything else is the outside world: amm-effects runs it on tokio and sends
             // the resulting actions back through the inbox.
             effect => self.send(effect),
+        }
+    }
+
+    /// Offer an effect that an offline store does not run to its responder.
+    fn answer(&mut self, effect: Effect, cx: &mut Context<Self>) {
+        if let Some(responder) = self.responder.clone() {
+            responder.answer(self, effect, cx);
         }
     }
 
@@ -384,7 +409,7 @@ impl Store {
     /// the effect when amm-effects has to run it.
     fn run_game(&mut self, effect: game::Effect, cx: &mut Context<Self>) -> Option<game::Effect> {
         use game::{Action as A, Effect as E};
-        let preview = self.preview;
+        let offline = self.offline();
         match effect {
             E::RememberGame(path) => {
                 self.dispatch(Action::Settings(settings::Action::RememberGame(path)), cx)
@@ -401,7 +426,7 @@ impl Store {
                 }
             }
             E::ChooseFolder => {
-                if preview || self.locked() {
+                if offline || self.locked() {
                     return None;
                 }
                 cx.spawn(async move |this, cx| {
@@ -418,15 +443,15 @@ impl Store {
                 .detach();
             }
             E::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
-            E::QuitSteam(path) if !preview => {
+            E::QuitSteam(path) if !offline => {
                 let _ = platform::open_system(cx, "steam_exit", Some(&path));
                 self.dispatch(Action::Game(A::QuitSent), cx);
             }
-            E::OpenSteam(path) if !preview => {
+            E::OpenSteam(path) if !offline => {
                 let _ = platform::open_system(cx, "steam_open", Some(&path));
                 self.dispatch(Action::Game(A::SteamOpened), cx);
             }
-            E::StartGame { path, at, after } if !preview => {
+            E::StartGame { path, at, after } if !offline => {
                 // Steam's log is bookmarked before the request, so older launches do not count.
                 #[cfg(target_os = "linux")]
                 let watch = amm_effects::os::steam::watch_launch(&path);
@@ -443,26 +468,23 @@ impl Store {
                     cx,
                 );
             }
-            E::ResendGame(path) if !preview => {
+            E::ResendGame(path) if !offline => {
                 let _ = platform::open_system(cx, "steam_run", path.as_deref());
             }
-            E::OpenSystem { target, game_path } if !preview => {
+            E::OpenSystem { target, game_path } if !offline => {
                 let _ = platform::open_system(cx, &target, game_path.as_deref());
             }
-            E::OpenLink(url) if !preview => {
+            E::OpenLink(url) if !offline => {
                 let _ = platform::open_external(cx, &url);
             }
-            E::Reveal(path) if !preview => {
+            E::Reveal(path) if !offline => {
                 let _ = platform::reveal(cx, Path::new(&path));
             }
-            E::RunUmm(run) if !preview && self.app.app_update.blocking() => {
+            E::RunUmm(run) if !offline && self.app.app_update.blocking() => {
                 // The app is updating itself: the engine must not run now.
                 self.dispatch(Action::Game(A::RunRefused(run.job)), cx);
             }
-            #[cfg(any(debug_assertions, test))]
-            effect if preview => crate::views::game::preview::mock(self, effect, cx),
-            #[cfg(not(any(debug_assertions, test)))]
-            effect if preview => drop(effect),
+            effect if offline => self.answer(Effect::Game(effect), cx),
             effect => return Some(effect),
         }
         None
@@ -498,9 +520,10 @@ impl Store {
         }
     }
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.preview {
-            #[cfg(any(debug_assertions, test))]
-            self.preview_installation(cx);
+        if self.offline() {
+            if self.app.game.loaded() {
+                self.app.game.status_error = None;
+            }
             cx.notify();
             return;
         }

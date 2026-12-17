@@ -1,14 +1,15 @@
 //! The macOS capture driver. See scripts/capture-gpui.py for the isolated GPUI build.
+//! `AMM_PREVIEW` names the scene (see `amm_dev::scenes`); the script sets the rest.
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn main() -> anyhow::Result<()> {
-    use adofai_mod_manager::{platform, store::Store, ui, views};
+    use adofai_mod_manager::{platform, store::Store, ui};
+    use amm_dev::{Profile, Vars};
     use amm_domain::i18n::Locale;
     use amm_effects::{os::system_locale, storage::settings_file};
     use anyhow::{Context, ensure};
     use gpui::{AnyWindowHandle, AppContext, Application, Timer};
     use std::{env, path::PathBuf, time::Duration};
 
-    ensure!(views::preview_enabled(), "Unrecognized AMM_PREVIEW");
     let output =
         PathBuf::from(env::var_os("AMM_CAPTURE_PNG").context("Use scripts/capture-gpui.py")?);
     ensure!(!output.try_exists()?, "Capture target must be new");
@@ -17,18 +18,26 @@ fn main() -> anyhow::Result<()> {
         .join("settings.json");
     let prefs = settings_file::load(&profile).context("Invalid capture settings")?;
     let locale = Locale::new(&prefs.language, system_locale().as_deref());
+    let options = amm_dev::resolve(
+        &Vars::from_env(),
+        &Profile {
+            prefs: &prefs,
+            locale: &locale,
+        },
+    )
+    .context("Unrecognized AMM_PREVIEW")?;
     let runtime = tokio::runtime::Runtime::new()?;
     let handle = runtime.handle().clone();
     let target = output.clone();
 
     Application::new().with_assets(ui::Assets).run(move |cx| {
         ui::load_fonts(cx).expect("Unable to load AMM fonts");
-        let mut options = platform::window::options(cx);
-        options.show = false;
-        options.focus = false;
+        let mut window_options = platform::window::options(cx, options.window.start);
+        window_options.show = false;
+        window_options.focus = false;
         let view = cx
-            .open_window(options, move |window, cx| {
-                cx.new(|cx| Store::new(profile, prefs, locale, handle, window, cx))
+            .open_window(window_options, move |window, cx| {
+                cx.new(|cx| Store::new(profile, prefs, locale, handle, window, cx, options))
             })
             .expect("Unable to create hidden GPUI window");
 
@@ -36,7 +45,7 @@ fn main() -> anyhow::Result<()> {
             // Let GPUI load images, then force a fresh frame even without a display link.
             Timer::after(delay).await;
             view.update(cx, |s, window, _| {
-                assert!(s.preview, "Store did not enter preview mode");
+                assert!(s.offline(), "Store did not run offline");
                 window.refresh();
             })
             .unwrap();

@@ -57,7 +57,7 @@ pub(crate) fn controller(
 }
 
 /// The state machine's first state: the saved options, what the build can do, and the package
-/// facts. A debug preview shapes it into its scene.
+/// facts.
 pub(crate) fn state(
     updater: &Entity<AppUpdates>,
     prefs: &Settings,
@@ -76,17 +76,13 @@ pub(crate) fn state(
     if PACKAGE.appimage {
         state = state.with_appimage(PACKAGE.recommended);
     }
-    #[cfg(debug_assertions)]
-    super::preview::shape(&mut state);
     state
 }
 
 /// Check at startup, then on window focus and when the network comes back. Run once the
 /// store exists, because the answers come back through it.
 pub(crate) fn start(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) {
-    #[cfg(debug_assertions)]
-    super::preview::start(s, cx);
-    if !s.preview {
+    if !s.offline() {
         s.dispatch(Action::AppUpdate(app_update::Action::Startup), cx);
     }
     cx.observe_window_activation(window, |s, w, cx| {

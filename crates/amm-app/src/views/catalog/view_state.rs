@@ -9,7 +9,7 @@ pub struct ViewState {
     pub(super) scroll: ScrollHandle,
     pub(super) search: Option<Entity<Input>>,
     /// The title that gets the focus when the user comes back from a detail.
-    pub(super) title: Option<FocusHandle>,
+    pub(crate) title: Option<FocusHandle>,
     pub(super) return_id: Option<String>,
     /// Decoded pictures by address.
     pub(super) images: HashMap<String, Arc<RenderImage>>,

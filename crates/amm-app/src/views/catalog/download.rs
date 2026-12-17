@@ -2,20 +2,10 @@ use super::*;
 
 /// Mods owns downloads and tokens, including inspection and confirmation.
 fn active_id(s: &Store) -> Option<&str> {
-    #[cfg(debug_assertions)]
-    if s.preview && s.app.ui.busy == Some("catalog.downloading") {
-        return preview::downloading();
-    }
     s.app.mods.download().map(|download| download.id.as_str())
 }
 
 fn cancel(s: &mut Store, cx: &mut Context<Store>) {
-    // A preview scene has no download to stop: it only ends the "downloading" row.
-    if s.preview {
-        s.app.ui.busy = None;
-        cx.notify();
-        return;
-    }
     s.dispatch(
         amm_domain::Action::Mods(mods::action::Action::CancelDownload),
         cx,

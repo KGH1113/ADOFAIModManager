@@ -20,13 +20,13 @@ rtk cargo run --locked -p adofai-mod-manager
 잠긴 Mac에서 미리보기를 저장할 때는 [오프스크린 캡처](capture.md)를 사용한다. 창 크기는 논리 픽셀 단위다. 아래는 별도 프로필을 사용하는 디버그 빌드 예시다. 첫 번째 촬영 후 해당 창을 닫고 `size=900x560`으로 바꿔 다시 실행한다. 영어는 `lang=en`으로 설정한다.
 
 ```sh
-rtk cargo build -p adofai-mod-manager
+rtk cargo build -p amm-dev --bin preview
 rtk mkdir -p output/gpui-screens
 lang=ko
 size=1120x780
 profile=$(rtk mktemp -d "$PWD/output/amm-profile.XXXXXX")
 rtk printf '{"language":"%s","welcomeSeen":true,"completed":true,"autoUpdate":false}\n' "$lang" > "$profile/settings.json"
-AMM_CONFIG_DIR="$profile" AMM_SIZE="$size" AMM_PREVIEW=launch target/debug/adofai-mod-manager &
+AMM_CONFIG_DIR="$profile" AMM_SIZE="$size" AMM_PREVIEW=launch target/debug/preview &
 pid=$!
 ```
 

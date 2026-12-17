@@ -24,7 +24,15 @@ pub struct ViewState {
     pub(super) departing: Option<Box<(alpha::Motion, tuf::Motion)>>,
     /// While the old step is drawn, this is what it showed instead of `AppState::onboarding`.
     pub(super) shown: Option<State>,
-    /// A preview scene pretends to run on this platform.
-    #[cfg(debug_assertions)]
+    /// A tool may make the window pretend to run on this platform.
     pub(super) platform: Option<amm_domain::Platform>,
+}
+
+impl ViewState {
+    pub(crate) fn seed(&mut self, platform: Option<amm_domain::Platform>, keys_pulse: bool) {
+        self.platform = platform;
+        if keys_pulse {
+            self.keys.pulse = Some(Instant::now());
+        }
+    }
 }

@@ -9,6 +9,6 @@ pub struct ViewState {
     pub(super) dialog_top: Rc<Cell<Pixels>>,
     /// The mouse is over the sidebar's launch button.
     pub(crate) hovered: bool,
-    /// A preview scene pretends to run on this platform.
+    /// A tool may make the window pretend to run on this platform.
     pub(crate) platform: Option<Platform>,
 }

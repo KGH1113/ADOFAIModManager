@@ -4,8 +4,6 @@
 mod card;
 mod dialogs;
 mod failure;
-#[cfg(any(debug_assertions, test))]
-pub mod preview;
 #[cfg(test)]
 mod tests;
 mod toast;
@@ -24,15 +22,8 @@ use std::time::Duration;
 
 pub use card::{compact_card, render, update_button};
 pub(crate) use dialogs::overlay;
-#[cfg(any(debug_assertions, test))]
-pub(crate) use preview::preview_enabled;
 pub(crate) use toast::status_bar;
 pub use view_state::ViewState;
-
-#[cfg(not(any(debug_assertions, test)))]
-pub(crate) fn preview_enabled() -> bool {
-    false
-}
 
 fn dispatch(s: &mut Store, action: game::Action, cx: &mut Context<Store>) {
     s.dispatch(Action::Game(action), cx);

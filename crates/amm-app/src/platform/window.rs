@@ -11,15 +11,24 @@ fn plan(area: Size<Pixels>) -> Sizing {
     sizing((area.width.to_f64(), area.height.to_f64()), (0., 0.), 1.)
 }
 
-fn initial_size(policy: &Sizing) -> LogicalSize<f64> {
-    if cfg!(debug_assertions) && std::env::var("AMM_SIZE").as_deref() == Ok("900x560") {
-        policy.min
-    } else {
-        policy.initial
+/// The size the window opens at.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StartSize {
+    /// The size the sizing rules prefer.
+    #[default]
+    Initial,
+    /// The smallest size the rules allow, for a compact layout.
+    Minimum,
+}
+
+fn initial_size(policy: &Sizing, start: StartSize) -> LogicalSize<f64> {
+    match start {
+        StartSize::Minimum => policy.min,
+        StartSize::Initial => policy.initial,
     }
 }
 
-pub fn options(cx: &App) -> WindowOptions {
+pub fn options(cx: &App, start: StartSize) -> WindowOptions {
     let area = cx
         .primary_display()
         .map(|d| d.bounds().size)
@@ -27,7 +36,7 @@ pub fn options(cx: &App) -> WindowOptions {
     let policy = plan(area);
     // AppKit rounds fractional edges outwards. An integral origin prevents an
     // odd-sized monitor from turning 1120×780 into a 1120×781 content area.
-    let mut bounds = Bounds::centered(None, logical(initial_size(&policy)), cx);
+    let mut bounds = Bounds::centered(None, logical(initial_size(&policy, start)), cx);
     bounds.origin = bounds.origin.map(|v| v.floor());
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -46,11 +55,19 @@ pub fn options(cx: &App) -> WindowOptions {
 
 #[derive(Default)]
 pub struct Constraints {
+    start: StartSize,
     last_area: Option<Bounds<Pixels>>,
     #[cfg(any(target_os = "linux", test))]
     last_resize: Option<(Size<Pixels>, Size<Pixels>)>,
 }
 impl Constraints {
+    pub fn new(start: StartSize) -> Self {
+        Self {
+            start,
+            ..Self::default()
+        }
+    }
+
     #[cfg(any(target_os = "linux", test))]
     fn request_resize(&mut self, current: Size<Pixels>, target: Size<Pixels>) -> bool {
         // i3 can acknowledge a resize with the same tiled size. Repeating
@@ -80,7 +97,7 @@ impl Constraints {
         let min = logical(policy.min);
         let max = logical(policy.max);
         let target = if first {
-            logical(initial_size(&policy))
+            logical(initial_size(&policy, self.start))
         } else {
             size(
                 current.width.clamp(min.width, max.width),

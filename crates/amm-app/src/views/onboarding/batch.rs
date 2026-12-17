@@ -7,11 +7,6 @@ pub(super) fn start(s: &mut Store, keys: &[Mod], all: bool, cx: &mut Context<Sto
     if s.locked() {
         return;
     }
-    #[cfg(debug_assertions)]
-    if s.preview {
-        preview::install(s, keys, cx);
-        return;
-    }
     let keys = keys.to_vec();
     s.dispatch(Action::Onboarding(Guide::Install { keys, all }), cx);
 }

@@ -4,8 +4,6 @@
 mod dialogs;
 mod guide;
 mod list;
-#[cfg(debug_assertions)]
-pub(crate) mod preview;
 mod status;
 
 use crate::{
@@ -23,12 +21,6 @@ pub(crate) use status::workspace_status;
 /// The mods state owns the request, token, inspection, confirmation and eventual cleanup.
 /// While active, use `s.app.mods.download()` for progress and [cancel_download] to stop it.
 pub fn from_catalog(s: &mut Store, item: &CatalogMod, cx: &mut Context<Store>) {
-    #[cfg(debug_assertions)]
-    if s.preview && !s.locked() && s.app.game.detected() && !s.app.game.game_running() {
-        preview::catalog_confirmation(s, item);
-        cx.notify();
-        return;
-    }
     s.dispatch(
         Action::Mods(mods::Action::DownloadFromCatalog {
             slug: item.id.clone(),

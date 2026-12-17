@@ -1,5 +1,4 @@
 use super::input::{Focus, Tab};
-use crate::views::app_update::preview;
 use gpui::{FocusHandle, ScrollHandle};
 
 /// What only the settings window needs: the tab, the keyboard cursor and the focus handles.
@@ -15,19 +14,8 @@ pub struct ViewState {
 
 impl Default for ViewState {
     fn default() -> Self {
-        let next_tab = match preview::scene().as_deref() {
-            Some("61-about") => Tab::About,
-            Some("61-settings" | "61-general" | "61-language") => Tab::General,
-            Some(scene)
-                if scene.starts_with("61-")
-                    || matches!(scene, "63-settings" | "63-check-error" | "64-settings") =>
-            {
-                Tab::Updates
-            }
-            _ => Tab::General,
-        };
         Self {
-            next_tab,
+            next_tab: Tab::General,
             tab: Tab::General,
             cursor: None,
             previous: None,
@@ -39,6 +27,10 @@ impl Default for ViewState {
 }
 
 impl ViewState {
+    /// The first open of the dialog shows this tab.
+    pub(crate) fn open_on(&mut self, tab: Tab) {
+        self.next_tab = tab;
+    }
     /// The next open of the dialog shows the Updates tab.
     pub(crate) fn show_updates_next(&mut self) {
         self.next_tab = Tab::Updates;

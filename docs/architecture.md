@@ -135,7 +135,7 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect>
 - `Effect::After`는 GPUI 타이머로 처리한다. 기능이 타이머를 원하면 상태에 `(지연, Action)`을 쌓아 두고(`take_timers`) `flow`가 `After`로 바꾼다. 토스트의 6초도 이렇게 한다. 새 토스트가 헌 토스트의 타이머를 이기도록 Action에 `seq`를 담는다.
 - 창 크기가 바뀌면 `Action::Ui(SetCompact)`를, 쪽을 옮길 때는 `Action::Ui(Navigate(Page))`를 보낸다. 떠나는 쪽의 `Close`와 새 쪽의 `Open`은 `flow`가 보낸다.
 - 창을 잡는 일(`AppState::busy()`)은 게임 작업(`game.hold()`), 환영 안내의 작업(`onboarding.hold()`), 미리보기 장면이 거는 잠금(`ui.busy`)에서 읽어 낸다. 따로 거울 값을 두지 않는다.
-- `preview`는 `Env.preview`로 `update`에 전달되는 실행 환경 값이고 상태가 아니다. 미리보기에서는 바깥으로 나가는 Effect를 실행하지 않는다.
+- `Env.preview`는 `EffectsMode::Offline`을 따르는 실행 환경 값이고 상태가 아니다. 오프라인에서는 바깥으로 나가는 Effect를 실행하지 않는다. 스토어가 미리보기에 대해 아는 것은 이것뿐이다(섹션 10).
 - 디버그 빌드에서는 `AMM_TRACE_ACTIONS=1`일 때 Action과 Effect의 이름을 stderr에 한 줄씩 남긴다. `Ui::Navigate`처럼 `flow`가 기능 Action을 대신 적용하는 경우에는 그 이름을 `  flow Logs::Open`처럼 들여 써서 이어 남긴다(`ui.applied`).
 - 취소가 필요한 작업(다운로드 등)은 `Deps` 안의 작업 표에 키로 보관하고, 취소도 Effect(`Cancel { key }`)로 한다.
 
@@ -163,9 +163,11 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect>
 
 ## 10. 미리보기
 
-- 미리보기 장면은 `amm-dev/src/scenes/<기능>.rs`에 `pub fn <장면이름>() -> AppState` 형태로 둔다.
-- 배포 코드에는 `#[cfg(debug_assertions)]` 미리보기 분기가 없어야 한다. `amm-app`은 `pub fn run(initial: Option<AppState>, effects: EffectsMode)`만 제공하고, `amm-dev`가 장면을 넣어 실행한다. `EffectsMode::Offline`은 Effect를 실행하지 않고 기록만 한다.
-- 기존 `AMM_PREVIEW` 장면 이름과 캡처 명령은 그대로 동작하게 유지한다.
+- 미리보기 장면은 `amm-dev/src/scenes/<기능>.rs`에 있다. 장면은 이름(`AMM_PREVIEW`, 그 위에 얹는 `AMM_ONBOARDING`, `AMM_UPDATE_PREVIEW`)에서 `AppState`를 만드는 코드이고, 화면 전용 값(`ViewSeed`: 흉내 낼 플랫폼, 설정 탭, 포커스)과 창이 열린 뒤 보낼 Action(`then`)을 함께 돌려준다. 장면은 상태를 직접 채우거나 `update`를 불러 Effect를 버린다. 스토어 훅이 필요한 연출(다운로드 진행 줄 등)은 앱에 코드를 두지 않고 시작 상태로 표현한다.
+- 배포 코드에는 미리보기 분기가 없다. `amm-app`은 `pub fn run(options: RunOptions)`만 제공한다. `RunOptions { initial: Option<AppState>, view_seed, effects: EffectsMode, responder, then, window }`이고 기본값이 일반 실행이다. `EffectsMode::Offline`이면 스토어가 바깥으로 나가는 Effect를 실행하지 않고 `Env.preview`를 켠다. `main.rs`는 기본값으로 `run`을 부른다.
+- 오프라인 실행이 바깥 세상을 흉내 내야 하면(게임 엔진·Steam 응답, 업데이트 상태 단추 클릭, 온보딩의 설치) `amm-dev/src/offline.rs`가 `amm_app::Responder`를 구현한다. 앱은 이 트레이트만 안다.
+- 장면 이름과 캡처 명령은 그대로 동작한다. 이름 해석은 `amm_dev::resolve`가 하고 캡처 도구(`--bin capture`)와 창 미리보기(`AMM_PREVIEW=… cargo run -p amm-dev --bin preview`)가 이를 부른다.
+- 배포 확인: `cargo tree -p adofai-mod-manager -e normal`에 `amm-dev`가 없고, 릴리스 바이너리에 장면 문자열이 없다.
 
 ## 11. 이전 작업 원칙
 
@@ -182,6 +184,6 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect>
 3. **effects.** 엔진·네트워크·파일 함수는 시스템 모듈(`engine/<기능>.rs` 등)에 두고 그 옆에 시험을 둔다. `route/<기능>.rs`의 match가 Effect마다 그 함수를 부르고 결과를 `sink(Action::…)`로 돌려준다. `serde_json::Value`와 `EngineRequest`는 이 크레이트 밖으로 나가지 않는다. 재시도처럼 IO 순서에 붙은 정책은 이 함수 안에 둔다.
 4. **GPUI가 필요한 Effect.** 클립보드, 파일 관리자, 창, GPUI 이미지 같은 것은 `store.rs`의 `run`에 팔을 하나 더하고, route에는 빈 팔과 주석을 둔다. 그 일의 결과도 Action으로 `dispatch`한다.
 5. **화면.** `views/<기능>/mod.rs`가 `s.app.<기능>`만 읽어 그린다. 클릭은 `s.dispatch(Action::<기능>(…), cx)`만 한다. 스크롤 핸들 같은 창 전용 값은 `views/<기능>/view_state.rs`에 두고 `views::ViewState`에 필드를 하나 더한다(상태가 버려질 때 같이 초기화해야 하면 `epoch`를 비교한다). 루트에 얹을 화면이면 `views/root.rs`에 한 줄을 더한다. 렌더 중에 `dispatch`하거나 `s.app`을 바꾸지 않는다. 화면을 열거나 값이 바뀔 때 부르는 일은 Action(`Open`)과 `flow`가 한다.
-6. **미리보기.** 장면은 `views/<기능>/preview.rs`가 `s.app.<기능>`의 값을 직접 채운다. 장면에서는 스토어가 바깥으로 나가는 Effect를 실행하지 않는다(`Env.preview`). 창이 잠긴 모습이 필요하면 `s.app.ui.busy`를 쓴다.
+6. **미리보기.** 장면은 `amm-dev/src/scenes/<기능>.rs`가 `AppState`의 `<기능>` 값을 직접 채운다. 오프라인 스토어는 바깥으로 나가는 Effect를 실행하지 않는다(`Env.preview`). 창이 잠긴 모습이 필요하면 `app.ui.busy`를 쓴다. 장면에 연출이 필요하면 앱에 분기를 더하지 말고 시작 상태(진행 중인 다운로드 값 등)나 `Responder`로 표현하고, `scenes/mod.rs`의 `resolve`에 이름 해석을 더한다.
 7. **시험.** 규칙은 `amm-domain/tests/<기능>.rs`에서 `update`를 불러 시험한다. 다른 기능의 상태를 시험 안에서 바꿨다면 `flow`가 그것을 보도록 아무 Action(예: `Ui(SetCompact)`)을 한 번 보낸다. 시험 개수가 줄면 안 된다.
 8. **검증.** fmt, clippy, test, 같은 장면의 캡처 전후 비교(바이트 단위로 같아야 한다), 그리고 `AMM_TRACE_ACTIONS=1`로 앱을 실행해 `action …` → `effect …` → 결과 `action …` 순서가 나오는지 확인한다.
