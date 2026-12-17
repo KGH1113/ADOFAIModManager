@@ -338,9 +338,9 @@ fn install(state: &mut State, keys: &[Mod], all: bool, env: &Env) -> Vec<Effect>
         return vec![];
     }
     let b = &mut state.batch;
-    b.manager.game = Some(g);
+    b.work.game = Some(g);
     b.element = keys == [Mod::Element];
-    match b.flow.begin(&mut b.manager, keys, all) {
+    match b.flow.begin(&mut b.work, keys, all) {
         Some(step) => drive(state, step, env),
         None => vec![],
     }
@@ -389,7 +389,7 @@ fn replied(state: &mut State, run: u32, result: Result<Reply, String>, env: &Env
         }
         Ok(Reply::Changed(g, _)) => b.flow.changed(*g),
         Ok(Reply::Configured) => b.flow.configured(),
-        Ok(Reply::Cleaned) => b.flow.cleaned(&mut b.manager),
+        Ok(Reply::Cleaned) => b.flow.cleaned(&mut b.work),
         Err(reason) => b.flow.fail(reason),
     };
     drive(state, step, env)
@@ -400,11 +400,11 @@ fn drive(state: &mut State, step: Install, env: &Env) -> Vec<Effect> {
     if let Install::Finished(ok) = step {
         let b = &mut state.batch;
         let next = ok && b.element;
-        let message = b.manager.operations.error_key();
-        b.manager.game = None;
+        let message = b.work.operations.error_key();
+        b.work.game = None;
         if let Some(key) = message {
             b.details = false;
-            b.error = Some((key, b.manager.operations.error.take().unwrap_or_default()))
+            b.error = Some((key, b.work.operations.error.take().unwrap_or_default()))
         }
         state.operation = None;
         state.outbox.refresh_game = true;

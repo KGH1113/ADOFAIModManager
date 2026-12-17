@@ -4,7 +4,7 @@
 use super::*;
 use amm_domain::{
     engine::InstalledMod,
-    installation::umm::{Kind, Source},
+    game::umm::{Kind, Source},
 };
 use model::{
     intro::{Control, Mode, Navigation},
@@ -46,7 +46,7 @@ pub(super) fn install(s: &mut Shell, mods: &[Mod], cx: &mut Context<Shell>) {
         add_installed(s, k, true)
     }
     s.app.onboarding.batch.flow.failed = None;
-    s.sync_installation();
+    s.app.game.resync();
     if mods == [Mod::Element] {
         send(s, Event::Next, cx)
     }
@@ -290,7 +290,7 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
             _ => {}
         }
     }
-    s.installation_status(amm_domain::engine::parse(data).unwrap());
+    s.app.game.replace(amm_domain::engine::parse(data).unwrap());
     match scene {
         "accounts" | "quit" => s.start_umm(Source::Page, Kind::Install, false, cx),
         "manual" => s.app.game.umm.open_manual(Some("steam_option_conflict")),

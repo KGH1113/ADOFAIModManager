@@ -109,6 +109,6 @@ impl Guide {
 }
 
 /// 조회 오류가 있는 동안에는 이전 응답의 설치 여부를 신뢰하지 않는다.
-pub fn ready(game: Option<&crate::installation::Installation>, failed: bool) -> bool {
+pub fn ready(game: Option<&crate::game::Installation>, failed: bool) -> bool {
     !failed && game.is_some_and(|g| g.detected && g.alpha_installed)
 }

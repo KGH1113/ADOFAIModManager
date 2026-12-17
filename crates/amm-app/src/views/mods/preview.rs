@@ -128,7 +128,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
           "managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"doorstop"},
           "launch":{"steamFound":true,"required":true,"state":"set","steamRunning":true},"mods":mods,"appMods":bundle})
     };
-    s.installation_status(amm_domain::engine::parse(data).unwrap());
+    s.app.game.replace(amm_domain::engine::parse(data).unwrap());
     s.app.mods.game = Game::of(&s.app.game);
     s.app.mods.rebuild_badges();
     if group == "42" {

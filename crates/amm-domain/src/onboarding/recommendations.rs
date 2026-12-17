@@ -3,13 +3,24 @@ use super::{Recommendation as Key, Setup};
 use crate::{
     catalog::CatalogMod,
     engine::{Inspection, InstalledMod},
-    installation::{Installation, Manager},
+    game::Installation,
     mods::compare_versions,
+    operations::Operations,
 };
 use std::{
     cmp::Ordering,
     collections::{HashSet, VecDeque},
 };
+
+/// What an install run works on: a copy of the game's snapshot, which the run reloads between
+/// mods, and the shared lock it holds until it ends.
+#[derive(Default, Debug, Clone)]
+pub struct Work {
+    pub game: Option<Installation>,
+    pub operations: Operations,
+    /// The mods in the game changed, so its status has to be read again.
+    pub reload: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
@@ -116,7 +127,7 @@ impl Flow {
         }
     }
     /// 단일 설치는 길이 1인 목록과 batch=false를 사용한다. 일괄 재시도 시 실패한 항목은 건너뛰지 않는다.
-    pub fn begin(&mut self, m: &mut Manager, keys: &[Key], batch: bool) -> Option<Effect> {
+    pub fn begin(&mut self, m: &mut Work, keys: &[Key], batch: bool) -> Option<Effect> {
         if self.stage != Stage::Idle || !m.operations.begin("onboarding.recommend.installing") {
             return None;
         }
@@ -139,7 +150,7 @@ impl Flow {
             .collect();
         Some(self.next(m))
     }
-    fn next(&mut self, m: &mut Manager) -> Effect {
+    fn next(&mut self, m: &mut Work) -> Effect {
         if let Some(key) = self.queue.pop_front() {
             self.active = Some(Active {
                 key,
@@ -318,11 +329,11 @@ impl Flow {
         self.downloads.clear();
         Effect::Cleanup(self.archives.drain(..).map(|(_, token)| token).collect())
     }
-    pub fn cleaned(&mut self, m: &mut Manager) -> Effect {
+    pub fn cleaned(&mut self, m: &mut Work) -> Effect {
         let Stage::Cleanup(error) = std::mem::take(&mut self.stage) else {
             panic!("unexpected cleanup")
         };
-        m.changes.reload_all_installations = true;
+        m.reload = true;
         if error.is_some() {
             return self.finish(m, error);
         }
@@ -331,7 +342,7 @@ impl Flow {
         }
         self.next(m)
     }
-    fn finish(&mut self, m: &mut Manager, error: Option<String>) -> Effect {
+    fn finish(&mut self, m: &mut Work, error: Option<String>) -> Effect {
         if error.is_some() {
             self.failed = self.active.map(|a| a.key)
         }
@@ -342,7 +353,7 @@ impl Flow {
         self.game = None;
         self.queue.clear();
         self.request_id = None;
-        m.changes.reload_all_installations = true;
+        m.reload = true;
         m.operations.finish(error);
         Effect::Finished(success)
     }

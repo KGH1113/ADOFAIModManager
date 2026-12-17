@@ -7,7 +7,6 @@ pub mod env;
 pub mod flow;
 pub mod game;
 pub mod i18n;
-pub mod installation;
 pub mod logs;
 pub mod mods;
 pub mod onboarding;

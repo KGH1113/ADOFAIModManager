@@ -14,6 +14,6 @@ pub async fn run(effect: Effect, deps: &Deps, sink: Sink) {
             sink(Action::Settings(SettingsAction::Saved(result)));
         }
         // The store runs these. The notice and the guide still belong to the old shell.
-        Effect::SaveFailed | Effect::Replay => {}
+        Effect::SaveFailed => {}
     }
 }

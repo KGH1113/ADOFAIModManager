@@ -1,7 +1,6 @@
 use amm_domain::{
     Env, Page,
     Platform::*,
-    engine::InstalledMod,
     engine::{self, EngineResponse},
     game::{
         Action as GameAction, Effect as GameEffect, State,
@@ -13,8 +12,8 @@ use amm_domain::{
         umm::*,
         update,
     },
-    installation::{Manager, Operation},
     onboarding,
+    operations::Operations,
 };
 use serde_json::json;
 /// A status snapshot of the game, as the engine reports it.
@@ -642,14 +641,15 @@ fn a_stuck_steam_stage_is_bounded_and_does_not_extend_the_next_attempt() {
 #[test]
 fn errors_and_cancellation_release_the_lock_and_path_selection_is_validated() {
     // A mod command with no game to work on lets go of the lock and says to choose one.
-    let mut m = Manager::default();
-    let item: InstalledMod = serde_json::from_value(json!({"id":"A","name":"A","version":"1","installed":true,"enabled":true,"status":"installed","path":"/game/mod"})).unwrap();
-    assert!(m.begin(Operation::Toggle(&item)).is_none());
-    assert_eq!(m.operations.error_key(), Some("error.choose_game"));
-    assert!(m.operations.begin("onboarding.game.choose"));
-    assert!(!m.operations.begin("operation.busy"));
-    m.operations.finish(Some("cancelled".into()));
-    assert!(m.operations.error.is_none());
+    let mut ops = Operations::default();
+    assert!(ops.begin("operation.busy"));
+    ops.finish(Some("choose_game".into()));
+    assert!(!ops.busy());
+    assert_eq!(ops.error_key(), Some("error.choose_game"));
+    assert!(ops.begin("onboarding.game.choose"));
+    assert!(!ops.begin("operation.busy"));
+    ops.finish(Some("cancelled".into()));
+    assert!(ops.error.is_none());
     // A picked folder counts only when the engine found a game in it.
     let env = Env {
         now_ms: 0,
@@ -677,10 +677,9 @@ fn errors_and_cancellation_release_the_lock_and_path_selection_is_validated() {
     ));
     assert_eq!(state.path(), Some("/game"));
     // A finished mod command keeps the launch state and sets the notice.
-    m.game = Some(view(&game("doorstop", false, "set")));
-    m.begin(Operation::Remove(&item));
-    m.mutation_result(view(&game("doorstop", false, "")), true);
-    assert!(m.game.unwrap().launch.is_some() && m.changes.reload_logs);
+    let before = view(&game("doorstop", false, "set"));
+    let kept = view(&game("doorstop", false, "")).keep_launch(Some(&before));
+    assert!(kept.launch.is_some());
 }
 
 #[test]

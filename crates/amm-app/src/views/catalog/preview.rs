@@ -66,7 +66,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
             installed(Recommendation::Jrp, "1.5.2.0"),
         ];
     }
-    s.sync_installation();
+    s.app.game.resync();
     if p == "52-list-hold" || p == "52-list-error" {
         s.app.catalog.list.failed = p == "52-list-error";
         return;

@@ -8,7 +8,7 @@ use super::{
 use crate::{
     catalog::CatalogMod,
     engine::{Inspection, InstalledMod},
-    installation::Installation,
+    game::Installation,
     trace::names,
 };
 

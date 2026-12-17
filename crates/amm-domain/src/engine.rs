@@ -389,7 +389,7 @@ impl EngineResponse {
 #[derive(Debug)]
 pub enum ResponseError {
     Schema(serde_json::Error),
-    Failed(Box<crate::installation::Failure>),
+    Failed(Box<crate::game::failure::Failure>),
     MissingPayload,
 }
 /// 동작별 필수 데이터까지 확인한다. at_ms는 실패 상세에 기록할 시각이다.
@@ -397,7 +397,7 @@ pub fn parse_for(action: &str, value: Value, at_ms: u64) -> Result<EngineRespons
     let response = parse(value).map_err(ResponseError::Schema)?;
     if !response.accepted(action) {
         return Err(ResponseError::Failed(Box::new(
-            crate::installation::Failure::engine(&response, at_ms),
+            crate::game::failure::Failure::engine(&response, at_ms),
         )));
     }
     if !response.has_payload(action) {

@@ -7,7 +7,7 @@ use crate::{
 };
 use amm_domain::{
     engine::{EngineResponse, Inspection, ResponseError, parse_for},
-    installation::Failure,
+    game::failure::Failure,
     mods::{
         action::{ModList, Moved},
         failure_message,
@@ -126,7 +126,7 @@ pub async fn move_app_mods(runtime: &Runtime, game_path: &str) -> Result<Moved, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use amm_domain::installation::{Code, failure::FileState};
+    use amm_domain::game::failure::{Code, FileState};
     use serde_json::json;
 
     #[test]
@@ -168,10 +168,10 @@ mod tests {
         assert_eq!(file.zip_path.as_deref(), Some("/a.zip"));
         assert!(file.download_token.is_none());
         assert_eq!(
-            amm_domain::installation::Action::Repair.request(
+            amm_domain::game::umm::Job::Repair.request(
                 "/game",
                 None,
-                amm_domain::installation::WriteOption::Auto
+                amm_domain::game::umm::WriteOption::Auto
             ),
             json!({"action":"install","gamePath":"/game","forcePayload":true})
         );

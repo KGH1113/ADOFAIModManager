@@ -12,7 +12,7 @@ pub mod keys;
 pub mod recommendations;
 pub mod state;
 pub mod update;
-use crate::{installation::Installation, settings::Settings};
+use crate::{game::Installation, settings::Settings};
 use serde::{Deserialize, Serialize};
 
 /// The guide opens by itself once: when the person has neither seen it nor finished it.

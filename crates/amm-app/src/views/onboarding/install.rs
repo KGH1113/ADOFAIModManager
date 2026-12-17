@@ -1,6 +1,6 @@
 use super::*;
 use crate::views::game as installation;
-use amm_domain::installation::umm::{Kind, Phase, Source, Step as InstallStep};
+use amm_domain::game::umm::{Kind, Phase, Source, Step as InstallStep};
 
 pub(super) use model::install::{notice, outdated};
 pub(super) fn update(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {

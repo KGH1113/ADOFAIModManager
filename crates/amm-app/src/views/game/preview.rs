@@ -64,7 +64,9 @@ impl Shell {
         }
         let key = scene();
         let name = key.as_str();
-        self.installation_status(amm_domain::engine::parse(snapshot(name)).unwrap());
+        self.app
+            .game
+            .replace(amm_domain::engine::parse(snapshot(name)).unwrap());
         if name == "20-load-error" {
             self.app.game.status_error = Some("engine_timeout".into());
         }

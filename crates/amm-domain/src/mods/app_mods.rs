@@ -2,7 +2,12 @@
 use super::state::Game;
 use crate::{
     Page,
-    installation::{AppModsMove, Code, Failure, Installation, Manager},
+    engine::AppModsMove,
+    game::{
+        Installation,
+        failure::{Code, Failure},
+        umm::UmmUpdate,
+    },
     operations::Operations,
 };
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -41,9 +46,18 @@ pub fn short_path(path: &str) -> String {
     }
 }
 impl AppMods {
-    pub fn toast(&self, m: &Manager, page: Page, welcome: bool) -> bool {
-        let Some(g) = &m.game else { return false };
-        let blocked = m.update.toast(g, page, welcome).is_some() || m.launch.failed;
+    /// The offer to move the mods shows as a toast: not while the UMM update's toast or a failed
+    /// launch uses the slot, nor during the welcome guide.
+    pub fn toast(
+        &self,
+        game: Option<&Installation>,
+        update: &UmmUpdate,
+        launch_failed: bool,
+        page: Page,
+        welcome: bool,
+    ) -> bool {
+        let Some(g) = game else { return false };
+        let blocked = update.toast(g, page, welcome).is_some() || launch_failed;
         !welcome
             && !blocked
             && (self.phase != Phase::Idle

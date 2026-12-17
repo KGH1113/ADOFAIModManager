@@ -1,8 +1,15 @@
 //! Scenarios for the Mods feature: the import and move state machines, then the whole page
 //! through `amm_domain::update` like the app does.
 use amm_domain::{
-    Action, AppState, Effect, Env, Page, Platform, catalog, engine, game,
-    installation::{failure::Action as Fix, *},
+    Action, AppState, Effect, Env, Page, Platform, catalog, engine,
+    engine::{AppMod, AppModsMove, InstalledMod},
+    game,
+    game::{
+        failure::{Action as Fix, Failure},
+        installation::Installation,
+        launch::GameLaunch,
+        umm::UmmUpdate,
+    },
     logs,
     mods::{
         self,
@@ -35,11 +42,21 @@ fn installation(n: usize) -> Installation {
         .collect();
     g
 }
-fn manager(n: usize) -> Manager {
-    Manager {
+/// What the move offer reads from the game: the snapshot, the UMM update's toast and a launch.
+#[derive(Default)]
+struct Scene {
+    game: Option<Installation>,
+    update: UmmUpdate,
+    launch: GameLaunch,
+}
+fn manager(n: usize) -> Scene {
+    Scene {
         game: Some(installation(n)),
         ..Default::default()
     }
+}
+fn toast(a: &AppMods, m: &Scene, page: Page) -> bool {
+    a.toast(m.game.as_ref(), &m.update, m.launch.failed, page, false)
 }
 /// The game as the Mods page keeps it.
 fn game_of(n: usize) -> Game {
@@ -119,7 +136,7 @@ fn offers_to_move_the_mods_inside_the_app_from_a_toast_and_moves_them() {
     let m = manager(5);
     let mut ops = Operations::default();
     let mut a = AppMods::default();
-    assert!(a.toast(&m, Page::Catalog, false));
+    assert!(toast(&a, &m, Page::Catalog));
     a.confirm_open = true;
     let g = m.game.as_ref().unwrap();
     assert_eq!(
@@ -142,7 +159,7 @@ fn asks_on_the_mods_page_instead_of_a_toast_in_the_empty_list_or_beside_the_coun
     let mut m = manager(3);
     let mut ops = Operations::default();
     let mut a = AppMods::default();
-    assert!(!a.toast(&m, Page::Mods, false));
+    assert!(!toast(&a, &m, Page::Mods));
     let g = m.game.as_mut().unwrap();
     g.mods.push(local());
     g.app_mods[0].already_installed = true;
@@ -159,16 +176,16 @@ fn offers_the_move_from_the_empty_mods_list() {
     let g = m.game.as_ref().unwrap();
     assert_eq!(g.app_mods.len(), 5);
     assert_eq!(a.list_key(g), Some("appMods.empty.title"));
-    assert!(!a.toast(&m, Page::Mods, false));
+    assert!(!toast(&a, &m, Page::Mods));
 }
 #[test]
 fn waits_for_the_umm_update_toast_before_offering_to_move_the_mods() {
     let mut m = manager(5);
     m.game.as_mut().unwrap().update_available = true;
     let a = AppMods::default();
-    assert!(!a.toast(&m, Page::Catalog, false));
+    assert!(!toast(&a, &m, Page::Catalog));
     m.update.dismiss();
-    assert!(a.toast(&m, Page::Catalog, false));
+    assert!(toast(&a, &m, Page::Catalog));
 }
 #[test]
 fn explains_a_move_macos_blocked_and_says_how_many_mods_are_still_inside_the_app() {

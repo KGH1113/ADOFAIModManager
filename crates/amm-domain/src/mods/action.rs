@@ -2,7 +2,7 @@ use super::state::{Game, Gate};
 use crate::{
     catalog::CatalogMod,
     engine::{AppMod, AppModsMove, EngineResponse, Inspection, InstalledMod},
-    installation::{Failure, failure::Action as Fix},
+    game::failure::{Action as Fix, Failure},
     trace::names,
 };
 

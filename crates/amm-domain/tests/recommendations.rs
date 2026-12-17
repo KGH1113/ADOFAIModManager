@@ -2,11 +2,11 @@ use Key::*;
 use amm_domain::{
     catalog::{self, CatalogMod},
     engine::{self, Inspection, InstalledMod},
-    installation::{Installation, Manager},
+    game::Installation,
     onboarding::{
         Recommendation as Key, Route, Setup,
         keys::*,
-        recommendations::{Effect, Flow},
+        recommendations::{Effect, Flow, Work},
     },
 };
 use serde_json::json;
@@ -45,7 +45,7 @@ enum Fault {
     Setup,
 }
 struct Run {
-    manager: Manager,
+    manager: Work,
     flow: Flow,
     items: Vec<CatalogMod>,
     fault: Fault,
@@ -59,7 +59,7 @@ struct Run {
 impl Default for Run {
     fn default() -> Self {
         Self {
-            manager: Manager {
+            manager: Work {
                 game: Some(game()),
                 ..Default::default()
             },
@@ -171,7 +171,7 @@ impl Run {
                 }
                 Effect::Finished(ok) => {
                     assert!(!self.manager.operations.busy());
-                    assert!(self.manager.take_changes().reload_all_installations);
+                    assert!(std::mem::take(&mut self.manager.reload));
                     return ok;
                 }
             }

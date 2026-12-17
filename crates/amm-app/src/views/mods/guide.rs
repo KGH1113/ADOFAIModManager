@@ -2,10 +2,7 @@
 use super::{dialogs::*, *};
 use amm_domain::{
     Action as Dispatch, Platform,
-    installation::{
-        Failure,
-        failure::{Action, FileState},
-    },
+    game::failure::{Action, Failure, FileState},
 };
 
 fn key(s: &Shell, base: &str) -> String {

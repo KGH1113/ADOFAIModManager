@@ -143,11 +143,9 @@ fn replaying_the_welcome_closes_the_dialog_and_starts_the_guide() {
     assert!(app.ui.settings_open);
     let effects = settings(&mut app, settings::Action::Replay);
     assert!(!app.ui.settings_open);
-    assert!(
-        effects
-            .iter()
-            .any(|e| matches!(e, Effect::Settings(settings::Effect::Replay)))
-    );
+    // The guide starts again through the flow; the settings ask for nothing outside.
+    assert!(app.onboarding.open);
+    assert!(effects.is_empty());
 }
 
 #[test]

@@ -16,7 +16,7 @@ pub use crate::engine::Inspection;
 use crate::{
     catalog::CatalogMod,
     engine::InstalledMod,
-    installation::{Code, Failure},
+    game::failure::{Code, Failure},
     onboarding::Recommendation,
 };
 use regex::Regex;

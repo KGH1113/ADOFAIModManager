@@ -39,7 +39,8 @@ pub fn update(state: &mut State, action: Action, _env: &Env) -> Vec<Effect> {
             state.prefs.welcome_seen = true;
             save(state)
         }
-        Action::Replay => vec![Effect::Replay],
+        // `flow` closes the dialog and restarts the guide.
+        Action::Replay => vec![],
         Action::Saved(Ok(())) => vec![],
         Action::Saved(Err(_)) => vec![Effect::SaveFailed],
     }

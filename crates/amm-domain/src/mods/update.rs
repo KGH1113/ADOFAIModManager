@@ -4,7 +4,7 @@ use super::{
     effect::Effect,
     state::{Game, State, Timer},
 };
-use crate::{env::Env, installation::failure::Action as Fix};
+use crate::{env::Env, game::failure::Action as Fix};
 
 const ISSUES: &str = "https://github.com/KGH1113/ADOFAIModManager/issues/new";
 const RELEASES: &str = "https://github.com/KGH1113/ADOFAIModManager/releases/latest";

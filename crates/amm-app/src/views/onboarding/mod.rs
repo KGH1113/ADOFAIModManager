@@ -28,7 +28,7 @@ use amm_domain::settings::LANGS;
 use amm_domain::{Action, settings};
 use amm_domain::{
     Platform,
-    installation::Installation,
+    game::Installation,
     onboarding::{
         self as model, Event, Recommendation as Mod, Route, Step, action::Action as Guide,
         state::State,

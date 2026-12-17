@@ -3,7 +3,6 @@
 use crate::shell::Shell;
 use amm_domain::{
     Action,
-    engine::EngineResponse,
     game::{self, action::Target},
 };
 use gpui::Context;
@@ -35,18 +34,5 @@ impl Shell {
         }
         let target = self.status_target(None);
         self.dispatch(Action::Game(game::Action::RefreshStatus(target)), cx)
-    }
-
-    /// The pages edit `app.game.status` in place after a mod command. The card's view of it is
-    /// derived again here. Only the preview scenes still do.
-    #[cfg_attr(not(debug_assertions), allow(dead_code))]
-    pub(crate) fn sync_installation(&mut self) {
-        self.app.game.resync();
-    }
-
-    /// A snapshot that did not come from `Game::StatusLoaded`: a preview scene's.
-    #[cfg_attr(not(debug_assertions), allow(dead_code))]
-    pub(crate) fn installation_status(&mut self, status: EngineResponse) {
-        self.app.game.replace(status);
     }
 }

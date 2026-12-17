@@ -219,7 +219,7 @@ fn installs_element_alone_on_the_all_in_one_route_and_leaves_the_effect_remover_
 }
 #[test]
 fn offers_to_continue_without_alpha_until_a_completed_alpha_update_is_detected() {
-    let mut g = amm_domain::installation::Installation::from(
+    let mut g = amm_domain::game::Installation::from(
         amm_domain::engine::parse(serde_json::json!({"ok":true,"detected":true})).unwrap(),
     );
     assert!(!ready(Some(&g), false));
@@ -244,13 +244,13 @@ mod guide {
     use amm_domain::{
         Platform,
         engine::parse_for,
-        installation::{
-            Installation, Manager,
+        game::{
+            Installation,
             umm::{Kind, Step as InstallStep, UmmUpdate},
         },
         onboarding::{
             self, Event, Recommendation as Mod, Route, Step, install, present,
-            recommendations::{Effect, Flow},
+            recommendations::{Effect, Flow, Work},
         },
         settings::Settings,
     };
@@ -385,7 +385,7 @@ mod guide {
             assert!(ready.install_disabled && !ready.navigation_disabled);
             assert_eq!(ready.navigation_key, "onboarding.continue");
         }
-        let mut manager = Manager {
+        let mut manager = Work {
             game: Some(game(&[Mod::Tuf])),
             ..Default::default()
         };

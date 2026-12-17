@@ -1,8 +1,10 @@
 //! The wording of the install step: one notice, picked from what the game and the UMM job say.
 use crate::{
     Platform,
-    installation::{
-        Installation, LaunchState, manual_reason_key,
+    engine::LaunchState,
+    game::{
+        Installation,
+        installation::manual_reason_key,
         umm::{Kind, Step as InstallStep, UmmUpdate},
     },
 };

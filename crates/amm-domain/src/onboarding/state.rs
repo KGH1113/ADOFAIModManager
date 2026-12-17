@@ -1,9 +1,12 @@
 //! What the welcome guide shows and what it waits for.
 use super::{
-    Recommendation, State as Guide, Step, action::Action, editor::Editor, intro::Intro,
-    recommendations::Flow,
+    Recommendation, State as Guide, Step,
+    action::Action,
+    editor::Editor,
+    intro::Intro,
+    recommendations::{Flow, Work},
 };
-use crate::installation::{Installation, Manager};
+use crate::game::Installation;
 
 /// The game as the guide needs it. `flow` copies it from `game::State` after every action, so
 /// `update` can decide without reading another feature.
@@ -80,7 +83,7 @@ pub struct Batch {
     pub error: Option<(&'static str, String)>,
     /// The failure dialog shows its details.
     pub details: bool,
-    pub(super) manager: Manager,
+    pub(super) work: Work,
     /// The run installs Element alone: the guide goes on to the key editor when it ends.
     pub(super) element: bool,
     /// Counts the runs. An answer for an older run is dropped.
