@@ -1,5 +1,5 @@
 //! The game folder and what the engine last said about it.
-use crate::engine::{EngineResponse, InjectionMethod, InstalledMod, Launch};
+use crate::engine::{AppMod, EngineResponse, InjectionMethod, InstalledMod, Launch};
 
 #[derive(Debug, Default, Clone)]
 pub struct State {
@@ -67,6 +67,19 @@ impl State {
         if let Some(status) = &mut self.status {
             status.mods = mods;
         }
+    }
+    /// Replace the mod list and the mods inside the app bundle, as the Mods page reads them.
+    /// The rest of the snapshot stays, and whoever keeps a copy is told it changed.
+    pub fn set_mod_list(&mut self, mods: Vec<InstalledMod>, app_mods: Vec<AppMod>) {
+        if let Some(status) = &mut self.status {
+            status.mods = mods;
+            status.app_mods = app_mods;
+        }
+        self.touch();
+    }
+    /// Tell whoever keeps a copy of the status that it changed in place.
+    pub fn touch(&mut self) {
+        self.revision = self.revision.wrapping_add(1);
     }
     pub fn set_game_running(&mut self, running: bool) {
         if let Some(status) = &mut self.status {

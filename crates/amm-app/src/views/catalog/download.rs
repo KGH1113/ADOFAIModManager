@@ -6,10 +6,16 @@ fn active_id(s: &Shell) -> Option<&str> {
     if s.preview && s.busy == Some("catalog.downloading") {
         return preview::downloading();
     }
-    s.mods.download().map(|download| download.id.as_str())
+    s.app.mods.download().map(|download| download.id.as_str())
 }
 
 fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
+    // A preview scene has no download to stop: it only ends the "downloading" row.
+    if s.preview {
+        s.busy = None;
+        cx.notify();
+        return;
+    }
     s.dispatch(
         amm_domain::Action::Mods(mods::action::Action::CancelDownload),
         cx,

@@ -1,4 +1,5 @@
 pub mod logs;
+pub mod mods;
 pub mod status;
 
 use serde::Deserialize;

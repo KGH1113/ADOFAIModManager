@@ -5,6 +5,7 @@
 //! is decided by rules or saved.
 pub mod catalog;
 pub mod logs;
+pub mod mods;
 
 #[derive(Default)]
 pub struct ViewState {

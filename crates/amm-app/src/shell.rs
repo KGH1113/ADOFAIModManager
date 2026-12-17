@@ -6,12 +6,11 @@ use crate::{
     ui::{self, theme::*},
     updates, views,
 };
-use amm_domain::{Action, AppState, catalog, game, logs};
+use amm_domain::{Action, AppState, catalog, game, logs, mods};
 use amm_domain::{i18n::Locale, settings::Settings};
 use amm_effects::{Deps, Runtime, os::system_locale, storage::settings_file};
 use gpui::{prelude::*, *};
 use std::{
-    collections::VecDeque,
     path::PathBuf,
     sync::{Arc, mpsc},
     time::Duration,
@@ -32,15 +31,12 @@ pub struct Shell {
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
     pub(crate) launch: Launch,
     pub busy: Option<&'static str>,
-    pub pending_import: bool,
-    pub imports: VecDeque<PathBuf>,
     pub settings_open: bool,
     pub onboarding_open: bool,
     pub page: Page,
     pub compact: bool,
     pub preview: bool,
     pub installation: pages::installation::State,
-    pub mods: pages::mods::State,
     pub settings: pages::settings::State,
     /// What only the window needs for the screens that moved to `views`.
     pub view: views::ViewState,
@@ -82,8 +78,6 @@ impl Shell {
             deps,
             outbox,
             busy: None,
-            pending_import: false,
-            imports: VecDeque::new(),
             page: Page::default(),
             compact: false,
             preview,
@@ -97,7 +91,6 @@ impl Shell {
             notice: None,
             notice_task: None,
             installation: Default::default(),
-            mods: Default::default(),
             settings: Default::default(),
             view: Default::default(),
             onboarding: Default::default(),
@@ -113,7 +106,7 @@ impl Shell {
         })
         .detach();
         #[cfg(debug_assertions)]
-        pages::mods::preview::prepare(&mut shell, cx);
+        views::mods::preview::prepare(&mut shell, cx);
         if !shell.preview || !shell.app.game.loaded() {
             shell.refresh(cx);
         }
@@ -159,12 +152,12 @@ impl Shell {
         cx.notify();
     }
     pub fn locked(&self) -> bool {
-        self.busy.is_some() || self.pending_import
+        self.busy.is_some() || self.app.mods.locked()
     }
     /// One gate for page shortcuts and background ZIP queue dispatch.
     pub(crate) fn modal_open(&self) -> bool {
         self.updates.migration_open
-            || self.mods.modal()
+            || self.app.mods.modal()
             || self.settings_open
             || self.launch.confirm
             || self.installation.modal()
@@ -176,11 +169,17 @@ impl Shell {
         if before == Page::Logs && page != before {
             self.dispatch(Action::Logs(logs::Action::Close), cx);
         }
+        if before == Page::Mods && page != before {
+            self.dispatch(Action::Mods(mods::Action::Close), cx);
+        }
         if page == Page::Logs && page != before {
             self.dispatch(Action::Logs(logs::Action::Open), cx);
         }
         if before == Page::Catalog && page != before {
             self.dispatch(Action::Catalog(catalog::action::Action::Close), cx);
+        }
+        if page == Page::Mods && page != before {
+            self.dispatch(Action::Mods(mods::Action::Open), cx);
         }
         if page == Page::Catalog {
             self.dispatch(Action::Catalog(catalog::action::Action::Open), cx);
@@ -244,11 +243,8 @@ impl Shell {
         if paths.is_empty() {
             return;
         }
-        for path in paths {
-            if !self.imports.contains(&path) {
-                self.imports.push_back(path);
-            }
-        }
+        let files = paths.iter().map(|p| p.to_string_lossy().into_owned());
+        self.dispatch(Action::Mods(mods::Action::Import(files.collect())), cx);
         if self.modal_open() {
             cx.notify();
         } else {
@@ -325,15 +321,15 @@ impl Shell {
         }
         if key == "escape" {
             // Match the visible overlay, never dismiss the one behind it.
-            if self.mods.modal() {
-                pages::mods::escape(self, cx);
+            if self.app.mods.modal() {
+                views::mods::escape(self, cx);
                 return;
             }
             if self.settings_open {
                 self.settings_open = false;
             } else if self.launch.confirm
                 || (!self.installation.escape(self.busy.is_some())
-                    && !pages::mods::escape(self, cx))
+                    && !views::mods::escape(self, cx))
             {
                 self.launch.dismiss();
             }
@@ -365,9 +361,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.installation_tick(window, cx);
-        if !self.updates.blocking(cx) {
-            pages::mods::sync(self, cx);
-        }
+        views::mods::gate::sync(self, cx);
         updates::sync_busy(self, cx);
         let mut root = div()
             .id("root")
@@ -415,14 +409,14 @@ impl Render for Shell {
             let page = match self.page {
                 Page::Installation => pages::installation::render(self, window, cx),
                 Page::Catalog => views::catalog::render(self, window, cx),
-                Page::Mods => pages::mods::render(self, window, cx),
+                Page::Mods => views::mods::render(self, window, cx),
                 Page::Logs => views::logs::render(self, window, cx),
             };
             let status = if notice.is_none() {
                 pages::installation::status_bar(self, cx)
                     .or_else(|| updates::toast(self, cx))
                     .map(IntoElement::into_any_element)
-                    .or_else(|| pages::mods::workspace_status(self, window, cx))
+                    .or_else(|| views::mods::workspace_status(self, cx))
             } else if self.modal_open() {
                 None
             } else {
@@ -466,8 +460,8 @@ impl Render for Shell {
         if self.launch.popover && self.option_warning() {
             root = root.child(self.launch_note(cx));
         }
-        if self.mods.modal() {
-            root = root.children(pages::mods::overlay(self, window, cx));
+        if self.app.mods.modal() {
+            root = root.children(views::mods::overlay(self, window, cx));
         } else if self.settings_open {
             root = root.child(pages::settings::render(self, window, cx));
         } else {

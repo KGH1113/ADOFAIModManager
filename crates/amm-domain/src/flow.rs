@@ -3,7 +3,7 @@
 use crate::{
     app::{Action, AppState, Effect},
     env::Env,
-    logs,
+    game, logs, mods,
 };
 
 /// 기능의 `update`가 끝난 뒤 불린다. `action`은 방금 처리한 Action이다.
@@ -26,6 +26,7 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
     }
 
     effects.extend(catalog(state, action, env));
+    effects.extend(mods(state, action, env));
 
     effects
 }
@@ -50,4 +51,57 @@ fn catalog(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
         .into_iter()
         .map(Effect::Mods)
         .collect()
+}
+
+// ── mods ──
+
+/// The rules between the Mods page and the rest. They run last, so they see what the other
+/// rules changed.
+fn mods(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
+    let mut effects = vec![];
+    // Game(StatusTick): the window is active, so a finished move's toast starts its 4.5 s.
+    if matches!(action, Action::Game(game::Action::StatusTick)) {
+        effects.extend(run(state, mods::Action::WindowActive, env));
+    }
+
+    // Mods(...): what the Mods update left for other features.
+    let out = std::mem::take(&mut state.mods.outbox);
+    // The engine sent a newer mod list: the game status takes it.
+    if let Some(list) = out.list {
+        state.game.set_mod_list(list.mods, list.app_mods);
+    }
+    // A mod command found the game running: the game status knows it now.
+    if out.game_running {
+        state.game.set_game_running(true);
+        state.game.touch();
+    }
+    // The mods changed, and the UMM log with them: read the log again.
+    if out.logs_stale {
+        let stale = logs::update(&mut state.logs, logs::Action::Invalidate, env);
+        effects.extend(stale.into_iter().map(Effect::Logs));
+    }
+    // The success notice and the finished-move toast end after 4.5 s.
+    for timer in out.timers {
+        let then = match timer {
+            mods::state::Timer::Notice(seq) => mods::Action::NoticeTick(seq),
+            mods::state::Timer::MoveDone(seq) => mods::Action::MoveDoneTick(seq),
+        };
+        effects.push(Effect::After {
+            delay_ms: 4500,
+            then: Box::new(Action::Mods(then)),
+        });
+    }
+
+    // Any action: the game changed (a status, a mod list, a running check), so the Mods page
+    // gets a new copy and decides what that means for its prompts and its list.
+    if !state.mods.game.matches(&state.game) {
+        let game = Box::new(mods::state::Game::of(&state.game));
+        effects.extend(run(state, mods::Action::GameChanged(game), env));
+    }
+    effects
+}
+
+fn run(state: &mut AppState, action: mods::Action, env: &Env) -> Vec<Effect> {
+    let started = mods::update(&mut state.mods, action, env);
+    started.into_iter().map(Effect::Mods).collect()
 }

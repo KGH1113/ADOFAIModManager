@@ -14,8 +14,8 @@
 //! install replaced) is dropped by `update`. The first feature that must stop work (downloads)
 //! adds a task table keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })`
 //! arm to `run` that aborts the entry. A preview scene never reaches `amm_effects::run`.
-use crate::{platform, shell::Shell};
-use amm_domain::{Action, Effect, Env, game, logs};
+use crate::{pages::Page, platform, shell::Shell};
+use amm_domain::{Action, Effect, Env, game, logs, mods};
 use amm_effects::Sink;
 use gpui::{ClipboardItem, Context, Timer};
 use std::{
@@ -96,28 +96,27 @@ impl Shell {
                 }
             }
 
-            // Catalog downloads are Mods' work, and Mods has not moved: hand them to its page.
-            // shared with wave C mods worker: these arms go when Mods handles the actions itself.
-            Effect::Mods(amm_domain::mods::effect::Effect::DownloadFromCatalog {
-                slug,
-                version,
-                url,
-            }) => {
-                if let Some(item) = self.app.catalog.release(&slug, &version, &url) {
-                    crate::pages::mods::from_catalog(self, &item, cx);
+            Effect::Mods(mods::Effect::ChooseArchive) => self.pick_archive(cx),
+            Effect::Mods(mods::Effect::NavigateInstall) => self.navigate(Page::Installation, cx),
+            Effect::Mods(mods::Effect::RefreshStatus) => self.refresh(cx),
+            Effect::Mods(mods::Effect::ChooseGame) => self.choose_game(cx),
+            Effect::Mods(mods::Effect::ShowFolder(path)) => {
+                if platform::reveal(cx, Path::new(&path)).is_err() {
+                    self.notify_user("operation.failed", "operation.retry", cx)
                 }
             }
-            Effect::Mods(amm_domain::mods::effect::Effect::CancelDownload) => {
-                // A preview scene has no download to stop: it only ends the "downloading" row.
-                if self.preview {
-                    self.busy = None;
-                    cx.notify();
-                } else {
-                    crate::pages::mods::cancel_download(self, cx);
-                }
+            Effect::Mods(mods::Effect::OpenGameFolder(path)) => {
+                let _ = platform::reveal(cx, Path::new(&path));
             }
-            Effect::Mods(amm_domain::mods::effect::Effect::SetCatalog(items)) => {
-                self.mods.set_catalog(items)
+            Effect::Mods(mods::Effect::Copy(text)) => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text))
+            }
+            Effect::Mods(mods::Effect::OpenSystem { target, game_path }) => {
+                let path = game_path.or_else(|| self.game_path().map(str::to_owned));
+                let _ = platform::open_system(cx, target, path.as_deref());
+            }
+            Effect::Mods(mods::Effect::OpenUrl(url)) => {
+                let _ = platform::open_external(cx, &url);
             }
 
             // A preview scene supplies what the engine and the network would. Nothing else runs.

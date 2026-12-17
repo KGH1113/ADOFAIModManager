@@ -1,50 +1,13 @@
 use super::*;
-use crate::platform;
-use amm_domain::mods::{Update, updates};
-use std::{collections::HashMap, path::Path};
-
-/// Keep only the row text key and an optional actionable release. Matching a
-/// whole TUF list on every frame would also run during scrolling and hovering.
-#[derive(Default)]
-pub(super) struct Badges {
-    available: Option<usize>,
-    by_path: HashMap<String, Badge>,
-}
-
-struct Badge {
-    key: &'static str,
-    release: Option<Box<CatalogMod>>,
-}
-
-impl Badges {
-    pub(super) fn new(mods: &[InstalledMod], catalog: Option<&[CatalogMod]>, failed: bool) -> Self {
-        let results = updates(mods, catalog, failed);
-        let Some(rows) = results.results else {
-            return Self::default();
-        };
-        let by_path = rows
-            .into_iter()
-            .map(|(path, state)| {
-                let (key, release) = match state {
-                    Update::Available(m) => ("mods.update.available", Some(Box::new(m.clone()))),
-                    Update::Current(_) => ("mods.update.current", None),
-                    Update::Unknown(_) => ("mods.update.unknown", None),
-                    Update::Unlisted => ("mods.update.unlisted", None),
-                };
-                (path.to_owned(), Badge { key, release })
-            })
-            .collect();
-        Self {
-            available: Some(results.available),
-            by_path,
-        }
-    }
-}
+use amm_domain::{
+    engine::InstalledMod,
+    mods::badges::{Badge, Badges},
+};
 
 pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
-    let mods = s.mods.installed();
-    let results = &s.mods.badges;
-    let bundle = s.mods.game.as_ref().map_or(0, |g| g.app_mods.len());
+    let mods = s.app.mods.installed();
+    let results = &s.app.mods.badges;
+    let bundle = s.app.mods.game.app_mods.len();
     let content = if mods.is_empty() {
         empty(s, bundle, cx)
     } else {
@@ -75,8 +38,8 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
 }
 
 fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -> Div {
-    let n = s.mods.installed().len();
-    let fetching = s.mods.catalog_task.is_some();
+    let n = s.app.mods.installed().len();
+    let fetching = s.app.mods.checking.is_some();
     let mut summary = count(s, "mods.count", n);
     if let Some(available) = updates.available {
         summary.push_str(" · ");
@@ -88,7 +51,7 @@ fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -
         .line_height(u(19.5))
         .text_color(rgb(MUTED))
         .child(div().whitespace_nowrap().flex_shrink_0().child(summary))
-        .when(s.mods.catalog_failed, |e| {
+        .when(s.app.mods.catalog_failed, |e| {
             e.child(
                 div()
                     .min_w_0()
@@ -119,7 +82,9 @@ fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -
                         .when(!s.locked(), |link| {
                             link.cursor_pointer()
                                 .hover(|style| style.underline())
-                                .on_click(cx.listener(|s, _, _, cx| moves::open(s, cx)))
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    s.dispatch(Action::Mods(mods::Action::AskMove), cx)
+                                }))
                         }),
                 )
         });
@@ -133,21 +98,21 @@ fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -
                 (!fetching).then_some("refresh"),
                 "",
                 !s.locked() && n > 0 && !fetching,
-                cx.listener(|s, _, _, cx| actions::check_updates(s, cx)),
+                cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::CheckUpdates), cx)),
             )
             .when(fetching, |e| {
                 e.child(spinner("checking-updates", FOREGROUND))
             })
             .child(s.t("mods.update.check")),
         )
-        .when(s.mods.download().is_some(), |e| {
+        .when(s.app.mods.download().is_some(), |e| {
             e.child(button(
                 "cancel-update",
                 Variant::Ghost,
                 ButtonSize::Small,
                 None,
                 s.t("common.cancel"),
-                !s.mods.cancelling,
+                !s.app.mods.cancelling,
                 cx.listener(|s, _, _, cx| cancel_download(s, cx)),
             ))
         })
@@ -159,11 +124,7 @@ fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -
             Some("add"),
             s.t("모드 추가"),
             can_change(s),
-            cx.listener(|s, _, _, cx| {
-                if !s.preview {
-                    s.pick_archive(cx)
-                }
-            }),
+            cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::Add), cx)),
         ));
     // Keep the count and update summary on one line even when the download action appears.
     column()
@@ -199,16 +160,13 @@ fn menu(s: &Shell, cx: &mut Context<Shell>) -> Stateful<Div> {
         Some("more"),
         s.t("목록 관리"),
         true,
-        cx.listener(|s, _, _, cx| {
-            s.mods.menu = !s.mods.menu;
-            cx.notify()
-        }),
+        cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::ToggleMenu), cx)),
     )
     .relative();
-    if !s.mods.menu {
+    if !s.app.mods.menu {
         return trigger;
     }
-    let path = s.mods.game.as_ref().and_then(|g| g.mods_path.clone());
+    let path = s.app.mods.game.mods_path.clone();
     let popup = popover()
         .w(u(190.))
         .p(u(5.))
@@ -222,12 +180,7 @@ fn menu(s: &Shell, cx: &mut Context<Shell>) -> Stateful<Div> {
                 !s.locked(),
                 cx.listener(|s, _, _, cx| {
                     cx.stop_propagation();
-                    s.mods.menu = false;
-                    if !s.preview {
-                        s.mods.list_task = None;
-                        s.refresh(cx)
-                    }
-                    cx.notify();
+                    s.dispatch(Action::Mods(mods::Action::Refresh), cx)
                 }),
             )
             .justify_start()
@@ -242,26 +195,18 @@ fn menu(s: &Shell, cx: &mut Context<Shell>) -> Stateful<Div> {
                 Some("folder"),
                 s.t("common.showFolder"),
                 path.is_some(),
-                cx.listener(move |s, _, _, cx| {
+                cx.listener(|s, _, _, cx| {
                     cx.stop_propagation();
-                    s.mods.menu = false;
-                    if !s.preview
-                        && let Some(p) = path.as_deref()
-                        && platform::reveal(cx, Path::new(p)).is_err()
-                    {
-                        s.notify_user("operation.failed", "operation.retry", cx)
-                    }
-                    cx.notify();
+                    s.dispatch(Action::Mods(mods::Action::ShowFolder), cx)
                 }),
             )
             .justify_start()
             .text_color(rgb(FOREGROUND))
             .px(u(10.)),
         )
-        .on_mouse_down_out(cx.listener(|s, _, _, cx| {
-            s.mods.menu = false;
-            cx.notify()
-        }));
+        .on_mouse_down_out(
+            cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::CloseMenu), cx)),
+        );
     trigger.child(
         div()
             .absolute()
@@ -302,7 +247,7 @@ fn empty(s: &Shell, bundle: usize, cx: &mut Context<Shell>) -> AnyElement {
                 Some("folderMove"),
                 s.t("appMods.empty.action"),
                 !s.locked(),
-                cx.listener(|s, _, _, cx| moves::open(s, cx)),
+                cx.listener(|s, _, _, cx| s.dispatch(Action::Mods(mods::Action::AskMove), cx)),
             )),
         )
     } else {
@@ -354,9 +299,12 @@ fn mod_row(
         .when_else(
             enabled,
             |e| {
-                e.cursor_pointer().on_click(
-                    cx.listener(move |s, _, _, cx| actions::change(s, &toggle, false, cx)),
-                )
+                e.cursor_pointer().on_click(cx.listener(move |s, _, _, cx| {
+                    s.dispatch(
+                        Action::Mods(mods::Action::Toggle(Box::new(toggle.clone()))),
+                        cx,
+                    )
+                }))
             },
             |e| e.opacity(0.65),
         );
@@ -445,7 +393,15 @@ fn mod_row(
                 Some("download"),
                 s.t("mods.update.download"),
                 enabled,
-                cx.listener(move |s, _, _, cx| imports::start(s, &release, Some(&local), cx)),
+                cx.listener(move |s, _, _, cx| {
+                    s.dispatch(
+                        Action::Mods(mods::Action::Update {
+                            release: Box::new(release.clone()),
+                            installed: Box::new(local.clone()),
+                        }),
+                        cx,
+                    )
+                }),
             )
             .tooltip(tooltip(
                 s.locale
@@ -459,51 +415,14 @@ fn mod_row(
         format!("{} {}", s.t("common.remove"), item.name),
         enabled,
         cx.listener(move |s, _, _, cx| {
-            s.mods.removing = Some(remove.clone());
-            cx.notify()
+            s.dispatch(
+                Action::Mods(mods::Action::AskRemove(Box::new(remove.clone()))),
+                cx,
+            )
         }),
     ))
 }
 
 pub(super) fn initial(name: &str) -> String {
     name.chars().take(1).collect::<String>().to_uppercase()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::State;
-    use amm_domain::catalog;
-    use serde_json::json;
-
-    #[test]
-    fn badges_invalidate_on_catalog_failure_and_recalculate_after_an_install() {
-        let mut state = State::default();
-        let mut game = json!({"ok":true,"detected":true,"status":{"appPath":"fixture"},
-            "mods":[{"id":"JipperResourcePack","name":"JRP","version":"1.0","installed":true,
-                "enabled":false,"status":"installed","path":"mods/JRP"}]});
-        state.sync_game(&amm_domain::engine::parse(game.clone()).ok());
-        assert!(state.badges.available.is_none());
-        let entries =
-            catalog::parse_list(json!([{"id":1,"slug":"jrp","name":"JRP","version":"2.0"}]))
-                .unwrap();
-        state.set_catalog(entries.clone());
-        assert_eq!(state.badges.available, Some(1));
-        assert_eq!(
-            state.badges.by_path["mods/JRP"]
-                .release
-                .as_ref()
-                .unwrap()
-                .version,
-            "2.0"
-        );
-        state.catalog_failed = true;
-        state.rebuild_badges();
-        assert!(state.badges.available.is_none());
-        assert!(state.badges.by_path.is_empty());
-        state.set_catalog(entries);
-        game["mods"][0]["version"] = json!("2.0");
-        state.sync_game(&amm_domain::engine::parse(game.clone()).ok());
-        assert_eq!(state.badges.available, Some(0));
-        assert_eq!(state.badges.by_path["mods/JRP"].key, "mods.update.current");
-    }
 }

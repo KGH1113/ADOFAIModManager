@@ -50,8 +50,8 @@ rtk sips -g pixelWidth -g pixelHeight "output/gpui-screens/$lang-$size-install.p
 - 화면별 코드는 `crates/amm-app/src/pages/<page>/mod.rs`에 둔다. 복잡한 대화상자나 동작은 같은 디렉터리의 하위 모듈로 나눈다. 각 화면에는 `#[derive(Default)] pub struct State`가 있고 `s.installation`, `s.mods`, `s.catalog`, `s.logs`, `s.settings`, `s.onboarding`으로 접근한다. 화면을 전환해도 상태는 유지된다.
 - 화면 진입점은 `pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement`다. 이벤트 처리기는 `cx.listener(|s, _, window, cx| { … })`로 만들고 상태를 바꾼 뒤 `cx.notify()`를 호출한다. 앱 컨텍스트만 받는 콜백에서는 `cx.weak_entity()`를 캡처하고 `weak.update`를 사용한다. `pages/settings/mod.rs`에 예제가 있다.
 - `s.navigate(Page::Mods, cx)`처럼 전환한다. ⌘ 또는 Ctrl과 1~4는 설치, 모드 찾기, 모드, 로그 순이다. `s.settings_open`은 설정 대화상자, `s.onboarding_open`은 셸 전체를 대체하는 시작 화면이다. ⌘ 또는 Ctrl과 쉼표로 설정을 열고 Esc로 설정 또는 실행 팝오버와 확인창을 닫는다. 새 모달은 공통 `s.modal_open()`과 최상위 키 처리에 연결한다. 이 잠금은 이동 단축키와 ZIP 대기열 처리를 막는다. 작업 중복을 막는 `s.locked()`는 별도로 확인한다.
-- 렌더링 직전 `s.installation_tick(window, cx)`가 완료 타이머와 게임 상태를 갱신한다. 업데이트가 화면을 차단할 때는 `pages::mods::sync(s, cx)`의 ZIP 처리를 보류한다. `updates::sync_busy`는 작업·다운로드·가져오기 잠금을 업데이트 엔티티와 공유한다. 모드 확인창이 열려 있으면 루트의 `pages::mods::overlay`를 표시하고 Esc는 `pages::mods::escape`로 먼저 보낸다. 모드 확인창이 없을 때 설정과 설치 확인창 순으로 처리한다.
-- 새 엔진 상태 전체를 받으면 `s.installation_status(data)`로 설치 모델과 원본을 함께 갱신한다. 모드 응답은 Steam 정보가 없으므로 `pages/mods/actions.rs`의 `apply_list`처럼 모드 관련 필드만 바꾼 뒤 `s.sync_installation()`을 호출한다. 카탈로그는 선택한 버전으로 `pages::mods::from_catalog(s, &item, cx)`를 호출하고 목록 조회 결과는 `s.mods.set_catalog(items)`로 공유한다.
+- 렌더링 직전 `s.installation_tick(window, cx)`가 완료 타이머와 게임 상태를 갱신한다. ZIP 처리는 `views::mods::gate::sync`가 셸의 잠금과 모달 변화를 `Action::Mods(Gate)`로 알려 주는 것을 기다리며, 업데이트가 화면을 차단하는 동안에는 보류된다. `updates::sync_busy`는 작업·다운로드·가져오기 잠금을 업데이트 엔티티와 공유한다. 모드 확인창이 열려 있으면 루트의 `views::mods::overlay`를 표시하고 Esc는 `views::mods::escape`로 먼저 보낸다. 모드 확인창이 없을 때 설정과 설치 확인창 순으로 처리한다.
+- 새 엔진 상태 전체를 받으면 `s.installation_status(data)`로 설치 모델과 원본을 함께 갱신한다. 모드 응답은 Steam 정보가 없으므로 `flow::after`가 `game::State::set_mod_list`로 모드 관련 필드만 바꾸고 `revision`을 올려 `s.sync_installation()`이 불리게 한다. 카탈로그는 선택한 버전으로 `views::mods::from_catalog(s, &item, cx)`(= `Action::Mods(Download)`)를 호출하고 목록 조회 결과는 `s.app.mods.set_catalog(items)`로 공유한다.
 
 ### 온보딩과 모달 순서
 
@@ -102,7 +102,7 @@ s.logs.task = Some(s.read_async(
 
 ### 실패 안내
 
-전송 실패는 `Err("engine_timeout: …")`처럼 첫 `:` 앞의 코드로 분기한다. 전송이 성공해도 `ok: false`일 수 있으므로 `errorCode`, `errorPath`, `errorDetail`, `rolledBack`을 보존한다. 상태 조회에서 `detected: false`는 게임을 선택할 수 있는 정상 상태다. 예시는 `pages/installation/flow.rs`와 `pages/mods/actions.rs`의 응답 분기를 참고한다.
+전송 실패는 `Err("engine_timeout: …")`처럼 첫 `:` 앞의 코드로 분기한다. 전송이 성공해도 `ok: false`일 수 있으므로 `errorCode`, `errorPath`, `errorDetail`, `rolledBack`을 보존한다. 상태 조회에서 `detected: false`는 게임을 선택할 수 있는 정상 상태다. 예시는 `pages/installation/flow.rs`와 `amm-effects/src/engine/mods.rs`의 응답 분기를 참고한다.
 
 | 코드 | 안내 키 |
 | --- | --- |
@@ -112,7 +112,7 @@ s.logs.task = Some(s.read_async(
 | `game_running` | `error.game_running` |
 | 분류되지 않은 실패 | `operation.failed`와 `operation.retry` |
 
-공통 알림은 `s.notify_user(title_key, message_key, cx)`로 표시한다. 알림 하나를 6초간 유지하며 새 알림은 기존 알림을 교체한다. 복구 동작이 있는 안내는 해당 화면의 설명 줄 또는 대화상자에서 처리한다. 공통 알림이 없는 동안 하단 행은 `pages::installation::status_bar`를 먼저 사용하고 비어 있을 때만 `pages::mods::workspace_status`를 표시한다.
+공통 알림은 `s.notify_user(title_key, message_key, cx)`로 표시한다. 알림 하나를 6초간 유지하며 새 알림은 기존 알림을 교체한다. 복구 동작이 있는 안내는 해당 화면의 설명 줄 또는 대화상자에서 처리한다. 공통 알림이 없는 동안 하단 행은 `pages::installation::status_bar`를 먼저 사용하고 비어 있을 때만 `views::mods::workspace_status`를 표시한다.
 
 ## 공통 UI
 

@@ -5,7 +5,8 @@ use amm_domain::{
     engine::{AppModsMove, Inspection},
     mods::{
         app_mods::Phase,
-        imports::{Archive, Pending},
+        imports::{Archive, Download, Pending},
+        state::Game,
     },
 };
 use serde_json::{Value, json};
@@ -21,7 +22,7 @@ pub(super) fn catalog_confirmation(s: &mut Shell, item: &CatalogMod) {
         .find(|r| r.slug == item.id)
         .map_or(item.id.as_str(), |r| r.installed_id);
     let already_installed = s.app.game.mods().iter().any(|m| m.id == id && m.installed);
-    s.mods.imports.pending = Some(Pending {
+    s.app.mods.imports.pending = Some(Pending {
         source: Archive::Path("/Preview/mod.zip".into()),
         game_path: s.game_path().unwrap_or(GAME).to_owned(),
         inspection: Inspection {
@@ -31,7 +32,6 @@ pub(super) fn catalog_confirmation(s: &mut Shell, item: &CatalogMod) {
             already_installed,
         },
     });
-    s.pending_import = true;
 }
 
 fn item(id: &str, version: &str) -> Value {
@@ -129,10 +129,11 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
           "launch":{"steamFound":true,"required":true,"state":"set","steamRunning":true},"mods":mods,"appMods":bundle})
     };
     s.installation_status(amm_domain::engine::parse(data).unwrap());
-    s.mods.sync_game(&s.app.game.status);
+    s.app.mods.game = Game::of(&s.app.game);
+    s.app.mods.rebuild_badges();
     if group == "42" {
         if state == "failure" {
-            s.mods.catalog_failed = true;
+            s.app.mods.catalog_failed = true;
         } else {
             let items = catalog::parse_list(json!([
                 {"id":1,"slug":"jalib","name":"JALib","version":"1.0.0.45 beta45"},
@@ -142,22 +143,21 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
             ]))
             .unwrap();
             if state == "download" {
-                s.mods.imports.download = Some(Download {
+                s.app.mods.imports.download = Some(Download {
                     id: "keyboardchatterblocker".into(),
                     request_id: "preview".into(),
                 });
                 s.busy = Some("onboarding.mods.loading");
             }
-            s.mods.set_catalog(items);
+            s.app.mods.set_catalog(items);
         }
     }
     match name {
-        "40-error" => s.mods.error = Some("invalid_game".into()),
-        "42-mismatch" => s.mods.error = Some("mods.update.archiveMismatch".into()),
+        "40-error" => s.app.mods.error = Some("invalid_game".into()),
+        "42-mismatch" => s.app.mods.error = Some("mods.update.archiveMismatch".into()),
         "40-import" | "40-replace" | "42-confirm" => {
             let update = group == "42";
-            s.pending_import = true;
-            s.mods.imports.pending = Some(Pending {
+            s.app.mods.imports.pending = Some(Pending {
                 source: Archive::Path("/Preview/mod.zip".into()),
                 game_path: GAME.into(),
                 inspection: Inspection {
@@ -178,33 +178,34 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
                 },
             });
         }
-        "40-success" => s.mods.notice = Some(Task::ready(())),
-        "41-more" => s.mods.menu = true,
-        "41-remove" => s.mods.removing = s.mods.installed().first().cloned(),
-        "43-confirm" | "43-running-confirm" => s.mods.moves.confirm_open = true,
+        "40-success" => s.app.mods.notice = Some(0),
+        "41-more" => s.app.mods.menu = true,
+        "41-remove" => s.app.mods.removing = s.app.mods.installed().first().cloned(),
+        "43-confirm" | "43-running-confirm" => s.app.mods.moves.confirm_open = true,
         "43-moving" => {
-            s.mods.moves.phase = Phase::Moving;
+            s.app.mods.moves.phase = Phase::Moving;
             s.busy = Some("appMods.moving");
         }
         "43-done" | "43-only-kept" => {
-            s.mods.moves.phase = Phase::Done;
-            s.mods.moves.result = Some(AppModsMove {
+            s.app.mods.moves.phase = Phase::Done;
+            s.app.mods.moves.result = Some(AppModsMove {
                 moved: if state == "done" { 2 } else { 0 },
                 kept: 1,
             });
         }
         "43-failed" | "43-guide" | "43-details" => {
-            s.mods.moves.phase = Phase::Failed;
+            s.app.mods.moves.phase = Phase::Failed;
             let response = json!({
                 "ok":false,"detected":true,"error":"Preview failure",
                 "errorCode":"app_management","rolledBack":false,
                 "errorPath":"/Preview/ADanceOfFireAndIce.app/Mods"
             });
-            s.mods.moves.failure = actions::checked("moveappmods", Ok(response))
-                .err()
-                .map(|failure| *failure);
-            s.mods.moves.details_open = state != "failed";
-            s.mods.details = state == "details";
+            s.app.mods.moves.failure =
+                amm_effects::engine::mods::checked("moveappmods", Ok(response))
+                    .err()
+                    .map(|failure| *failure);
+            s.app.mods.moves.details_open = state != "failed";
+            s.app.mods.details = state == "details";
         }
         _ if group == "60" => crate::views::logs::preview::scene(s, state),
         _ => {}

@@ -87,12 +87,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
                 .unwrap()
                 .download(s.app.catalog.browser.version_id.as_deref())
                 .unwrap();
-            let download = mods::action::Action::DownloadFromCatalog {
-                slug: item.id,
-                version: item.version,
-                url: item.url,
-            };
-            s.dispatch(Action::Mods(download), cx);
+            crate::views::mods::from_catalog(s, &item, cx);
         }
     } else if p == "50-search" || p == "50-empty" {
         let search = if p == "50-search" {

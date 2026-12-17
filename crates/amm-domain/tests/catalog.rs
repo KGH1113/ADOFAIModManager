@@ -571,14 +571,9 @@ mod scenarios {
             }),
             &env(T0),
         );
-        let handed: Vec<_> = effects
-            .iter()
-            .filter_map(|e| match e {
-                Effect::Mods(mods::effect::Effect::SetCatalog(list)) => Some(list),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(handed, [&items]);
+        // Mods took the list into its own state, for the update badges.
+        assert_eq!(app.mods.catalog.as_ref(), Some(&items));
+        assert!(effects.iter().all(|e| !matches!(e, Effect::Mods(_))));
         // An outdated list reaches nobody.
         let effects = update(
             &mut app,
@@ -589,6 +584,7 @@ mod scenarios {
             &env(T0),
         );
         assert!(effects.iter().all(|e| !matches!(e, Effect::Mods(_))));
+        assert_eq!(app.mods.catalog.as_ref(), Some(&items));
     }
 
     #[test]
@@ -886,11 +882,8 @@ mod scenarios {
             }),
             &env(T0),
         );
-        assert!(matches!(
-            effects.as_slice(),
-            [Effect::Mods(
-                mods::effect::Effect::DownloadFromCatalog { .. }
-            )]
-        ));
+        // Mods handles it itself; with no game detected it starts nothing (its own tests start
+        // the download), and the catalog state is untouched.
+        assert!(effects.is_empty());
     }
 }
