@@ -131,9 +131,9 @@ fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -
         .flex_shrink_0()
         .border_b_1()
         .border_color(rgba(BORDER))
-        .pt(u(if s.compact { 32. } else { 48. }))
-        .px(u(if s.compact { 24. } else { 28. }))
-        .pb(u(if s.compact { 10. } else { 24. }))
+        .pt(u(if s.app.ui.compact { 32. } else { 48. }))
+        .px(u(if s.app.ui.compact { 24. } else { 28. }))
+        .pb(u(if s.app.ui.compact { 10. } else { 24. }))
         .child(
             div()
                 .text_size(u(11.))
@@ -262,7 +262,14 @@ fn empty(s: &Shell, bundle: usize, cx: &mut Context<Shell>) -> AnyElement {
                 None,
                 s.t("모드 찾기"),
                 true,
-                cx.listener(|s, _, _, cx| s.navigate(Page::Catalog, cx)),
+                cx.listener(|s, _, _, cx| {
+                    s.dispatch(
+                        amm_domain::Action::Ui(amm_domain::ui::Action::Navigate(
+                            amm_domain::Page::Catalog,
+                        )),
+                        cx,
+                    )
+                }),
             )),
         )
     };
@@ -294,7 +301,10 @@ fn mod_row(
     let toggle = item.clone();
     let checkbox = checkbox(("toggle-mod", i), item.enabled, enabled)
         .tooltip(tooltip(
-            s.locale.format("mods.enable", &[("name", &item.name)]),
+            s.app
+                .settings
+                .locale
+                .format("mods.enable", &[("name", &item.name)]),
         ))
         .when_else(
             enabled,
@@ -328,7 +338,10 @@ fn mod_row(
     if let Some(status) = update {
         let (label, tint) = match &status.release {
             Some(latest) => (
-                s.locale.format(status.key, &[("version", &latest.version)]),
+                s.app
+                    .settings
+                    .locale
+                    .format(status.key, &[("version", &latest.version)]),
                 PRIMARY,
             ),
             None => (s.t(status.key), MUTED),
@@ -404,7 +417,9 @@ fn mod_row(
                 }),
             )
             .tooltip(tooltip(
-                s.locale
+                s.app
+                    .settings
+                    .locale
                     .format("mods.update.downloadNamed", &[("name", &item.name)]),
             )),
         );

@@ -41,6 +41,8 @@ pub async fn run(effect: Effect, _deps: &Deps, sink: Sink) {
                 result: logged(result),
             }));
         }
+        // The store decodes the picture: its image type belongs to the window.
+        Effect::DecodeArtwork { .. } => {}
     }
 }
 

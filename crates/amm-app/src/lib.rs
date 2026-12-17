@@ -1,4 +1,3 @@
-pub mod pages;
 pub mod platform;
 pub mod shell;
 mod sidebar;
@@ -42,7 +41,7 @@ pub fn run() -> anyhow::Result<()> {
     // Must precede GPUI, including any startup update check or prompt.
     let runtime = tokio::runtime::Runtime::new()?;
     let prefs = settings_file::load_or_import(&path, || {
-        if pages::preview_enabled() {
+        if views::preview_enabled() {
             return true;
         }
         runtime.block_on(amm_effects::engine::status::existing_installation())

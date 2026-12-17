@@ -106,8 +106,8 @@ pub(super) fn render(
     let state = &s.app.game.umm;
     let key = notice(g, state, platform(s));
     let line = description(s, key)
-        .h(u(if s.compact { 44. } else { 48. }))
-        .mb(u(if s.compact { 14. } else { 24. }));
+        .h(u(if s.app.ui.compact { 44. } else { 48. }))
+        .mb(u(if s.app.ui.compact { 14. } else { 24. }));
     let card = installation::compact_card(s, w, cx);
     let buttons = actions(s, g, cx);
     scroll_area("welcome-installation")

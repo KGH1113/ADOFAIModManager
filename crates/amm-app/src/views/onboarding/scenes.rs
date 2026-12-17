@@ -6,7 +6,7 @@ pub(super) fn welcome(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement {
         .items_start()
         .child(heading(
             crate::PRODUCT,
-            if s.compact { a.title } else { 42. },
+            if s.app.ui.compact { a.title } else { 42. },
         ))
         .child(description(s, "onboarding.welcome.subtitle").max_w(u(560.)))
         .child(
@@ -23,7 +23,7 @@ pub(super) fn welcome(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement {
 }
 
 pub(super) fn experience(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> AnyElement {
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let choices = [
         ("returning", "puzzle", Event::Returning),
         ("new", "package", Event::New),
@@ -127,7 +127,7 @@ pub(super) fn ready(
         .child(
             description(s, desc)
                 .max_w(u(560.))
-                .min_h(u(if s.compact { 44. } else { 48. })),
+                .min_h(u(if s.app.ui.compact { 44. } else { 48. })),
         )
         .when(steam, |e| {
             e.child(

@@ -10,7 +10,7 @@ pub(super) fn status(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
         .text_color(rgb(MUTED));
     if let Some(active) = flow.active {
         line = line
-            .child(s.locale.format(
+            .child(s.app.settings.locale.format(
                 "onboarding.recommend.installingNamed",
                 &[("name", active.name)],
             ))
@@ -130,7 +130,7 @@ fn single(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let width = a.w.min(1120.);
     let narrow = width <= 844.;
     let gap = if narrow { 20. } else { 28. };
@@ -187,7 +187,7 @@ fn single(
         .into_any_element()
 }
 fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
-    let hint = s.locale.format(
+    let hint = s.app.settings.locale.format(
         "onboarding.recommend.setupDetails",
         &[("name", Mod::Tuf.info().name)],
     );
@@ -232,7 +232,7 @@ fn tuf(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let width = a.w.min(1080.);
     let gap = if c { 24. } else { 28. };
     let col = (width - gap) / 2.;
@@ -375,7 +375,7 @@ fn more(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -> AnyElement
             muted(s.t("onboarding.recommend.more.subtitle"))
                 .text_size(u(14.))
                 .mt(u(10.))
-                .mb(u(if s.compact { 12. } else { 20. })),
+                .mb(u(if s.app.ui.compact { 12. } else { 20. })),
         )
         .child(column().min_h_0().relative().child(list).when(hint, |e| {
             e.child(

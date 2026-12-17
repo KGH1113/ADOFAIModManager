@@ -2,6 +2,7 @@
 //! fetched and which picture is wanted is decided in `amm_domain::catalog`. Markdown and
 //! picture decoding live here: they only make something drawable from the state.
 mod artwork;
+pub(crate) use artwork::decode_artwork;
 mod detail;
 mod download;
 mod list;
@@ -79,7 +80,7 @@ fn date(s: &Shell, t: i64) -> String {
         return "—".into();
     };
     ts.with_timezone(&chrono::Local)
-        .format(match s.locale.language() {
+        .format(match s.app.settings.locale.language() {
             "ko" => "%Y. %-m. %-d.",
             "zh" => "%Y/%-m/%-d",
             "es" => "%-d/%-m/%Y",
@@ -88,10 +89,13 @@ fn date(s: &Shell, t: i64) -> String {
         .to_string()
 }
 fn count(s: &Shell, key: &str, n: impl ToString) -> String {
-    s.locale.format(key, &[("count", &n.to_string())])
+    s.app
+        .settings
+        .locale
+        .format(key, &[("count", &n.to_string())])
 }
 fn version(s: &Shell, key: &str, v: &str) -> String {
-    s.locale.format(key, &[("version", v)])
+    s.app.settings.locale.format(key, &[("version", v)])
 }
 fn fallback(value: &str) -> &str {
     if value.is_empty() { "—" } else { value }
@@ -141,7 +145,6 @@ fn deprecation(s: &Shell, v: &str) -> Div {
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     search::setup(s, cx);
     sync(s);
-    artwork::decode_fetched(s, cx);
     let items = s.app.catalog.items();
     let installed = s.app.game.mods().to_vec();
     let matches = mods::installed_catalog_mods(&installed, items);

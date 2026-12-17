@@ -14,8 +14,10 @@
 //! install replaced) is dropped by `update`. The first feature that must stop work (downloads)
 //! adds a task table keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })`
 //! arm to `run` that aborts the entry. A preview scene never reaches `amm_effects::run`.
-use crate::{pages::Page, platform, shell::Shell};
-use amm_domain::{Action, Effect, Env, Platform, game, logs, mods, onboarding, settings};
+use crate::{platform, shell::Shell};
+use amm_domain::{
+    Action, Effect, Env, Page, Platform, catalog, game, logs, mods, onboarding, settings, ui,
+};
 use amm_effects::Sink;
 use gpui::{ClipboardItem, Context, Timer};
 use std::{
@@ -40,39 +42,15 @@ impl Shell {
             eprintln!("action {}", action.name());
         }
         let env = self.env();
-        let held = self.app.game.hold();
-        let guide = self.app.onboarding.hold();
         for effect in amm_domain::update(&mut self.app, action, &env) {
             self.run(effect, cx);
         }
-        // Pages that have not moved yet read the locale through `Shell::locale`.
-        if !Arc::ptr_eq(&self.locale, &self.app.settings.locale) {
-            self.locale = Arc::clone(&self.app.settings.locale);
-        }
-        self.mirror_game_hold(held);
-        self.mirror_guide_hold(guide);
         cx.notify();
     }
 
-    /// The pages that have not moved check `Shell::busy`. While a job of the game holds the window
-    /// it shows there too, and only then: another feature's own hold is left alone.
-    fn mirror_game_hold(&mut self, before: Option<&'static str>) {
-        let held = self.app.game.hold();
-        if held.is_some() {
-            self.busy = held;
-        } else if before.is_some() && self.busy == before {
-            self.busy = None;
-        }
-    }
-
-    /// The same for what the welcome guide holds while it saves keys or installs mods.
-    fn mirror_guide_hold(&mut self, before: Option<&'static str>) {
-        let held = self.app.onboarding.hold();
-        if held.is_some() {
-            self.busy = held;
-        } else if before.is_some() && self.busy == before {
-            self.busy = None;
-        }
+    /// Show the dismissible toast.
+    fn notify(&mut self, title: &'static str, message: &'static str, cx: &mut Context<Self>) {
+        self.dispatch(Action::Ui(ui::Action::Notify { title, message }), cx);
     }
 
     /// The platform the app runs on. A preview scene may pretend to run on another one.
@@ -125,17 +103,19 @@ impl Shell {
             }
             Effect::Logs(logs::Effect::Reveal(path)) => {
                 if platform::reveal(cx, Path::new(&path)).is_err() {
-                    self.notify_user("operation.failed", "operation.retry", cx)
+                    self.notify("operation.failed", "operation.retry", cx)
                 }
             }
 
             Effect::Mods(mods::Effect::ChooseArchive) => self.pick_archive(cx),
-            Effect::Mods(mods::Effect::NavigateInstall) => self.navigate(Page::Installation, cx),
+            Effect::Mods(mods::Effect::NavigateInstall) => {
+                self.dispatch(Action::Ui(ui::Action::Navigate(Page::Install)), cx)
+            }
             Effect::Mods(mods::Effect::RefreshStatus) => self.refresh(cx),
             Effect::Mods(mods::Effect::ChooseGame) => self.choose_game(cx),
             Effect::Mods(mods::Effect::ShowFolder(path)) => {
                 if platform::reveal(cx, Path::new(&path)).is_err() {
-                    self.notify_user("operation.failed", "operation.retry", cx)
+                    self.notify("operation.failed", "operation.retry", cx)
                 }
             }
             Effect::Mods(mods::Effect::OpenGameFolder(path)) => {
@@ -151,8 +131,11 @@ impl Shell {
             Effect::Mods(mods::Effect::OpenUrl(url)) => {
                 let _ = platform::open_external(cx, &url);
             }
+            Effect::Catalog(catalog::effect::Effect::DecodeArtwork { url, bytes }) => {
+                crate::views::catalog::decode_artwork(self, url, bytes, cx)
+            }
             Effect::Settings(settings::Effect::SaveFailed) => {
-                self.notify_user("operation.failed", "operation.retry", cx)
+                self.notify("operation.failed", "operation.retry", cx)
             }
 
             // The welcome guide's effects that need the window.
@@ -161,18 +144,13 @@ impl Shell {
             }
             Effect::Onboarding(onboarding::effect::Effect::OpenUrl(url)) => {
                 if platform::open_external(cx, &url).is_err() {
-                    self.notify_user("operation.failed", "operation.retry", cx)
+                    self.notify("operation.failed", "operation.retry", cx)
                 }
             }
-            Effect::Onboarding(onboarding::effect::Effect::Navigate { installed }) => self
-                .navigate(
-                    if installed {
-                        Page::Mods
-                    } else {
-                        Page::Installation
-                    },
-                    cx,
-                ),
+            Effect::Onboarding(onboarding::effect::Effect::Navigate { installed }) => {
+                let page = if installed { Page::Mods } else { Page::Install };
+                self.dispatch(Action::Ui(ui::Action::Navigate(page)), cx)
+            }
 
             // A preview scene supplies what the engine and the network would. Nothing else runs.
             _ if self.preview => {}
@@ -209,10 +187,8 @@ impl Shell {
             E::RememberGame(path) => {
                 self.dispatch(Action::Settings(settings::Action::RememberGame(path)), cx)
             }
-            E::RejectGame => {
-                self.notify_user("error.invalid_game", "onboarding.game.chooseHint", cx)
-            }
-            E::Notify { title, message } => self.notify_user(title, message, cx),
+            E::RejectGame => self.notify("error.invalid_game", "onboarding.game.chooseHint", cx),
+            E::Notify { title, message } => self.notify(title, message, cx),
             E::SaveAccount { path, id } => self.dispatch(
                 Action::Settings(settings::Action::RememberAccount { path, id }),
                 cx,

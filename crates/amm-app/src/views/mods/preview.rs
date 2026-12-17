@@ -59,7 +59,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
     };
     s.preview = true;
     s.app.onboarding.open = false;
-    s.page = Page::Mods;
+    s.app.ui.page = Page::Mods;
     let mut mods = vec![];
     let mut bundle = vec![];
     let jalib = item("JALib", "1.0.0.46");
@@ -103,7 +103,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
                 bundle = vec![editor, bundled("JALib", "1.0.0.45", true), overlayer];
             }
             if !matches!(state, "empty" | "mixed" | "running-confirm" | "done") {
-                s.page = Page::Installation;
+                s.app.ui.page = Page::Install;
             }
             if matches!(state, "failed" | "guide" | "details") {
                 bundle.remove(0);
@@ -116,7 +116,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
             }
         }
         "60" => {
-            s.page = Page::Logs;
+            s.app.ui.page = Page::Logs;
         }
         _ => {}
     }
@@ -147,7 +147,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
                     id: "keyboardchatterblocker".into(),
                     request_id: "preview".into(),
                 });
-                s.busy = Some("onboarding.mods.loading");
+                s.app.ui.busy = Some("onboarding.mods.loading");
             }
             s.app.mods.set_catalog(items);
         }
@@ -184,7 +184,7 @@ pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
         "43-confirm" | "43-running-confirm" => s.app.mods.moves.confirm_open = true,
         "43-moving" => {
             s.app.mods.moves.phase = Phase::Moving;
-            s.busy = Some("appMods.moving");
+            s.app.ui.busy = Some("appMods.moving");
         }
         "43-done" | "43-only-kept" => {
             s.app.mods.moves.phase = Phase::Done;

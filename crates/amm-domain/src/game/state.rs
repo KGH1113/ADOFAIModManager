@@ -235,7 +235,7 @@ impl State {
         !self.operations.locked(pending_import) && !self.game_running()
     }
     /// What holds the shared lock, if the game feature does: a job that waits for an outside step
-    /// or one that has reserved the lock. The window mirrors it into `Shell::busy`.
+    /// or one that has reserved the lock. `AppState::busy` counts it.
     pub fn hold(&self) -> Option<&'static str> {
         self.operations
             .label()

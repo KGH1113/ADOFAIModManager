@@ -129,7 +129,7 @@ pub(super) fn render(
     cx: &Context<Shell>,
 ) -> AnyElement {
     let guide = &s.view.onboarding.alpha;
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let active = ob(s).alpha.active;
     let ready = alpha::ready(Some(g), s.app.game.status_error.is_some());
     let (prev, fade, travel, expand) = guide

@@ -8,11 +8,11 @@ use amm_domain::{
         self,
         app_mods::{Aftermath, AppMods, Phase, short_path},
         imports::*,
-        state::{Game, Gate, State, Timer},
+        state::{Game, State, Timer},
         *,
     },
     operations::Operations,
-    update,
+    ui, update,
 };
 use serde_json::json;
 
@@ -596,20 +596,13 @@ fn toggling_and_removing_need_an_idle_game_and_hold_the_lock_until_the_answer() 
     app.game.set_game_running(false);
     sync(&mut app);
     // Another feature holds the engine.
-    update(
-        &mut app,
-        Action::Mods(mods::Action::Gate(Gate {
-            busy: true,
-            ..Gate::default()
-        })),
-        &ENV,
-    );
+    app.ui.busy = Some("other");
+    update(&mut app, Action::Ui(ui::Action::SetCompact(false)), &ENV);
+    assert!(app.mods.gate.busy);
     assert!(mods_effects(&update(&mut app, toggle(), &ENV)).is_empty());
-    update(
-        &mut app,
-        Action::Mods(mods::Action::Gate(Gate::default())),
-        &ENV,
-    );
+    app.ui.busy = None;
+    update(&mut app, Action::Ui(ui::Action::SetCompact(false)), &ENV);
+    assert!(!app.mods.gate.busy);
     let effects = update(&mut app, toggle(), &ENV);
     assert_eq!(
         mods_effects(&effects),
@@ -683,17 +676,10 @@ fn files_wait_for_a_game_and_a_free_page_then_go_one_at_a_time() {
     );
     // The game arrives while a dialog of another page is open: wait.
     app.game.replace(typed(fixture("/fixture")));
-    let modal = Gate {
-        modal: true,
-        ..Gate::default()
-    };
-    let effects = update(&mut app, Action::Mods(mods::Action::Gate(modal)), &ENV);
+    let effects = update(&mut app, Action::Ui(ui::Action::OpenSettings), &ENV);
+    assert!(app.mods.gate.modal);
     assert!(mods_effects(&effects).is_empty());
-    let effects = update(
-        &mut app,
-        Action::Mods(mods::Action::Gate(Gate::default())),
-        &ENV,
-    );
+    let effects = update(&mut app, Action::Ui(ui::Action::CloseSettings), &ENV);
     assert!(matches!(
         mods_effects(&effects)[..],
         [mods::Effect::Inspect { source: Archive::Path(f), .. }] if f == "a.zip"

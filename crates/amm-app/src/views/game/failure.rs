@@ -1,6 +1,5 @@
 use super::{answer, dialogs::*, dispatch};
 use crate::{
-    pages::Page,
     shell::Shell,
     ui::{theme::*, *},
 };
@@ -28,11 +27,11 @@ pub(super) fn eyebrow(kind: Kind, toast: bool) -> &'static str {
 fn context(s: &Shell, key: &str, values: &[(&str, &str)]) -> String {
     if matches!(s.app.game.umm.kind, Kind::Install | Kind::Repair) {
         let install = format!("{key}_install");
-        if s.locale.has(&install) {
-            return s.locale.format(&install, values);
+        if s.app.settings.locale.has(&install) {
+            return s.app.settings.locale.format(&install, values);
         }
     }
-    s.locale.format(key, values)
+    s.app.settings.locale.format(key, values)
 }
 fn code_name(code: Code) -> &'static str {
     match code {
@@ -208,7 +207,12 @@ fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>)
                 cx.listener(|s, _, _, cx| {
                     s.view.game.dialog_top.set(px(0.));
                     dispatch(s, game::Action::Close, cx);
-                    s.navigate(Page::Logs, cx);
+                    s.dispatch(
+                        amm_domain::Action::Ui(amm_domain::ui::Action::Navigate(
+                            amm_domain::Page::Logs,
+                        )),
+                        cx,
+                    );
                 }),
             )),
     )

@@ -107,16 +107,21 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
             vec![]
         }
         Action::ArtworkLoaded { url, result } => {
-            if matches!(state.images.get(&url), Some(Artwork::Loading)) {
-                state.images.insert(
-                    url,
-                    match result {
-                        Ok(bytes) => Artwork::Fetched(bytes),
-                        Err(_) => Artwork::Failed,
-                    },
-                );
+            if !matches!(state.images.get(&url), Some(Artwork::Loading)) {
+                return vec![];
             }
-            return vec![];
+            return match result {
+                Ok(bytes) => {
+                    state
+                        .images
+                        .insert(url.clone(), Artwork::Fetched(bytes.clone()));
+                    vec![Effect::DecodeArtwork { url, bytes }]
+                }
+                Err(_) => {
+                    state.images.insert(url, Artwork::Failed);
+                    vec![]
+                }
+            };
         }
         Action::ArtworkDecoded { url, ok } => {
             if matches!(state.images.get(&url), Some(Artwork::Fetched(_))) {

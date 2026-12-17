@@ -62,7 +62,7 @@ fn answer(s: &mut Shell, answer: Answer, cx: &mut Context<Shell>) {
 
 /// Close the open dialog and the failure guide, unless a job holds the window.
 fn close(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.busy.is_none() {
+    if s.app.busy().is_none() {
         s.view.game.dialog_top.set(gpui::px(0.));
         dispatch(s, game::Action::Close, cx);
     }

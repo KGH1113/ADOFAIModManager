@@ -23,7 +23,7 @@ pub(crate) fn scene() -> Option<String> {
 #[cfg(debug_assertions)]
 fn active() -> Option<String> {
     let scene = scene();
-    if crate::pages::preview_enabled() {
+    if crate::views::preview_enabled() {
         std::env::var("AMM_UPDATE_PREVIEW")
             .ok()
             .filter(|p| {
@@ -62,7 +62,9 @@ pub(crate) fn shape(state: &mut State) {
 pub(crate) fn start(s: &mut Shell, cx: &mut Context<Shell>) {
     use amm_domain::{Action, ui};
     s.view.app_update.scene = active();
-    s.view.app_update.scene_busy = s.view.app_update.scene.as_deref() == Some("61-locked");
+    if s.view.app_update.scene.as_deref() == Some("61-locked") {
+        s.app.ui.busy = Some("updates.locked");
+    }
     if opens_settings() {
         s.dispatch(Action::Ui(ui::Action::OpenSettings), cx);
     }

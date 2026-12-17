@@ -9,9 +9,6 @@ pub struct ViewState {
     pub(super) dialog_top: Rc<Cell<Pixels>>,
     /// The mouse is over the sidebar's launch button.
     pub(crate) hovered: bool,
-    /// What the manual-launch-option dialog does after "continue". Onboarding sets it.
-    pub on_manual_continue:
-        Option<fn(&mut crate::shell::Shell, &mut gpui::Context<crate::shell::Shell>)>,
     /// A preview scene pretends to run on this platform.
     pub(crate) platform: Option<Platform>,
 }

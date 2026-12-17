@@ -84,8 +84,8 @@ fn version_panel(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> Stateful<Div> {
-    let width = if s.compact { 240. } else { 280. };
-    let pad = if s.compact { 14. } else { 20. };
+    let width = if s.app.ui.compact { 240. } else { 280. };
+    let pad = if s.app.ui.compact { 14. } else { 20. };
     let hint = |key: &str| muted(s.t(key)).text_size(u(12.)).line_height(u(18.));
     let mut panel = column()
         .w_full()
@@ -155,7 +155,7 @@ fn version_panel(
                 )
                 .when(selected.released_at > 0, |e| {
                     e.child(
-                        muted(s.locale.format(
+                        muted(s.app.settings.locale.format(
                             "catalog.released",
                             &[("date", &date(s, selected.released_at))],
                         ))
@@ -200,10 +200,10 @@ pub(super) fn render(
         .data
         .as_ref()
         .and_then(|d| d.selected(s.app.catalog.browser.version_id.as_deref()));
-    let pad = if s.compact { 20. } else { 28. };
-    let gap = if s.compact { 12. } else { 20. };
+    let pad = if s.app.ui.compact { 20. } else { 28. };
+    let gap = if s.app.ui.compact { 12. } else { 20. };
     let nav = row()
-        .h(u(if s.compact { 79. } else { 91. }))
+        .h(u(if s.app.ui.compact { 79. } else { 91. }))
         .pt(u(28.))
         .px(u(pad))
         .flex_shrink_0()
@@ -268,12 +268,12 @@ pub(super) fn render(
         .border_t_1()
         .border_color(rgba(BORDER))
         .pt(u(gap))
-        .gap(u(if s.compact { 16. } else { 28. }))
+        .gap(u(if s.app.ui.compact { 16. } else { 28. }))
         .child(description(s, item, selected))
         .child(version_panel(s, query, installed, w, cx));
     let body = column()
         .px(u(pad))
-        .py(u(if s.compact { 16. } else { 28. }))
+        .py(u(if s.app.ui.compact { 16. } else { 28. }))
         .gap(u(gap))
         .flex_1()
         .min_h_0()

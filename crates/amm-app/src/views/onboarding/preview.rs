@@ -286,7 +286,6 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
                     },
                 });
                 ob.operation = Some("onboarding.recommend.installing");
-                s.busy = Some("onboarding.recommend.installing");
             }
             _ => {}
         }

@@ -1,49 +1,41 @@
 use super::*;
-use amm_domain::catalog::state::Artwork;
 use std::{io::Cursor, sync::Arc};
+use tokio_util::task::AbortOnDropHandle;
 
-/// Make the downloaded pictures drawable. Decoding is work for another thread: the picture
-/// is shown when it is done, and the state is told whether it worked.
-pub(super) fn decode_fetched(s: &mut Shell, cx: &mut Context<Shell>) {
-    let fetched: Vec<_> = s
-        .app
-        .catalog
-        .images
-        .iter()
-        .filter_map(|(url, art)| match art {
-            Artwork::Fetched(bytes) if !s.view.catalog.decoding.contains(url) => {
-                Some((url.clone(), bytes.clone()))
-            }
-            _ => None,
-        })
-        .collect();
-    for (url, bytes) in fetched {
-        s.view.catalog.decoding.insert(url.clone());
-        s.read_async(
-            cx,
-            async move {
-                tokio::task::spawn_blocking(move || decode(&bytes))
-                    .await
-                    .map_err(|e| e.to_string())?
-                    .map_err(|e| e.to_string())
-            },
-            move |s, result, cx| {
-                s.view.catalog.decoding.remove(&url);
-                let ok = match result {
-                    Ok(image) => {
-                        s.view.catalog.images.insert(url.clone(), image);
-                        true
-                    }
-                    Err(error) => {
-                        eprintln!("TUF: {error}");
-                        false
-                    }
-                };
-                dispatch(s, Action::ArtworkDecoded { url, ok }, cx);
-            },
-        )
-        .detach();
-    }
+/// Make a downloaded picture drawable (the store's answer to `DecodeArtwork`). Decoding is work
+/// for another thread: the picture is shown when it is done, and the state is told whether it
+/// worked.
+pub(crate) fn decode_artwork(
+    s: &mut Shell,
+    url: String,
+    bytes: Arc<[u8]>,
+    cx: &mut Context<Shell>,
+) {
+    let work = AbortOnDropHandle::new(s.io.spawn(async move {
+        tokio::task::spawn_blocking(move || decode(&bytes))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
+    }));
+    cx.spawn(async move |this, cx| {
+        let result = work
+            .await
+            .unwrap_or_else(|e| Err(format!("task_failed: {e}")));
+        let _ = this.update(cx, |s, cx| {
+            let ok = match result {
+                Ok(image) => {
+                    s.view.catalog.images.insert(url.clone(), image);
+                    true
+                }
+                Err(error) => {
+                    eprintln!("TUF: {error}");
+                    false
+                }
+            };
+            dispatch(s, Action::ArtworkDecoded { url, ok }, cx);
+        });
+    })
+    .detach();
 }
 
 fn decode(bytes: &[u8]) -> anyhow::Result<Arc<RenderImage>> {

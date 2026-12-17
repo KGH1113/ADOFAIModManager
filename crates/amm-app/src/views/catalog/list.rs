@@ -235,7 +235,7 @@ pub(super) fn render(
         "TUF MODS",
         s.t("모드 찾기"),
         s.t("manager.discover.subtitle"),
-        s.compact,
+        s.app.ui.compact,
     )
     .child(button(
         "catalog-refresh",

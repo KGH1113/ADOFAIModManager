@@ -150,7 +150,12 @@ impl State {
     pub fn locked(&self) -> bool {
         self.gate.held || self.operation.is_some()
     }
-    /// What the guide's own work holds. The window mirrors it into `Shell::busy`.
+    /// The game's manual launch-option dialog is the guide's install step: its button says
+    /// "continue" and goes on to the next step.
+    pub fn continues_manual(&self) -> bool {
+        self.open && self.flow.step == super::Step::Installation
+    }
+    /// What the guide's own work holds. `AppState::busy` counts it.
     pub fn hold(&self) -> Option<&'static str> {
         self.operation
     }

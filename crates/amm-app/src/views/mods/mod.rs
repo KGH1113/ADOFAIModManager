@@ -2,7 +2,6 @@
 //! It reads `s.app.mods` and sends `Action::Mods`. Catalog clients start a download with
 //! [from_catalog] and read its progress from `s.app.mods.download()`.
 mod dialogs;
-pub(crate) mod gate;
 mod guide;
 mod list;
 #[cfg(debug_assertions)]
@@ -10,11 +9,10 @@ pub(crate) mod preview;
 mod status;
 
 use crate::{
-    pages::Page,
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_domain::{Action, catalog::CatalogMod, mods};
+use amm_domain::{Action, Page, catalog::CatalogMod, mods};
 use gpui::{prelude::*, *};
 use std::time::Duration;
 
@@ -46,7 +44,10 @@ pub fn cancel_download(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 fn count(s: &Shell, key: &str, n: impl ToString) -> String {
-    s.locale.format(key, &[("count", &n.to_string())])
+    s.app
+        .settings
+        .locale
+        .format(key, &[("count", &n.to_string())])
 }
 
 fn spinner(id: &'static str, color: u32) -> impl IntoElement {
@@ -71,7 +72,7 @@ pub(crate) fn escape(s: &mut Shell, cx: &mut Context<Shell>) -> bool {
     if !s.app.mods.escapable() {
         return false;
     }
-    if s.busy.is_none() {
+    if s.app.busy().is_none() {
         s.dispatch(Action::Mods(mods::Action::Escape), cx);
     }
     true

@@ -189,11 +189,11 @@ pub(super) fn render(
     let caption = column()
         .border_t_1()
         .border_color(rgba(BORDER))
-        .px(u(if s.compact { 12. } else { 17. }))
-        .py(u(if s.compact { 8. } else { 12. }))
+        .px(u(if s.app.ui.compact { 12. } else { 17. }))
+        .py(u(if s.app.ui.compact { 8. } else { 12. }))
         .min_h(u(if compact {
             58.
-        } else if s.compact {
+        } else if s.app.ui.compact {
             63.
         } else {
             79.

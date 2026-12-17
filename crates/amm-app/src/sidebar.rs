@@ -1,10 +1,9 @@
 use crate::{
-    pages::Page,
     shell::Shell,
     ui::{theme::*, *},
 };
 use amm_domain::{
-    Action,
+    Action, Page,
     game::{self, launch::Status},
 };
 use gpui::{prelude::*, *};
@@ -14,25 +13,36 @@ fn dispatch(s: &mut Shell, action: game::Action, cx: &mut Context<Shell>) {
     s.dispatch(Action::Game(action), cx);
 }
 
+/// The sidebar's pages, in order: the label (a Korean i18n key) and the icon.
+pub(crate) const PAGES: [(Page, &str, &str); 4] = [
+    (Page::Install, "설치", "package"),
+    (Page::Catalog, "모드 찾기", "search"),
+    (Page::Mods, "모드", "puzzle"),
+    (Page::Logs, "로그", "file"),
+];
+
 impl Shell {
     pub(crate) fn sidebar(&self, cx: &mut Context<Self>) -> Div {
         let mut bar = column()
             .flex_shrink_0()
             .w(u(SIDEBAR_WIDTH))
             .h_full()
-            .pt(u(if self.compact { 42. } else { 52. }))
+            .pt(u(if self.app.ui.compact { 42. } else { 52. }))
             .pb(u(22.))
             .px(u(12.))
             .gap(u(4.))
             .bg(rgb(SIDEBAR))
             .border_r_1()
             .border_color(rgba(BORDER));
-        for (idx, (page, label, glyph)) in Page::ALL.into_iter().enumerate() {
-            let selected = page == self.page;
+        for (idx, (page, label, glyph)) in PAGES.into_iter().enumerate() {
+            let selected = page == self.app.ui.page;
             let fg = if selected { PRIMARY_TEXT } else { MUTED };
             bar = bar.child(
-                sidebar_item(("nav", idx), selected, icon(glyph, 19., fg), self.t(label))
-                    .on_click(cx.listener(move |s, _, _, cx| s.navigate(page, cx))),
+                sidebar_item(("nav", idx), selected, icon(glyph, 19., fg), self.t(label)).on_click(
+                    cx.listener(move |s, _, _, cx| {
+                        s.dispatch(Action::Ui(amm_domain::ui::Action::Navigate(page)), cx)
+                    }),
+                ),
             );
         }
         bar = bar.child(div().flex_1());

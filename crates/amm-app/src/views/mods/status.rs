@@ -18,7 +18,7 @@ pub(crate) fn workspace_status(s: &mut Shell, cx: &mut Context<Shell>) -> Option
             .flex_shrink_0()
             .px(u(16.))
             .pt(u(4.))
-            .pb(u(if s.compact { 12. } else { 22. }))
+            .pb(u(if s.app.ui.compact { 12. } else { 22. }))
             .gap(u(6.))
             .children(toast)
             .when(success, |e| {
@@ -78,7 +78,7 @@ fn toast(s: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
     let running = game.running;
     let view = match moves.phase {
         Phase::Idle => {
-            if moves.dismissed || s.page == Page::Mods || n == 0 {
+            if moves.dismissed || s.app.ui.page == Page::Mods || n == 0 {
                 return None;
             }
             plain(

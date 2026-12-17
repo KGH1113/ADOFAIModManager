@@ -7,6 +7,7 @@ use amm_domain::{
         self, Busy, ErrorKind, Phase, UpdateError, UpdateStatus, Version,
         state::{CHECK_INTERVAL, CHECK_TIMEOUT, DOWNLOAD_TIMEOUT, Lock, State, Step},
     },
+    mods::imports::Download,
     settings::{self, Settings},
     update,
 };
@@ -635,14 +636,9 @@ fn a_refused_lock_defers_and_a_late_one_is_handed_back() {
     assert_eq!(names(&effects), ["ReleaseLock"]);
     // So is one that arrives after something else started.
     send(&mut app, 3_000, app_update::Action::Primary);
-    send(
-        &mut app,
-        3_001,
-        app_update::Action::SetBusy(Busy {
-            engine: true,
-            ..Busy::default()
-        }),
-    );
+    app.ui.busy = Some("test");
+    settle(&mut app);
+    assert!(app.app_update.busy.engine);
     let effects = send(&mut app, 3_002, app_update::Action::LockResult(true));
     assert_eq!(names(&effects), ["ReleaseLock"]);
     assert_eq!(app.app_update.phase, Phase::Ready);
@@ -651,23 +647,19 @@ fn a_refused_lock_defers_and_a_late_one_is_handed_back() {
 #[test]
 fn the_restart_keeps_the_lock_and_busy_work_blocks_the_button() {
     let mut app = ready_app();
-    send(
-        &mut app,
-        2_000,
-        app_update::Action::SetBusy(Busy {
-            mod_download: true,
-            ..Busy::default()
-        }),
-    );
+    app.mods.imports.download = Some(Download {
+        id: "keyboardchatterblocker".into(),
+        request_id: "test".into(),
+    });
+    settle(&mut app);
+    assert!(app.app_update.busy.mod_download);
     // The startup dialog's button gives up and opens the workspace; the status button waits.
     assert!(send(&mut app, 2_001, app_update::Action::Confirm).is_empty());
     assert!(!app.app_update.blocking());
     assert!(send(&mut app, 2_001, app_update::Action::Primary).is_empty());
-    send(
-        &mut app,
-        2_002,
-        app_update::Action::SetBusy(Busy::default()),
-    );
+    app.mods.imports.download = None;
+    settle(&mut app);
+    assert_eq!(app.app_update.busy, Busy::default());
     assert_eq!(
         names(&send(&mut app, 2_003, app_update::Action::Primary)),
         ["AcquireLock"]
@@ -693,6 +685,15 @@ fn the_primary_button_checks_downloads_or_restarts_by_phase() {
     let mut app = app_with_notification();
     let effects = send(&mut app, 1_000, app_update::Action::Primary);
     assert_eq!(names(&effects), ["SetDeadline", "Download"]);
+}
+
+/// Let the rules see what a test changed in another feature's state.
+fn settle(app: &mut AppState) {
+    update(
+        app,
+        Action::Ui(amm_domain::ui::Action::SetCompact(false)),
+        &ENV,
+    );
 }
 
 fn app_with_notification() -> AppState {

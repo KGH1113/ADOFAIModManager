@@ -114,12 +114,12 @@ fn chevron(
 }
 fn small(s: &Shell, txt: String) -> Div {
     muted(txt)
-        .text_size(u(if s.compact { 12. } else { 13. }))
-        .line_height(u(if s.compact { 20. } else { 24. }))
+        .text_size(u(if s.app.ui.compact { 12. } else { 13. }))
+        .line_height(u(if s.app.ui.compact { 20. } else { 24. }))
 }
 fn label(s: &Shell, i: usize, key: &str) -> Div {
     muted(format!("{i:02} / {}", t(s, &format!("labels.{key}"))))
-        .text_size(u(if s.compact { 10. } else { 11. }))
+        .text_size(u(if s.app.ui.compact { 10. } else { 11. }))
         .line_height(u(16.))
 }
 fn home(s: &Shell, width: f32, height: f32, cx: &Context<Shell>) -> Div {
@@ -129,12 +129,12 @@ fn home(s: &Shell, width: f32, height: f32, cx: &Context<Shell>) -> Div {
         .justify_center()
         .flex_1()
         .min_w_0()
-        .px(u(if s.compact { 22. } else { 34. }))
-        .gap(u(if s.compact { 11. } else { 16. }))
+        .px(u(if s.app.ui.compact { 22. } else { 34. }))
+        .gap(u(if s.app.ui.compact { 11. } else { 16. }))
         .child(label(s, 1, "home"))
         .child(heading(
             t(s, "home.title"),
-            if s.compact { 22. } else { 27. },
+            if s.app.ui.compact { 22. } else { 27. },
         ))
         .children(
             t(s, "home.description")
@@ -166,7 +166,7 @@ fn topic(s: &Shell, key: &str, i: usize) -> Div {
         .justify_between()
         .items_end()
         .gap(u(26.))
-        .mb(u(if s.compact { 12. } else { 20. }))
+        .mb(u(if s.app.ui.compact { 12. } else { 20. }))
         .child(
             column()
                 .flex_1()
@@ -174,7 +174,7 @@ fn topic(s: &Shell, key: &str, i: usize) -> Div {
                 .child(label(s, i, key))
                 .child(heading(
                     t(s, &format!("{key}.title")),
-                    if s.compact { 22. } else { 28. },
+                    if s.app.ui.compact { 22. } else { 28. },
                 )),
         )
         .child(
@@ -188,9 +188,9 @@ fn topic(s: &Shell, key: &str, i: usize) -> Div {
 fn levels(s: &Shell) -> Div {
     column()
         .size_full()
-        .px(u(if s.compact { 28. } else { 35. }))
-        .pt(u(if s.compact { 16. } else { 28. }))
-        .pb(u(if s.compact { 23. } else { 28. }))
+        .px(u(if s.app.ui.compact { 28. } else { 35. }))
+        .pt(u(if s.app.ui.compact { 16. } else { 28. }))
+        .pb(u(if s.app.ui.compact { 23. } else { 28. }))
         .child(topic(s, "levels", 2))
         .child(
             div()
@@ -211,30 +211,30 @@ fn levels(s: &Shell) -> Div {
 fn scores(s: &Shell) -> Div {
     column()
         .size_full()
-        .px(u(if s.compact { 28. } else { 35. }))
-        .pt(u(if s.compact { 16. } else { 28. }))
-        .pb(u(if s.compact { 23. } else { 28. }))
+        .px(u(if s.app.ui.compact { 28. } else { 35. }))
+        .pt(u(if s.app.ui.compact { 16. } else { 28. }))
+        .pb(u(if s.app.ui.compact { 23. } else { 28. }))
         .child(topic(s, "scores", 4))
         .child(
             row()
                 .flex_1()
                 .min_h_0()
-                .gap(u(if s.compact { 32. } else { 40. }))
+                .gap(u(if s.app.ui.compact { 32. } else { 40. }))
                 .child(
                     column()
                         .flex_1()
-                        .gap(u(if s.compact { 10. } else { 18. }))
+                        .gap(u(if s.app.ui.compact { 10. } else { 18. }))
                         .children(["clear", "best", "ranked"].map(|k| {
                             column()
                                 .gap(u(3.))
                                 .child(heading(
                                     t(s, &format!("scores.{k}.title")),
-                                    if s.compact { 12. } else { 13. },
+                                    if s.app.ui.compact { 12. } else { 13. },
                                 ))
                                 .child(
                                     muted(t(s, &format!("scores.{k}.description")))
-                                        .text_size(u(if s.compact { 11. } else { 12. }))
-                                        .line_height(u(if s.compact { 17. } else { 20. })),
+                                        .text_size(u(if s.app.ui.compact { 11. } else { 12. }))
+                                        .line_height(u(if s.app.ui.compact { 17. } else { 20. })),
                                 )
                         })),
                 )
@@ -282,7 +282,7 @@ fn community(s: &Shell, cx: &Context<Shell>) -> Div {
     ];
     column()
         .size_full()
-        .p(u(if s.compact { 28. } else { 35. }))
+        .p(u(if s.app.ui.compact { 28. } else { 35. }))
         .justify_between()
         .child(
             column()
@@ -290,7 +290,7 @@ fn community(s: &Shell, cx: &Context<Shell>) -> Div {
                 .child(label(s, 5, "community"))
                 .child(heading(
                     t(s, "community.title"),
-                    if s.compact { 22. } else { 28. },
+                    if s.app.ui.compact { 22. } else { 28. },
                 ))
                 .child(small(s, t(s, "community.description"))),
         )
@@ -299,17 +299,17 @@ fn community(s: &Shell, cx: &Context<Shell>) -> Div {
                 column()
                     .flex_1()
                     .items_start()
-                    .gap(u(if s.compact { 12. } else { 18. }))
+                    .gap(u(if s.app.ui.compact { 12. } else { 18. }))
                     .when(i == 1, |el| {
                         el.pl(u(36.)).border_l_1().border_color(rgba(BORDER))
                     })
                     .when(i == 0, |el| el.pr(u(24.)))
                     .child(
                         img(format!("onboarding/{file}.png"))
-                            .size(u(if s.compact { 60. } else { 80. }))
+                            .size(u(if s.app.ui.compact { 60. } else { 80. }))
                             .object_fit(ObjectFit::Contain),
                     )
-                    .child(heading(name, if s.compact { 16. } else { 20. }))
+                    .child(heading(name, if s.app.ui.compact { 16. } else { 20. }))
                     .child(small(s, t(s, &format!("community.{key}.description"))).flex_grow())
                     .child(link(s, &format!("community.{key}.action"), target, cx))
             },
@@ -322,7 +322,7 @@ pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> Any
     let side = if narrow { 44. } else { 56. };
     let gap = if narrow { 8. } else { 12. };
     let width = a.w - 2. * (side + gap);
-    let height = a.h - if s.compact { 64. } else { 83. };
+    let height = a.h - if s.app.ui.compact { 64. } else { 83. };
     let mut slide = current;
     let mut d = &slides.intro.difficulty;
     let motion = &s.view.onboarding.tuf;
@@ -438,7 +438,7 @@ fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
             row()
                 .id(key)
                 .flex_1()
-                .h(u(if s.compact { 36. } else { 44. }))
+                .h(u(if s.app.ui.compact { 36. } else { 44. }))
                 .justify_center()
                 .gap(u(10.))
                 .rounded(u(8.))
@@ -449,15 +449,12 @@ fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
                     el.border_color(rgb(RING))
                 })
                 .child(
-                    heading(dt(s, key), if s.compact { 12. } else { 14. }).text_color(rgb(if on {
-                        BRAND_TEXT
-                    } else {
-                        FOREGROUND
-                    })),
+                    heading(dt(s, key), if s.app.ui.compact { 12. } else { 14. })
+                        .text_color(rgb(if on { BRAND_TEXT } else { FOREGROUND })),
                 )
                 .child(
                     muted(dt(s, &format!("{key}Label")))
-                        .text_size(u(if s.compact { 10. } else { 11. }))
+                        .text_size(u(if s.app.ui.compact { 10. } else { 11. }))
                         .text_color(rgb(if on { BRAND_TEXT } else { MUTED })),
                 )
                 .when(!s.locked(), |e| {
@@ -491,16 +488,16 @@ fn special(s: &Shell, name: &str, cx: &Context<Shell>) -> Div {
                         .flex_1()
                         .items_center()
                         .justify_center()
-                        .h(u(if s.compact { 64. } else { 74. }))
+                        .h(u(if s.app.ui.compact { 64. } else { 74. }))
                         .gap(u(3.))
                         .border_1()
                         .border_color(rgba(if on { INPUT } else { 0 }))
                         .rounded(u(8.))
                         .when(on, |e| e.bg(rgb(ACCENT)))
-                        .child(emblem(&label, if s.compact { 32. } else { 40. }))
+                        .child(emblem(&label, if s.app.ui.compact { 32. } else { 40. }))
                         .child(
                             muted(label)
-                                .text_size(u(if s.compact { 9. } else { 10. }))
+                                .text_size(u(if s.app.ui.compact { 9. } else { 10. }))
                                 .line_height(u(13.)),
                         )
                         .when(!s.locked(), |e| {
@@ -529,7 +526,7 @@ fn tiers(s: &Shell, d: &Difficulty, color: u32, w: &Window, cx: &Context<Shell>)
             row()
                 .id(("tier", tier as usize))
                 .px(u(8.))
-                .h(u(if s.compact { 35. } else { 40. }))
+                .h(u(if s.app.ui.compact { 35. } else { 40. }))
                 .gap(u(6.))
                 .border_1()
                 .rounded(u(7.))
@@ -595,7 +592,7 @@ fn range(s: &Shell, d: &Difficulty, color: u32, width: f32, cx: &Context<Shell>)
             .bg(rgb(color)),
     );
     column()
-        .gap(u(if s.compact { 1. } else { 4. }))
+        .gap(u(if s.app.ui.compact { 1. } else { 4. }))
         .child(
             row()
                 .justify_between()
@@ -621,7 +618,7 @@ fn difficulty(
     w: &Window,
     cx: &Context<Shell>,
 ) -> Div {
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let pad = if c { 28. } else { 35. };
     let content = width - 2. * pad - 2.;
     let left = content * 0.534;

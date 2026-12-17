@@ -13,6 +13,28 @@ pub struct AppState {
     pub app_update: app_update::state::State,
 }
 
+impl AppState {
+    /// What holds the whole window now: a job of the game, the welcome guide's work, or a preview
+    /// scene's pretend hold. Another feature's own operation is read from that feature.
+    pub fn busy(&self) -> Option<&'static str> {
+        self.game
+            .hold()
+            .or_else(|| self.onboarding.hold())
+            .or(self.ui.busy)
+    }
+    /// The window holds, or a mod command runs or waits for a confirmation.
+    pub fn locked(&self) -> bool {
+        self.busy().is_some() || self.mods.locked()
+    }
+    /// A dialog is open somewhere, so page shortcuts and the ZIP queue wait.
+    pub fn modal(&self) -> bool {
+        self.app_update.migration_open
+            || self.mods.modal()
+            || self.ui.settings_open
+            || self.game.modal()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Action {
     Ui(ui::action::Action),

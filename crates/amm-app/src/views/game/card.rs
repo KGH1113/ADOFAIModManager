@@ -58,7 +58,9 @@ fn manager_row(s: &Shell, game: Option<&Installation>, cx: &mut Context<Shell>) 
         }
         if outdated && !next.is_empty() && next != version {
             append(
-                s.locale
+                s.app
+                    .settings
+                    .locale
                     .format("umm.update.newVersion", &[("version", next)]),
                 BRAND_TEXT,
             );
@@ -146,8 +148,8 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
         cx.listener(|s, _, _, cx| dispatch(s, game::Action::ChooseFolder, cx)),
     );
     let mut list = column()
-        .gap(u(if s.compact { 14. } else { 20. }))
-        .pt(u(if s.compact { 16. } else { 24. }))
+        .gap(u(if s.app.ui.compact { 14. } else { 20. }))
+        .pt(u(if s.app.ui.compact { 16. } else { 24. }))
         .border_t_1()
         .border_color(rgba(BORDER))
         .child(
@@ -318,7 +320,7 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 .child(s.t(label))
             }),
         );
-        let corner = if s.compact {
+        let corner = if s.app.ui.compact {
             Corner::BottomRight
         } else {
             Corner::TopRight
@@ -343,7 +345,11 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                 div()
                     .absolute()
                     .right_0()
-                    .when_else(s.compact, |el| el.bottom(u(40.)), |el| el.top(u(40.)))
+                    .when_else(
+                        s.app.ui.compact,
+                        |el| el.bottom(u(40.)),
+                        |el| el.top(u(40.)),
+                    )
                     .child(
                         deferred(anchored().anchor(corner).snap_to_window().child(panel))
                             .with_priority(2),
@@ -409,7 +415,7 @@ fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
     });
     row()
         .gap(u(8.))
-        .mt(u(if s.compact { 16. } else { 20. }))
+        .mt(u(if s.app.ui.compact { 16. } else { 20. }))
         .child(primary(s, kind, cx).min_w(u(160.)))
         .child(more(s, cx))
 }
@@ -452,9 +458,9 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
             cx.listener(|s, _, _, cx| s.refresh(cx)),
         ));
     let overview = column()
-        .pt(u(if s.compact { 8. } else { 20. }))
-        .pb(u(if s.compact { 16. } else { 24. }))
-        .gap(u(if s.compact { 8. } else { 10. }))
+        .pt(u(if s.app.ui.compact { 8. } else { 20. }))
+        .pb(u(if s.app.ui.compact { 16. } else { 24. }))
+        .gap(u(if s.app.ui.compact { 8. } else { 10. }))
         .child(heading(s.t(title), 24.))
         .child(muted(s.t(subtitle)).max_w(u(560.)));
     let details = match m.umm.step {
@@ -463,16 +469,16 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
     };
 
     card()
-        .when(s.compact && !welcome, |e| {
+        .when(s.app.ui.compact && !welcome, |e| {
             e.px(u(22.)).pt(u(16.)).pb(u(20.))
         })
-        .when(s.compact && welcome, |e| e.px(u(16.)).py(u(12.)))
+        .when(s.app.ui.compact && welcome, |e| e.px(u(16.)).py(u(12.)))
         .child(header)
         .when(!welcome, |e| e.child(overview))
         .child(details.when(welcome, |e| {
             e.border_t_0()
                 .pt(u(16.))
-                .when(s.compact, |e| e.gap(u(10.)).pt(u(10.)))
+                .when(s.app.ui.compact, |e| e.gap(u(10.)).pt(u(10.)))
         }))
 }
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
@@ -485,13 +491,13 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         "SETUP",
         s.t("manager.install.title"),
         s.t("얼불춤에 UMM을 설치하고 모드를 관리합니다."),
-        s.compact,
+        s.app.ui.compact,
     )
-    .when(s.compact, |el| el.pt(u(30.)).pb(u(7.)));
+    .when(s.app.ui.compact, |el| el.pt(u(30.)).pb(u(7.)));
     scroll_area("installation")
         .child(header)
         .child(
-            page_body(s.compact)
+            page_body(s.app.ui.compact)
                 .child(setup)
                 .when(retry, |body| {
                     body.child(

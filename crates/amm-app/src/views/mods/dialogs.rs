@@ -3,7 +3,7 @@ use amm_domain::operations::Operations;
 
 /// Nothing holds the engine, so a dialog may close.
 fn idle(s: &Shell) -> bool {
-    s.busy.is_none() && !s.app.mods.busy()
+    s.app.busy().is_none() && !s.app.mods.busy()
 }
 
 pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
@@ -13,7 +13,7 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
         let key = op.error_key().unwrap_or("operation.failed");
         let known = if key != "operation.failed" {
             Some(key)
-        } else if s.locale.has(error) {
+        } else if s.app.settings.locale.has(error) {
             Some(error.as_str())
         } else {
             None
@@ -92,7 +92,10 @@ pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opt
         let hint = if s.app.game.game_running() {
             s.t("error.game_running")
         } else {
-            s.locale.format("mods.removeHint", &[("name", &item.name)])
+            s.app
+                .settings
+                .locale
+                .format("mods.removeHint", &[("name", &item.name)])
         };
         let item = item.clone();
         let ok = button(
@@ -179,7 +182,7 @@ pub(super) fn panel(
     let available = f32::from(w.viewport_size().height) / f32::from(w.rem_size()) * 16.;
     let guide = s.app.mods.moves.details_open;
     let top = if guide {
-        ((available - if s.compact { 333. } else { 376. }) / 2.).max(25.)
+        ((available - if s.app.ui.compact { 333. } else { 376. }) / 2.).max(25.)
     } else {
         25.
     };
@@ -194,7 +197,7 @@ pub(super) fn panel(
         .shadow_xl()
         .rounded(u(18.))
         .px(u(24.))
-        .py(u(if guide && s.compact { 18. } else { 24. }))
+        .py(u(if guide && s.app.ui.compact { 18. } else { 24. }))
         .child(heading.flex_shrink_0())
         .child(
             div()
@@ -317,7 +320,7 @@ fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<An
                 .gap(u(12.))
                 .child(
                     muted(s.t(key))
-                        .w(u(if s.locale.language() == "ko" {
+                        .w(u(if s.app.settings.locale.language() == "ko" {
                             36.
                         } else {
                             60.

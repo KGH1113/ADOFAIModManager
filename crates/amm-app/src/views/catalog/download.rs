@@ -3,7 +3,7 @@ use super::*;
 /// Mods owns downloads and tokens, including inspection and confirmation.
 fn active_id(s: &Shell) -> Option<&str> {
     #[cfg(debug_assertions)]
-    if s.preview && s.busy == Some("catalog.downloading") {
+    if s.preview && s.app.ui.busy == Some("catalog.downloading") {
         return preview::downloading();
     }
     s.app.mods.download().map(|download| download.id.as_str())
@@ -12,7 +12,7 @@ fn active_id(s: &Shell) -> Option<&str> {
 fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
     // A preview scene has no download to stop: it only ends the "downloading" row.
     if s.preview {
-        s.busy = None;
+        s.app.ui.busy = None;
         cx.notify();
         return;
     }
@@ -40,9 +40,14 @@ pub(super) fn progress(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
             .px(u(28.))
             .justify_between()
             .child(
-                muted(s.locale.format("catalog.downloading", &[("name", name)]))
-                    .min_w_0()
-                    .truncate(),
+                muted(
+                    s.app
+                        .settings
+                        .locale
+                        .format("catalog.downloading", &[("name", name)]),
+                )
+                .min_w_0()
+                .truncate(),
             )
             .child(button(
                 "cancel",

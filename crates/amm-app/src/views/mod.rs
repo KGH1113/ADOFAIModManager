@@ -11,6 +11,18 @@ pub mod mods;
 pub mod onboarding;
 pub mod settings;
 
+/// A debug scene was asked for with `AMM_PREVIEW`: the window shows it instead of the real data.
+pub fn preview_enabled() -> bool {
+    #[cfg(debug_assertions)]
+    if mods::preview::scene().is_some()
+        || catalog::preview::name().is_some()
+        || app_update::preview::scene().is_some()
+    {
+        return true;
+    }
+    game::preview_enabled()
+}
+
 #[derive(Default)]
 pub struct ViewState {
     pub catalog: catalog::ViewState,

@@ -1,9 +1,6 @@
 use super::search::Input;
 use gpui::{Entity, FocusHandle, RenderImage, ScrollHandle};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Arc,
-};
+use std::{collections::HashMap, sync::Arc};
 
 /// What only the window needs for the catalog: scroll, focus, the search box, and what is made
 /// from the state (decoded pictures, card text).
@@ -16,8 +13,6 @@ pub struct ViewState {
     pub(super) return_id: Option<String>,
     /// Decoded pictures by address.
     pub(super) images: HashMap<String, Arc<RenderImage>>,
-    /// Pictures being decoded now.
-    pub(super) decoding: HashSet<String>,
     /// Card text by slug.
     pub(super) summaries: HashMap<String, String>,
     /// The `scroll_epoch` and `list_epoch` of the state this was last in line with.

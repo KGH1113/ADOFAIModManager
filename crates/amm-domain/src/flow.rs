@@ -26,6 +26,23 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
         });
     }
 
+    // ── ui ──
+
+    // Any action: a timer the window asked for (the toast's) is scheduled here, because a
+    // feature's effects cannot name the top-level `Action`.
+    for (delay_ms, timer) in state.ui.take_timers() {
+        effects.push(Effect::After {
+            delay_ms,
+            then: Box::new(Action::Ui(timer)),
+        });
+    }
+
+    // Ui(Navigate): the page that was shown closes, the new one opens, and the game forgets its
+    // menu and prompt. The order is the order the pages were told before this rule existed.
+    if let Action::Ui(ui::Action::Navigate(page)) = action {
+        effects.extend(navigate(state, *page, env));
+    }
+
     // ── settings and app_update ──
 
     // Any action: what the saved settings say about updates reaches the state machine, once.
@@ -79,10 +96,80 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
 
     effects.extend(catalog(state, action, env));
     effects.extend(mods(state, action, env));
-    // The welcome guide reads what the rules above left, so its rules run last.
+    // The welcome guide reads what the rules above left.
     effects.extend(onboarding(state, action, env));
+    // What blocks an app update install reads what every rule above left, so it runs last.
+    effects.extend(app_update_busy(state, env));
 
     effects
+}
+
+// ── ui ──
+
+/// What opening `page` asks of the other features.
+fn navigate(state: &mut AppState, page: ui::Page, env: &Env) -> Vec<Effect> {
+    use crate::catalog::action::Action as Catalog;
+    let before = state.ui.previous;
+    let changed = page != before;
+    let mut effects = vec![];
+    let game = |state: &mut AppState, action: game::Action| -> Vec<Effect> {
+        let done = game::update(&mut state.game, action, env);
+        done.into_iter().map(Effect::Game).collect()
+    };
+    let logs = |state: &mut AppState, action: logs::Action| -> Vec<Effect> {
+        let done = logs::update(&mut state.logs, action, env);
+        done.into_iter().map(Effect::Logs).collect()
+    };
+    let catalog = |state: &mut AppState, action: Catalog| -> Vec<Effect> {
+        let done = crate::catalog::update::update(&mut state.catalog, action, env);
+        done.into_iter().map(Effect::Catalog).collect()
+    };
+    effects.extend(game(state, game::Action::Navigated));
+    if before == ui::Page::Logs && changed {
+        effects.extend(logs(state, logs::Action::Close));
+    }
+    if before == ui::Page::Mods && changed {
+        effects.extend(run(state, mods::Action::Close, env));
+    }
+    if page == ui::Page::Logs && changed {
+        effects.extend(logs(state, logs::Action::Open));
+    }
+    if before == ui::Page::Catalog && changed {
+        effects.extend(catalog(state, Catalog::Close));
+    }
+    if page == ui::Page::Mods && changed {
+        effects.extend(run(state, mods::Action::Open, env));
+    }
+    if page == ui::Page::Catalog {
+        effects.extend(catalog(state, Catalog::Open));
+    }
+    effects.extend(game(state, game::Action::DismissPrompt));
+    effects
+}
+
+// ── app_update ──
+
+/// Any action: what blocks installing an app update (work on the engine, a mod download, an
+/// import waiting for a decision) follows the other features.
+fn app_update_busy(state: &mut AppState, env: &Env) -> Vec<Effect> {
+    let busy = app_update::Busy {
+        engine: state.busy().is_some()
+            || state.mods.busy()
+            || state.game.loading
+            || state.game.launch_pending(),
+        mod_download: state.mods.download().is_some()
+            || state.ui.busy == Some("catalog.downloading"),
+        import_confirmation: state.mods.import_pending() || state.mods.queued() > 0,
+    };
+    if state.app_update.busy == busy {
+        return vec![];
+    }
+    let set = app_update::update(
+        &mut state.app_update,
+        app_update::Action::SetBusy(busy),
+        env,
+    );
+    set.into_iter().map(Effect::AppUpdate).collect()
 }
 
 // ── catalog ──
@@ -144,6 +231,18 @@ fn mods(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
             delay_ms: 4500,
             then: Box::new(Action::Mods(then)),
         });
+    }
+
+    // Any action: what the rest of the window holds (the engine, a dialog, a launch, the guide),
+    // as Mods needs it to decide what it may start.
+    let gate = mods::state::Gate {
+        busy: state.busy().is_some() || state.app_update.blocking(),
+        modal: state.app_update.migration_open || state.ui.settings_open || state.game.modal(),
+        launching: state.game.launch_pending(),
+        onboarding: state.onboarding.open,
+    };
+    if gate != state.mods.gate {
+        effects.extend(run(state, mods::Action::Gate(gate), env));
     }
 
     // Any action: the game changed (a status, a mod list, a running check), so the Mods page

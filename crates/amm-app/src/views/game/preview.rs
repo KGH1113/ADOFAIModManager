@@ -3,7 +3,8 @@
 //! `amm_domain::game::fixture`. In a preview the store hands the game's effects to `mock`, which
 //! answers the way the engine and Steam would, so the flows can be clicked through.
 use super::dispatch;
-use crate::{pages::Page, shell::Shell};
+use crate::shell::Shell;
+use amm_domain::Page;
 use amm_domain::{
     Platform,
     engine::{InjectionMethod, LaunchOptionResult, LaunchState},
@@ -71,7 +72,7 @@ impl Shell {
             self.app.game.show_notice("operation.complete");
         }
         if name.starts_with("33-") {
-            self.page = Page::Mods;
+            self.app.ui.page = Page::Mods;
         }
         self.view.game.platform = Some(if name.ends_with("linux") || name == "23-linux-proton" {
             Platform::Linux
@@ -108,7 +109,6 @@ impl Shell {
                     if name == "28-still-open" {
                         m.quit_poll(Some(true), 30_000);
                     } else {
-                        self.busy = m.operations.label();
                         m.umm.step = Some(match name {
                             "27-quit" => Step::Quit,
                             "27-install" => Step::Install,
@@ -161,7 +161,7 @@ impl Shell {
             }
             "33-updating" => {
                 m.umm.phase = Phase::Updating;
-                self.busy = Some("umm.update.running");
+                self.app.ui.busy = Some("umm.update.running");
             }
             "33-done" => m.umm.phase = Phase::Done,
             _ => {}

@@ -1,6 +1,5 @@
 use super::{dispatch, locked};
 use crate::{
-    pages::Page,
     shell::Shell,
     ui::{theme::*, *},
 };
@@ -13,14 +12,11 @@ use gpui::{prelude::*, *};
 
 fn toast_kind(s: &Shell) -> Option<Kind> {
     let m = &s.app.game;
-    let page = match s.page {
-        Page::Installation => amm_domain::Page::Install,
-        Page::Catalog => amm_domain::Page::Catalog,
-        Page::Mods => amm_domain::Page::Mods,
-        Page::Logs => amm_domain::Page::Logs,
-    };
-    m.umm
-        .toast(m.installation.as_ref()?, page, s.app.onboarding.open)
+    m.umm.toast(
+        m.installation.as_ref()?,
+        s.app.ui.page,
+        s.app.onboarding.open,
+    )
 }
 
 pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
@@ -43,7 +39,7 @@ pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
             .items_center()
             .flex_shrink_0()
             .pt(u(4.))
-            .pb(u(if s.compact { 12. } else { 22. }))
+            .pb(u(if s.app.ui.compact { 12. } else { 22. }))
             .gap(u(6.))
             .child(status),
     )

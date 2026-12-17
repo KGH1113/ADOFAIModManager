@@ -10,7 +10,7 @@ use amm_domain::{
 
 fn key(s: &Shell, base: &str) -> String {
     let specific = format!("{base}_move");
-    if s.locale.has(&specific) {
+    if s.app.settings.locale.has(&specific) {
         specific
     } else {
         base.to_owned()
@@ -88,7 +88,11 @@ pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opti
         .iter()
         .map(|(k, v)| (*k, v.as_str()))
         .collect::<Vec<_>>();
-    let reason = s.locale.format(&key(s, &guide.reason_key), &vars);
+    let reason = s
+        .app
+        .settings
+        .locale
+        .format(&key(s, &guide.reason_key), &vars);
     let header = column()
         .child(
             row()
@@ -190,7 +194,12 @@ pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opti
                     true,
                     cx.listener(|s, _, _, cx| {
                         escape(s, cx);
-                        s.navigate(Page::Logs, cx)
+                        s.dispatch(
+                            amm_domain::Action::Ui(amm_domain::ui::Action::Navigate(
+                                amm_domain::Page::Logs,
+                            )),
+                            cx,
+                        )
                     }),
                 )),
         );
@@ -240,7 +249,7 @@ pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Opti
     }
     Some(panel(
         s,
-        if s.compact { 680. } else { 560. },
+        if s.app.ui.compact { 680. } else { 560. },
         header,
         body,
         buttons,

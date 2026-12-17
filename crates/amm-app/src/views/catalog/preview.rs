@@ -38,7 +38,7 @@ pub(super) fn downloading() -> Option<&'static str> {
 pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     let Some(p) = name() else { return };
     s.preview = true;
-    s.page = crate::pages::Page::Catalog;
+    s.app.ui.page = amm_domain::Page::Catalog;
     s.app.catalog.open = true;
     let installed = |key: Recommendation, v: &str| {
         let m = key.info();
@@ -73,7 +73,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
     }
     list(s, cx);
     if downloading().is_some() {
-        s.busy = Some("catalog.downloading");
+        s.app.ui.busy = Some("catalog.downloading");
     }
     if p.starts_with("51-") || p.starts_with("52-") {
         let id = Recommendation::Chatter.info().slug;

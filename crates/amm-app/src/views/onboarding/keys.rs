@@ -181,7 +181,7 @@ pub(super) fn shortcut(
     } else {
         ed.notice.unwrap_or("onboarding.shortcut.hint")
     };
-    let max_h = if s.compact {
+    let max_h = if s.app.ui.compact {
         a.height - 280.
     } else {
         a.h - 125.
@@ -206,7 +206,7 @@ pub(super) fn shortcut(
     // Balance the shorter Korean words as a group when the title wraps.
     let mut title = s.t("onboarding.modSettings.title");
     let title_size = a.title.min(32.);
-    if s.locale.language() == "ko" && width - left - 36. < title_size * 11.7 {
+    if s.app.settings.locale.language() == "ko" && width - left - 36. < title_size * 11.7 {
         let midpoint = title.chars().count() / 2;
         if let Some((_, index)) = title
             .char_indices()
@@ -221,13 +221,13 @@ pub(super) fn shortcut(
     let copy = column()
         .w(u(width - left - 36.))
         .min_w_0()
-        .gap(u(if s.compact { 14. } else { 24. }))
+        .gap(u(if s.app.ui.compact { 14. } else { 24. }))
         .child(
             column()
                 .child(eyebrow(s.t("onboarding.modSettings.eyebrow")))
                 .child(heading(title, title_size).mt(u(8.)))
                 .child(
-                    muted(s.locale.format(
+                    muted(s.app.settings.locale.format(
                         "onboarding.modSettings.description",
                         &[("shortcut", &labels.join(" + "))],
                     ))
@@ -281,7 +281,7 @@ fn styles(
     disabled: bool,
     cx: &Context<Shell>,
 ) -> Div {
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let top = (a.h - if c { 258. } else { 288. }) / 2.;
     column()
         .absolute()
@@ -437,10 +437,12 @@ fn actions(s: &Shell, g: &Installation, b: &BoardView, cx: &Context<Shell>) -> D
     } else if b.failed {
         s.t("onboarding.keys.saveFailed")
     } else if let Some((key, ref value)) = b.message {
-        s.locale
+        s.app
+            .settings
+            .locale
             .format(key, &[("name", value.as_deref().unwrap_or_default())])
     } else if let Some(slot) = b.active {
-        s.locale.format(
+        s.app.settings.locale.format(
             "onboarding.keys.listening",
             &[("finger", &s.t(&slot.label_key()))],
         )
@@ -450,7 +452,7 @@ fn actions(s: &Shell, g: &Installation, b: &BoardView, cx: &Context<Shell>) -> D
     row()
         .gap(u(9.))
         .flex_shrink_0()
-        .pt(u(if s.compact { 0. } else { 6. }))
+        .pt(u(if s.app.ui.compact { 0. } else { 6. }))
         .child(
             row()
                 .flex_1()
@@ -507,7 +509,7 @@ pub(super) fn render(
     cx: &mut Context<Shell>,
 ) -> AnyElement {
     let note = ob(s).flow.step == Step::ElementKeys;
-    let c = s.compact;
+    let c = s.app.ui.compact;
     let disabled = g.game_running || s.locked();
     let ed = &ob(s).keys;
     let title = row()

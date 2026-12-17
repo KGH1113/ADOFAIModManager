@@ -296,7 +296,7 @@ pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
             .items_center()
             .flex_shrink_0()
             .pt(u(4.))
-            .pb(u(if s.compact { 12. } else { 22. }))
+            .pb(u(if s.app.ui.compact { 12. } else { 22. }))
             .child(toast),
     )
 }

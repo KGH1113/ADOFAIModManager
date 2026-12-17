@@ -115,9 +115,9 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
         } else {
             "Unity Mod Manager"
         }),
-        s.compact,
+        s.app.ui.compact,
     )
-    .when(s.compact, |e| e.pt(u(32.)).pb(u(10.)))
+    .when(s.app.ui.compact, |e| e.pt(u(32.)).pb(u(10.)))
     .child(picker);
     let data = s.app.logs.log();
     let copied = s.app.logs.copied;
@@ -191,8 +191,8 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
         .size_full()
         .child(header)
         .child(
-            page_body(s.compact)
-                .pb(u(if s.compact { 16. } else { 24. }))
+            page_body(s.app.ui.compact)
+                .pb(u(if s.app.ui.compact { 16. } else { 24. }))
                 .min_h_0()
                 .flex_1()
                 .child(
@@ -200,7 +200,7 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
                         .flex_shrink_0()
                         .justify_between()
                         .mb(u(16.))
-                        .child(muted(s.locale.format(
+                        .child(muted(s.app.settings.locale.format(
                             "logs.lines",
                             &[("count", if game { "30" } else { "400" })],
                         )))

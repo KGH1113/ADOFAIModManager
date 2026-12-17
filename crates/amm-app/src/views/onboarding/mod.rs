@@ -95,12 +95,6 @@ pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Sh
     .detach();
 }
 
-/// Tell the game's manual guide whether "continue" belongs to the install step.
-pub(crate) fn sync(s: &mut Shell) {
-    let wanted = s.app.onboarding.open && s.app.onboarding.flow.step == Step::Installation;
-    s.view.game.on_manual_continue = wanted.then_some(continue_installation);
-}
-
 fn finish(s: &mut Shell, cx: &mut Context<Shell>) {
     s.dispatch(Action::Onboarding(Guide::Finish), cx);
 }
@@ -127,10 +121,6 @@ fn present(g: &Installation, k: Mod) -> bool {
 
 fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
     s.dispatch(Action::Onboarding(Guide::Go(event)), cx);
-}
-
-pub fn continue_installation(s: &mut Shell, cx: &mut Context<Shell>) {
-    s.dispatch(Action::Onboarding(Guide::ContinueInstallation), cx);
 }
 
 pub(crate) fn error_open(s: &Shell) -> bool {
@@ -194,9 +184,9 @@ fn eyebrow(label: impl Into<SharedString>) -> Div {
 }
 fn description(s: &Shell, label: &str) -> Div {
     muted(s.t(label))
-        .text_size(u(if s.compact { 13. } else { 14. }))
-        .line_height(u(if s.compact { 22. } else { 24. }))
-        .mt(u(if s.compact { 8. } else { 16. }))
+        .text_size(u(if s.app.ui.compact { 13. } else { 14. }))
+        .line_height(u(if s.app.ui.compact { 22. } else { 24. }))
+        .mt(u(if s.app.ui.compact { 8. } else { 16. }))
 }
 fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
     let trigger = icon_button(
@@ -299,8 +289,8 @@ fn footer(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
         .w_full()
         .justify_between()
         .flex_shrink_0()
-        .h(u(if s.compact { 38. } else { 44. }))
-        .pt(u(if s.compact { 6. } else { 12. }))
+        .h(u(if s.app.ui.compact { 38. } else { 44. }))
+        .pt(u(if s.app.ui.compact { 6. } else { 12. }))
         .border_t_1()
         .border_color(rgba(BORDER))
         .child(actions)
@@ -398,7 +388,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     if step == Step::Welcome {
         s.view.onboarding.reduced = reduce_motion();
     }
-    let pad = if s.compact { 8. } else { 12. };
+    let pad = if s.app.ui.compact { 8. } else { 12. };
     let mut incoming = column()
         .relative()
         .flex_1()
@@ -459,18 +449,18 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     column()
         .id("onboarding")
         .size_full()
-        .px(u(if s.compact || area.w <= 844. {
+        .px(u(if s.app.ui.compact || area.w <= 844. {
             28.
         } else {
             36.
         }))
-        .pt(u(if s.compact { 22. } else { 44. }))
-        .pb(u(if s.compact { 14. } else { 20. }))
+        .pt(u(if s.app.ui.compact { 22. } else { 44. }))
+        .pb(u(if s.app.ui.compact { 14. } else { 20. }))
         .child(
             row()
                 .justify_end()
                 .flex_shrink_0()
-                .pb(u(if s.compact { 0. } else { 20. }))
+                .pb(u(if s.app.ui.compact { 0. } else { 20. }))
                 .child(language(s, cx)),
         )
         .child(stage.child(incoming.child(body)))

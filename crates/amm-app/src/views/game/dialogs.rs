@@ -51,7 +51,7 @@ pub(super) fn cancel(s: &Shell, key: &str, cx: &mut Context<Shell>) -> impl Into
         ButtonSize::Normal,
         None,
         s.t(key),
-        s.busy.is_none(),
+        s.app.busy().is_none(),
         cx.listener(|s, _, _, cx| close(s, cx)),
     )
 }
@@ -80,8 +80,8 @@ pub(super) struct Panel {
 }
 impl Panel {
     pub(super) fn render(self, s: &Shell, cx: &mut Context<Shell>) -> Div {
-        let compact = self.wide && s.compact;
-        let locked = s.busy.is_some();
+        let compact = self.wide && s.app.ui.compact;
+        let locked = s.app.busy().is_some();
         // Growing the details region must not move the toggle under the pointer.
         let top = s.view.game.dialog_top.clone();
         let anchored = s.app.game.details && top.get() > px(0.);
@@ -185,7 +185,7 @@ fn confirm(s: &Shell, action: Job, cx: &mut Context<Shell>) -> Div {
                 "confirm-change",
                 Variant::Danger,
                 ButtonSize::Normal,
-                s.busy.map(|_| "loading"),
+                s.app.busy().map(|_| "loading"),
                 s.t(if restore {
                     "원본 복원"
                 } else {
@@ -305,10 +305,15 @@ fn account_row(
                 .filter(|login| !login.is_empty() && login.as_str() != a.name()),
             |e, login| {
                 e.child(
-                    muted(s.locale.format("launch.account.login", &[("name", login)]))
-                        .text_size(u(10.))
-                        .line_height(u(14.))
-                        .truncate(),
+                    muted(
+                        s.app
+                            .settings
+                            .locale
+                            .format("launch.account.login", &[("name", login)]),
+                    )
+                    .text_size(u(10.))
+                    .line_height(u(14.))
+                    .truncate(),
                 )
             },
         );
@@ -640,7 +645,7 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 }),
             ))
         })
-        .when(s.view.game.on_manual_continue.is_some(), |el| {
+        .when(s.app.onboarding.continues_manual(), |el| {
             el.child(button(
                 "manual-close",
                 Variant::Secondary,
@@ -660,22 +665,27 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 Variant::Primary,
                 ButtonSize::Normal,
                 None,
-                s.t(if s.view.game.on_manual_continue.is_some() {
+                s.t(if s.app.onboarding.continues_manual() {
                     "onboarding.continue"
                 } else {
                     "launch.manual.done"
                 }),
                 true,
                 cx.listener(|s, _, _, cx| {
-                    let next = s.view.game.on_manual_continue;
+                    let guide = s.app.onboarding.continues_manual();
                     close(s, cx);
                     s.refresh(cx);
-                    if let Some(next) = next {
-                        next(s, cx);
+                    if guide {
+                        s.dispatch(
+                            amm_domain::Action::Onboarding(
+                                amm_domain::onboarding::action::Action::ContinueInstallation,
+                            ),
+                            cx,
+                        );
                     }
                 }),
             )
-            .when(s.view.game.on_manual_continue.is_some(), |e| {
+            .when(s.app.onboarding.continues_manual(), |e| {
                 e.child(icon("right", 18., PRIMARY_TEXT))
             }),
         );

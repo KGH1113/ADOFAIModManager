@@ -1,13 +1,10 @@
 use crate::ui::{column, row};
 use crate::{
-    pages::{self, Page},
     platform::{self, Instance, window::Constraints},
     ui::{self, theme::*},
     views,
 };
-use amm_domain::{
-    Action, AppState, app_update, catalog, game, logs, mods, settings, ui as ui_state,
-};
+use amm_domain::{Action, AppState, Page, app_update, game, mods, settings, ui as ui_state};
 use amm_domain::{i18n::Locale, settings::Settings};
 use amm_effects::{Deps, Runtime, os::system_locale, storage::settings_file, updater::AppUpdates};
 use gpui::{prelude::*, *};
@@ -17,22 +14,15 @@ use std::{
     time::Duration,
 };
 use tokio::runtime::Handle;
-use tokio_util::task::AbortOnDropHandle;
 
 /// All pages share this entity. Page-specific fields live in their own module's State.
 pub struct Shell {
-    /// Read-only alias of `app.settings.locale` for the pages that have not moved yet. `dispatch`
-    /// keeps it current. Wave D removes it.
-    pub locale: Arc<Locale>,
     pub backend: Arc<Runtime>,
     pub io: Handle,
     /// State of the features that moved to the one-way flow. Change it with `dispatch`.
     pub app: AppState,
     pub(crate) deps: Deps,
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
-    pub busy: Option<&'static str>,
-    pub page: Page,
-    pub compact: bool,
     pub preview: bool,
     /// What only the window needs for the screens that moved to `views`.
     pub view: views::ViewState,
@@ -40,8 +30,6 @@ pub struct Shell {
     pub(crate) updater: Entity<AppUpdates>,
     focus: FocusHandle,
     bounds: Constraints,
-    notice: Option<(String, String)>,
-    notice_task: Option<Task<()>>,
 }
 
 impl Shell {
@@ -55,7 +43,7 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
-        let preview = pages::preview_enabled();
+        let preview = views::preview_enabled();
         let backend: Arc<Runtime> = Arc::default();
         let deps = Deps {
             runtime: Arc::clone(&backend),
@@ -82,20 +70,14 @@ impl Shell {
         app.app_update = views::app_update::state(&updater, &prefs, &app.settings.locale, cx);
         let mut shell = Self {
             updater,
-            locale: Arc::clone(&app.settings.locale),
             io,
             backend,
             app,
             deps,
             outbox,
-            busy: None,
-            page: Page::default(),
-            compact: false,
             preview,
             focus,
             bounds: Constraints::default(),
-            notice: None,
-            notice_task: None,
             view: Default::default(),
         };
         shell.receive_actions(inbox, cx);
@@ -137,7 +119,10 @@ impl Shell {
 
     fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.bounds.apply(window, cx);
-        self.compact = window.viewport_size().height <= window.rem_size() * (700. / 16.);
+        let compact = window.viewport_size().height <= window.rem_size() * (700. / 16.);
+        if compact != self.app.ui.compact {
+            self.dispatch(Action::Ui(ui_state::Action::SetCompact(compact)), cx);
+        }
         cx.notify();
     }
 
@@ -146,91 +131,11 @@ impl Shell {
     }
 
     pub fn locked(&self) -> bool {
-        self.busy.is_some() || self.app.mods.locked()
+        self.app.locked()
     }
     /// One gate for page shortcuts and background ZIP queue dispatch.
     pub(crate) fn modal_open(&self) -> bool {
-        self.app.app_update.migration_open
-            || self.app.mods.modal()
-            || self.app.ui.settings_open
-            || self.app.game.modal()
-    }
-    pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
-        self.dispatch(Action::Game(game::Action::Navigated), cx);
-        let before = self.page;
-        self.page = page;
-        if before == Page::Logs && page != before {
-            self.dispatch(Action::Logs(logs::Action::Close), cx);
-        }
-        if before == Page::Mods && page != before {
-            self.dispatch(Action::Mods(mods::Action::Close), cx);
-        }
-        if page == Page::Logs && page != before {
-            self.dispatch(Action::Logs(logs::Action::Open), cx);
-        }
-        if before == Page::Catalog && page != before {
-            self.dispatch(Action::Catalog(catalog::action::Action::Close), cx);
-        }
-        if page == Page::Mods && page != before {
-            self.dispatch(Action::Mods(mods::Action::Open), cx);
-        }
-        if page == Page::Catalog {
-            self.dispatch(Action::Catalog(catalog::action::Action::Open), cx);
-        }
-        self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
-        cx.notify();
-    }
-    pub fn notify_user(&mut self, title: &str, message: &str, cx: &mut Context<Self>) {
-        self.notice = Some((title.into(), message.into()));
-        self.notice_task = Some(cx.spawn(async move |this, cx| {
-            Timer::after(Duration::from_secs(6)).await;
-            let _ = this.update(cx, |s, cx| {
-                s.notice = None;
-                cx.notify()
-            });
-        }));
-        cx.notify();
-    }
-
-    /// A cancellable read. Keep its Task in page state, or explicitly detach it.
-    pub fn read_async<T: Send + 'static>(
-        &self,
-        cx: &mut Context<Self>,
-        future: impl Future<Output = Result<T, String>> + Send + 'static,
-        done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
-    ) -> Task<()> {
-        let handle = AbortOnDropHandle::new(self.io.spawn(future));
-        cx.spawn(async move |this, cx| {
-            let result = handle
-                .await
-                .unwrap_or_else(|e| Err(format!("task_failed: {e}")));
-            let _ = this.update(cx, |s, cx| {
-                done(s, result, cx);
-                cx.notify()
-            });
-        })
-    }
-
-    /// Claim the global lock on the UI thread before starting a mutation. Never drop
-    /// a running write on page navigation. Downloads have their own cancellation API.
-    pub fn operate<T: Send + 'static>(
-        &mut self,
-        label: &'static str,
-        cx: &mut Context<Self>,
-        future: impl Future<Output = Result<T, String>> + Send + 'static,
-        done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
-    ) -> bool {
-        if self.locked() || self.preview || views::app_update::holds_window(self) {
-            return false;
-        }
-        self.busy = Some(label);
-        cx.notify();
-        self.read_async(cx, future, move |s, result, cx| {
-            s.busy = None;
-            done(s, result, cx);
-        })
-        .detach();
-        true
+        self.app.modal()
     }
     pub fn enqueue(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         if paths.is_empty() {
@@ -241,7 +146,7 @@ impl Shell {
         if self.modal_open() {
             cx.notify();
         } else {
-            self.navigate(Page::Mods, cx);
+            self.dispatch(Action::Ui(ui_state::Action::Navigate(Page::Mods)), cx);
         }
     }
     pub fn pick_archive(&self, cx: &mut Context<Self>) {
@@ -325,7 +230,7 @@ impl Shell {
             } else {
                 // Close the game's menu or dialog first, then the mods', then the launch note.
                 let handled = self.app.game.handles_escape();
-                let busy = self.busy.is_some();
+                let busy = self.app.busy().is_some();
                 self.dispatch(Action::Game(game::Action::Escape { busy }), cx);
                 if !handled && !views::mods::escape(self, cx) {
                     self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
@@ -343,9 +248,9 @@ impl Shell {
                         .parse::<usize>()
                         .ok()
                         .and_then(|i| i.checked_sub(1))
-                        .and_then(|i| Page::ALL.get(i))
+                        .and_then(|i| crate::sidebar::PAGES.get(i))
                     {
-                        self.navigate(*page, cx)
+                        self.dispatch(Action::Ui(ui_state::Action::Navigate(*page)), cx)
                     }
                 }
                 _ => {}
@@ -356,9 +261,6 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         views::game::tick(self, window);
-        views::mods::gate::sync(self, cx);
-        views::onboarding::sync(self);
-        views::app_update::sync_busy(self, cx);
         let mut root = div()
             .id("root")
             .track_focus(&self.focus)
@@ -382,28 +284,27 @@ impl Render for Shell {
             return root.child(views::app_update::blocking(self, window, cx));
         }
         // Keep a single feedback row. Overlays and onboarding have no workspace slot.
-        let mut notice = self.notice.as_ref().map(|(title, message)| {
+        let mut notice = self.app.ui.notice.as_ref().map(|notice| {
             row()
                 .flex_shrink_0()
                 .justify_center()
                 .pt(u(4.))
-                .pb(u(if self.compact { 12. } else { 22. }))
+                .pb(u(if self.app.ui.compact { 12. } else { 22. }))
                 .child(ui::toast(
                     "dismiss",
-                    self.t(title),
-                    self.t(message),
+                    self.t(notice.title),
+                    self.t(notice.message),
                     self.t("common.close"),
                     cx.listener(|s, _, _, cx| {
-                        s.notice = None;
-                        cx.notify();
+                        s.dispatch(Action::Ui(ui_state::Action::DismissNotice), cx);
                     }),
                 ))
         });
         if self.app.onboarding.open {
             root = root.child(views::onboarding::render(self, window, cx));
         } else {
-            let page = match self.page {
-                Page::Installation => views::game::render(self, window, cx),
+            let page = match self.app.ui.page {
+                Page::Install => views::game::render(self, window, cx),
                 Page::Catalog => views::catalog::render(self, window, cx),
                 Page::Mods => views::mods::render(self, window, cx),
                 Page::Logs => views::logs::render(self, window, cx),

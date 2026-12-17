@@ -1,14 +1,14 @@
 //! The macOS capture driver. See scripts/capture-gpui.py for the isolated GPUI build.
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn main() -> anyhow::Result<()> {
-    use adofai_mod_manager::{pages, platform, shell::Shell, ui};
+    use adofai_mod_manager::{platform, shell::Shell, ui, views};
     use amm_domain::i18n::Locale;
     use amm_effects::{os::system_locale, storage::settings_file};
     use anyhow::{Context, ensure};
     use gpui::{AnyWindowHandle, AppContext, Application, Timer};
     use std::{env, path::PathBuf, time::Duration};
 
-    ensure!(pages::preview_enabled(), "Unrecognized AMM_PREVIEW");
+    ensure!(views::preview_enabled(), "Unrecognized AMM_PREVIEW");
     let output =
         PathBuf::from(env::var_os("AMM_CAPTURE_PNG").context("Use scripts/capture-gpui.py")?);
     ensure!(!output.try_exists()?, "Capture target must be new");
