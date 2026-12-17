@@ -38,6 +38,9 @@ pub struct State {
     /// to show a locked window. Read it through `AppState::busy`, which also counts the holds of
     /// the game and the welcome guide.
     pub busy: Option<&'static str>,
+    /// The feature actions `flow` applied for the last `Navigate`, in order (`"Logs::Close"`).
+    /// The trace prints them, and the tests read the order from here.
+    pub applied: Vec<&'static str>,
     pub(super) seq: u64,
     pub(super) timers: Vec<(u64, Action)>,
 }

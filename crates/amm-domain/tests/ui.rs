@@ -66,6 +66,41 @@ fn leaving_a_page_closes_it_and_the_new_page_opens() {
 }
 
 #[test]
+fn navigating_tells_the_features_in_a_fixed_order() {
+    let mut app = AppState::default();
+    go(&mut app, ui::Action::Navigate(Page::Logs));
+    assert_eq!(
+        app.ui.applied,
+        ["Game::Navigated", "Logs::Open", "Game::DismissPrompt"]
+    );
+    go(&mut app, ui::Action::Navigate(Page::Mods));
+    assert_eq!(
+        app.ui.applied,
+        [
+            "Game::Navigated",
+            "Logs::Close",
+            "Mods::Open",
+            "Game::DismissPrompt"
+        ]
+    );
+    go(&mut app, ui::Action::Navigate(Page::Catalog));
+    assert_eq!(
+        app.ui.applied,
+        [
+            "Game::Navigated",
+            "Mods::Close",
+            "Catalog::Open",
+            "Game::DismissPrompt"
+        ]
+    );
+    go(&mut app, ui::Action::Navigate(Page::Install));
+    assert_eq!(
+        app.ui.applied,
+        ["Game::Navigated", "Catalog::Close", "Game::DismissPrompt"]
+    );
+}
+
+#[test]
 fn opening_the_catalog_asks_for_its_list_and_again_when_it_is_already_shown() {
     let mut app = AppState::default();
     let first = go(&mut app, ui::Action::Navigate(Page::Catalog));

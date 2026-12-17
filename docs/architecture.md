@@ -136,7 +136,7 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect>
 - 창 크기가 바뀌면 `Action::Ui(SetCompact)`를, 쪽을 옮길 때는 `Action::Ui(Navigate(Page))`를 보낸다. 떠나는 쪽의 `Close`와 새 쪽의 `Open`은 `flow`가 보낸다.
 - 창을 잡는 일(`AppState::busy()`)은 게임 작업(`game.hold()`), 환영 안내의 작업(`onboarding.hold()`), 미리보기 장면이 거는 잠금(`ui.busy`)에서 읽어 낸다. 따로 거울 값을 두지 않는다.
 - `preview`는 `Env.preview`로 `update`에 전달되는 실행 환경 값이고 상태가 아니다. 미리보기에서는 바깥으로 나가는 Effect를 실행하지 않는다.
-- 디버그 빌드에서는 `AMM_TRACE_ACTIONS=1`일 때 Action과 Effect의 이름을 stderr에 한 줄씩 남긴다.
+- 디버그 빌드에서는 `AMM_TRACE_ACTIONS=1`일 때 Action과 Effect의 이름을 stderr에 한 줄씩 남긴다. `Ui::Navigate`처럼 `flow`가 기능 Action을 대신 적용하는 경우에는 그 이름을 `  flow Logs::Open`처럼 들여 써서 이어 남긴다(`ui.applied`).
 - 취소가 필요한 작업(다운로드 등)은 `Deps` 안의 작업 표에 키로 보관하고, 취소도 Effect(`Cancel { key }`)로 한다.
 
 ## 7. Views

@@ -236,8 +236,15 @@ impl Store {
         if *TRACE {
             eprintln!("action {}", action.name());
         }
+        let navigated = matches!(action, Action::Ui(ui::Action::Navigate(_)));
         let env = self.env();
-        for effect in amm_domain::update(&mut self.app, action, &env) {
+        let effects = amm_domain::update(&mut self.app, action, &env);
+        if *TRACE && navigated {
+            for applied in &self.app.ui.applied {
+                eprintln!("  flow {applied}");
+            }
+        }
+        for effect in effects {
             self.run(effect, cx);
         }
         cx.notify();

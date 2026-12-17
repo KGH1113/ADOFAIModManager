@@ -111,24 +111,32 @@ fn navigate(state: &mut AppState, page: ui::Page, env: &Env) -> Vec<Effect> {
     let before = state.ui.previous;
     let changed = page != before;
     let mut effects = vec![];
+    state.ui.applied.clear();
     let game = |state: &mut AppState, action: game::Action| -> Vec<Effect> {
+        state.ui.applied.push(action.name());
         let done = game::update(&mut state.game, action, env);
         done.into_iter().map(Effect::Game).collect()
     };
     let logs = |state: &mut AppState, action: logs::Action| -> Vec<Effect> {
+        state.ui.applied.push(action.name());
         let done = logs::update(&mut state.logs, action, env);
         done.into_iter().map(Effect::Logs).collect()
     };
     let catalog = |state: &mut AppState, action: Catalog| -> Vec<Effect> {
+        state.ui.applied.push(action.name());
         let done = crate::catalog::update::update(&mut state.catalog, action, env);
         done.into_iter().map(Effect::Catalog).collect()
+    };
+    let mods = |state: &mut AppState, action: mods::Action| -> Vec<Effect> {
+        state.ui.applied.push(action.name());
+        run(state, action, env)
     };
     effects.extend(game(state, game::Action::Navigated));
     if before == ui::Page::Logs && changed {
         effects.extend(logs(state, logs::Action::Close));
     }
     if before == ui::Page::Mods && changed {
-        effects.extend(run(state, mods::Action::Close, env));
+        effects.extend(mods(state, mods::Action::Close));
     }
     if page == ui::Page::Logs && changed {
         effects.extend(logs(state, logs::Action::Open));
@@ -137,7 +145,7 @@ fn navigate(state: &mut AppState, page: ui::Page, env: &Env) -> Vec<Effect> {
         effects.extend(catalog(state, Catalog::Close));
     }
     if page == ui::Page::Mods && changed {
-        effects.extend(run(state, mods::Action::Open, env));
+        effects.extend(mods(state, mods::Action::Open));
     }
     if page == ui::Page::Catalog {
         effects.extend(catalog(state, Catalog::Open));
