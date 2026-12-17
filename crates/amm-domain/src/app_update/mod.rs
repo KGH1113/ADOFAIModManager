@@ -2,6 +2,7 @@
 //! `amm-effects` does the work and reports back. Everything it decides is here.
 pub mod action;
 pub mod effect;
+pub mod fixture;
 pub mod state;
 pub mod types;
 pub mod update;
