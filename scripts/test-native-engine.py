@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     payload = root / "설치 리소스" / "UMMPayload"
     payload.mkdir(parents=True)
     repository = Path(__file__).resolve().parents[1]
-    shutil.copyfile(repository / "Resources/UMMPayload/UnityModManager.dll", payload / "UnityModManager.dll")
+    shutil.copyfile(repository / "resources/UMMPayload/UnityModManager.dll", payload / "UnityModManager.dll")
     if sys.platform == "darwin":
         game = root / "ADanceOfFireAndIce.app"
         managed = game / "Contents/Resources/Data/Managed"
@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     if "--status-only" in sys.argv[2:]:
         print("Native AOT literal UTF-8 Korean game and payload path checks passed.")
         sys.exit(0)
-    shutil.copyfile(repository / "Resources/UMMPayload/0Harmony.dll", payload / "0Harmony.dll")
+    shutil.copyfile(repository / "resources/UMMPayload/0Harmony.dll", payload / "0Harmony.dll")
     assert request("status")["ummUpdateAvailable"] is False, "A game without UMM gets the install action, not an update."
     manager = managed / "UnityModManager"
     manager.mkdir()
@@ -65,14 +65,14 @@ with tempfile.TemporaryDirectory(prefix="amm-native-check-") as temporary:
     by_file = json.loads(response_file.read_text(encoding="utf-8"))
     assert by_file["ok"] and by_file["status"]["harmonyVersion"] == "2.4.3.0", by_file
     # Moving to UnityDoorstop is part of the update, so a payload that bundles it asks for one.
-    shutil.copytree(repository / "Resources/UMMPayload/Doorstop", payload / "Doorstop")
+    shutil.copytree(repository / "resources/UMMPayload/Doorstop", payload / "Doorstop")
     moving = request("status")
     assert moving["ummUpdateAvailable"] is True and moving["status"]["doorstopInstalled"] is False, moving
     assert moving["launch"]["required"] is (sys.platform != "win32") and moving["bundledDoorstopVersion"], moving
     # A failed install names its cause and leaves nothing half done. The empty fixture
     # CoreModule cannot be read, so the install stops before changing any file.
     for name in ["UnityModManager.xml", "dnlib.dll", "System.Xml.dll"]:
-        shutil.copyfile(repository / "Resources/UMMPayload" / name, payload / name)
+        shutil.copyfile(repository / "resources/UMMPayload" / name, payload / name)
     before = {path.name for path in manager.iterdir()}
     game_root = root if sys.platform == "darwin" else game
     failed = subprocess.run([str(engine)], input=json.dumps({"protocolVersion": 1, "gamePath": str(game), "payloadDir": str(payload), "action": "install"}, ensure_ascii=False), encoding="utf-8", capture_output=True, env=env)

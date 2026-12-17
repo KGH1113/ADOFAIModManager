@@ -203,9 +203,9 @@ Ctrl+F10으로 UMM을 열고 개별 모드의 설정을 조정하는 기존 가�
 
 | 현재 지점 | 확인한 상태 | 구현 시 변경 제안 |
 | --- | --- | --- |
-| [OnboardingSetupService](/Users/kgh/dev/src/ADOFAIModManager/Engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs:17) | `jrp-key-sync`와 `tuf-overlay` 두 종류만 지원 | 모드별 프리셋과 Key10 저장 경로 추가 |
-| [설정 파일 경로](/Users/kgh/dev/src/ADOFAIModManager/Engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs:37) | 항상 `Settings.json` | KCB `Setting.json`, Countdown `UpdateSettings.json` 선택 지원 |
-| [TUF 처리](/Users/kgh/dev/src/ADOFAIModManager/Engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs:26) | 전체 오버레이를 항상 끔 | 전체 On + 세 항목 On + JRP 있을 때 중복 요소 Off |
+| [OnboardingSetupService](/Users/kgh/dev/src/ADOFAIModManager/engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs:17) | `jrp-key-sync`와 `tuf-overlay` 두 종류만 지원 | 모드별 프리셋과 Key10 저장 경로 추가 |
+| [설정 파일 경로](/Users/kgh/dev/src/ADOFAIModManager/engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs:37) | 항상 `Settings.json` | KCB `Setting.json`, Countdown `UpdateSettings.json` 선택 지원 |
+| [TUF 처리](/Users/kgh/dev/src/ADOFAIModManager/engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs:26) | 전체 오버레이를 항상 끔 | 전체 On + 세 항목 On + JRP 있을 때 중복 요소 Off |
 | [추천 설치 완료 처리](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/models/onboarding/install-recommendation.ts:67) | 세션에서 설치한 모드에만 설정, TUF와 chatter만 호출 | JRP·KCB·TUF·Countdown 각각 완료 후 적용, 설치 순서에 따른 관계 재계산 |
 | [모드 설정 가이드](/Users/kgh/dev/src/ADOFAIModManager/frontend/src/components/onboarding/setup-guides.tsx:89) | UMM 이후 Ctrl+F10 안내, 영상 슬롯은 공란 | 가이드 설명 보강, Key10 입력 UI는 별도 단계/영역 추가 |
 

@@ -44,4 +44,4 @@ Key4의 키 X 좌표는 Key8의 슬롯 2~5와 일치한다. KPS는 x=0, Total은
 - 중앙 정렬 변경 전 백업: `/Users/kgh/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice/ModBackups/JipperResourcePack-key4-key8-20261004-220638`
 - KPS·Total 한 줄 배치 변경 전 백업: `/Users/kgh/Library/Application Support/Steam/steamapps/common/A Dance of Fire and Ice/ModBackups/JipperResourcePack-key4-key8-20261004-222157`
 
-주요 소스는 매니저의 `frontend/src/models/onboarding/key-bindings.ts`, `frontend/src/models/onboarding/key-viewer-layout.ts`, `Engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs`와 포크의 `JipperResourcePack/KeyViewerContents/KeyViewer.cs`, `KeyViewerSetting.cs`, `KeyviewerStyle.cs`다.
+주요 소스는 매니저의 `frontend/src/models/onboarding/key-bindings.ts`, `frontend/src/models/onboarding/key-viewer-layout.ts`, `engine/NativeUmm.Infrastructure/Presets/OnboardingSetupService.cs`와 포크의 `JipperResourcePack/KeyViewerContents/KeyViewer.cs`, `KeyViewerSetting.cs`, `KeyviewerStyle.cs`다.

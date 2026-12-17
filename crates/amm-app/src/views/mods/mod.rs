@@ -1,0 +1,79 @@
+//! The Mods page: installed mods, ZIP import, removal and the move out of the app bundle.
+//! It reads `s.app.mods` and sends `Action::Mods`. Catalog clients start a download with
+//! [from_catalog] and read its progress from `s.app.mods.download()`.
+mod dialogs;
+mod guide;
+mod list;
+mod status;
+
+use crate::{
+    store::Store,
+    ui::{theme::*, *},
+};
+use amm_domain::{Action, Page, catalog::CatalogMod, mods};
+use gpui::{prelude::*, *};
+use std::time::Duration;
+
+pub use list::render;
+pub(crate) use status::workspace_status;
+
+/// Start a catalog import. Pass the chosen release (including its version-specific URL).
+/// The mods state owns the request, token, inspection, confirmation and eventual cleanup.
+/// While active, use `s.app.mods.download()` for progress and [cancel_download] to stop it.
+pub fn from_catalog(s: &mut Store, item: &CatalogMod, cx: &mut Context<Store>) {
+    s.dispatch(
+        Action::Mods(mods::Action::DownloadFromCatalog {
+            slug: item.id.clone(),
+            version: item.version.clone(),
+            url: item.url.clone(),
+        }),
+        cx,
+    );
+}
+
+pub fn cancel_download(s: &mut Store, cx: &mut Context<Store>) {
+    s.dispatch(Action::Mods(mods::Action::CancelDownload), cx);
+}
+
+fn count(s: &Store, key: &str, n: impl ToString) -> String {
+    s.app
+        .settings
+        .locale
+        .format(key, &[("count", &n.to_string())])
+}
+
+fn spinner(id: &'static str, color: u32) -> impl IntoElement {
+    icon("loading", 17., color).with_animation(
+        id,
+        Animation::new(Duration::from_secs(1)).repeat(),
+        |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
+    )
+}
+
+fn can_change(s: &Store) -> bool {
+    !s.locked()
+        && !s.app.game.loading
+        && s.app.game.detected()
+        && !s.app.game.game_running()
+        && s.game_path().is_some()
+}
+
+/// Escape closes the dialog or the menu of this page. True if there was one, even if a
+/// running command keeps it open.
+pub(crate) fn escape(s: &mut Store, cx: &mut Context<Store>) -> bool {
+    if !s.app.mods.escapable() {
+        return false;
+    }
+    if s.app.busy().is_none() {
+        s.dispatch(Action::Mods(mods::Action::Escape), cx);
+    }
+    true
+}
+
+pub(crate) fn overlay(
+    s: &mut Store,
+    w: &mut Window,
+    cx: &mut Context<Store>,
+) -> Option<AnyElement> {
+    dialogs::overlay(s, w, cx)
+}

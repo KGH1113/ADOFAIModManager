@@ -5,15 +5,15 @@
   "type": "module",
   "packageManager": "bun@1.3.11",
   "scripts": {
-    "prepare:desktop": "bun scripts/prepare-desktop.mjs",
+    "prepare:desktop": "bun packaging/prepare-desktop.mjs",
     "dev": "bun run prepare:desktop && cargo run --locked -p adofai-mod-manager",
-    "build": "bun scripts/prepare-desktop.mjs --release && cargo build --locked --release -p adofai-mod-manager",
-    "package:macos": "bun run build && bun scripts/package-macos.mjs",
+    "build": "bun packaging/prepare-desktop.mjs --release && cargo build --locked --release -p adofai-mod-manager",
+    "package:macos": "bun run build && bun packaging/package-macos.mjs",
     "capture": "python3 scripts/capture-gpui.py",
     "test": "cargo test --locked --workspace",
     "check:desktop": "cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && bun run test",
-    "check:engine": "dotnet run --project Engine/NativeUmm.Checks -p:NuGetAudit=false",
-    "check:release": "bun test ./scripts/prepare-update-release.test.mjs",
+    "check:engine": "dotnet run --project engine/NativeUmm.Checks -p:NuGetAudit=false",
+    "check:release": "bun test ./packaging/prepare-update-release.test.mjs",
     "check": "bun run check:desktop && bun run check:engine && bun run check:release"
   }
 }
