@@ -3,7 +3,7 @@
 //! and `amm_effects`'.
 use super::*;
 
-pub(super) fn start(s: &mut Shell, keys: &[Mod], all: bool, cx: &mut Context<Shell>) {
+pub(super) fn start(s: &mut Store, keys: &[Mod], all: bool, cx: &mut Context<Store>) {
     if s.locked() {
         return;
     }
@@ -15,11 +15,11 @@ pub(super) fn start(s: &mut Shell, keys: &[Mod], all: bool, cx: &mut Context<She
     let keys = keys.to_vec();
     s.dispatch(Action::Onboarding(Guide::Install { keys, all }), cx);
 }
-pub(super) fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(super) fn cancel(s: &mut Store, cx: &mut Context<Store>) {
     s.dispatch(Action::Onboarding(Guide::Cancel), cx);
 }
 
-pub(super) fn error_dialog(s: &Shell, cx: &Context<Shell>) -> Option<AnyElement> {
+pub(super) fn error_dialog(s: &Store, cx: &Context<Store>) -> Option<AnyElement> {
     let b = &s.app.onboarding.batch;
     let (message, detail) = b.error.as_ref()?;
     let weak = cx.weak_entity();

@@ -9,7 +9,7 @@ pub(crate) mod preview;
 mod status;
 
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::{Action, Page, catalog::CatalogMod, mods};
@@ -22,7 +22,7 @@ pub(crate) use status::workspace_status;
 /// Start a catalog import. Pass the chosen release (including its version-specific URL).
 /// The mods state owns the request, token, inspection, confirmation and eventual cleanup.
 /// While active, use `s.app.mods.download()` for progress and [cancel_download] to stop it.
-pub fn from_catalog(s: &mut Shell, item: &CatalogMod, cx: &mut Context<Shell>) {
+pub fn from_catalog(s: &mut Store, item: &CatalogMod, cx: &mut Context<Store>) {
     #[cfg(debug_assertions)]
     if s.preview && !s.locked() && s.app.game.detected() && !s.app.game.game_running() {
         preview::catalog_confirmation(s, item);
@@ -39,11 +39,11 @@ pub fn from_catalog(s: &mut Shell, item: &CatalogMod, cx: &mut Context<Shell>) {
     );
 }
 
-pub fn cancel_download(s: &mut Shell, cx: &mut Context<Shell>) {
+pub fn cancel_download(s: &mut Store, cx: &mut Context<Store>) {
     s.dispatch(Action::Mods(mods::Action::CancelDownload), cx);
 }
 
-fn count(s: &Shell, key: &str, n: impl ToString) -> String {
+fn count(s: &Store, key: &str, n: impl ToString) -> String {
     s.app
         .settings
         .locale
@@ -58,7 +58,7 @@ fn spinner(id: &'static str, color: u32) -> impl IntoElement {
     )
 }
 
-fn can_change(s: &Shell) -> bool {
+fn can_change(s: &Store) -> bool {
     !s.locked()
         && !s.app.game.loading
         && s.app.game.detected()
@@ -68,7 +68,7 @@ fn can_change(s: &Shell) -> bool {
 
 /// Escape closes the dialog or the menu of this page. True if there was one, even if a
 /// running command keeps it open.
-pub(crate) fn escape(s: &mut Shell, cx: &mut Context<Shell>) -> bool {
+pub(crate) fn escape(s: &mut Store, cx: &mut Context<Store>) -> bool {
     if !s.app.mods.escapable() {
         return false;
     }
@@ -79,9 +79,9 @@ pub(crate) fn escape(s: &mut Shell, cx: &mut Context<Shell>) -> bool {
 }
 
 pub(crate) fn overlay(
-    s: &mut Shell,
+    s: &mut Store,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> Option<AnyElement> {
     dialogs::overlay(s, w, cx)
 }

@@ -11,7 +11,7 @@ mod tests;
 mod toast;
 mod view_state;
 
-use crate::shell::Shell;
+use crate::store::Store;
 use amm_domain::{
     Action,
     game::{
@@ -34,17 +34,17 @@ pub(crate) fn preview_enabled() -> bool {
     false
 }
 
-fn dispatch(s: &mut Shell, action: game::Action, cx: &mut Context<Shell>) {
+fn dispatch(s: &mut Store, action: game::Action, cx: &mut Context<Store>) {
     s.dispatch(Action::Game(action), cx);
 }
 
 /// Something holds the window: another feature, a job, a status read or a launch on its way.
-pub(crate) fn locked(s: &Shell) -> bool {
+pub(crate) fn locked(s: &Store) -> bool {
     s.locked() || s.app.game.loading || s.app.game.launch_pending()
 }
 
 /// Called from the window render pass: a dialog that grew past the window is anchored again.
-pub(crate) fn tick(s: &mut Shell, window: &Window) {
+pub(crate) fn tick(s: &mut Store, window: &Window) {
     let top = &s.view.game.dialog_top;
     if top.get() > window.viewport_size().height * 0.4 {
         top.set(gpui::px(0.));
@@ -52,7 +52,7 @@ pub(crate) fn tick(s: &mut Shell, window: &Window) {
 }
 
 /// An answer to one of the job's dialogs.
-fn answer(s: &mut Shell, answer: Answer, cx: &mut Context<Shell>) {
+fn answer(s: &mut Store, answer: Answer, cx: &mut Context<Store>) {
     if locked(s) || s.app.mods.import_pending() {
         return;
     }
@@ -61,14 +61,14 @@ fn answer(s: &mut Shell, answer: Answer, cx: &mut Context<Shell>) {
 }
 
 /// Close the open dialog and the failure guide, unless a job holds the window.
-fn close(s: &mut Shell, cx: &mut Context<Shell>) {
+fn close(s: &mut Store, cx: &mut Context<Store>) {
     if s.app.busy().is_none() {
         s.view.game.dialog_top.set(gpui::px(0.));
         dispatch(s, game::Action::Close, cx);
     }
 }
 
-impl Shell {
+impl Store {
     /// Install, update, repair or add the launch option. Nothing starts while another feature
     /// holds the window or a dialog is open.
     pub fn start_umm(

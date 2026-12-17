@@ -5,7 +5,7 @@ use amm_domain::{
     game::failure::{Action, Failure, FileState},
 };
 
-fn key(s: &Shell, base: &str) -> String {
+fn key(s: &Store, base: &str) -> String {
     let specific = format!("{base}_move");
     if s.app.settings.locale.has(&specific) {
         specific
@@ -14,11 +14,11 @@ fn key(s: &Shell, base: &str) -> String {
     }
 }
 
-pub(super) fn translate(s: &Shell, base: &str) -> String {
+pub(super) fn translate(s: &Store, base: &str) -> String {
     s.t(&key(s, base))
 }
 
-fn details(s: &Shell, f: &Failure) -> Vec<(String, String)> {
+fn details(s: &Store, f: &Failure) -> Vec<(String, String)> {
     let at = chrono::DateTime::from_timestamp_millis(f.at_ms as i64)
         .map(|time| {
             time.with_timezone(&chrono::Local)
@@ -48,7 +48,7 @@ fn details(s: &Shell, f: &Failure) -> Vec<(String, String)> {
     rows
 }
 
-fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
+fn act(s: &mut Store, action: Action, cx: &mut Context<Store>) {
     if s.locked() {
         return;
     }
@@ -77,7 +77,7 @@ fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
     s.dispatch(Dispatch::Mods(mods::Action::Fix(action)), cx);
 }
 
-pub(super) fn render(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
+pub(super) fn render(s: &Store, w: &mut Window, cx: &mut Context<Store>) -> Option<AnyElement> {
     let failure = s.app.mods.moves.failure.as_ref()?;
     let guide = failure.guide(Platform::Macos);
     let vars = guide

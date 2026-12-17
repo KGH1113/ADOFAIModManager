@@ -1,7 +1,7 @@
 use super::*;
 use model::recommendations::ElementAction;
 
-pub(super) fn status(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
+pub(super) fn status(s: &Store, g: &Installation, cx: &Context<Store>) -> Div {
     let flow = &ob(s).batch.flow;
     let mut line = row()
         .justify_between()
@@ -34,7 +34,7 @@ pub(super) fn status(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
     }
     line
 }
-pub(super) fn element_button(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Stateful<Div> {
+pub(super) fn element_button(s: &Store, g: &Installation, cx: &Context<Store>) -> Stateful<Div> {
     let flow = &ob(s).batch.flow;
     let (action, enabled) = flow.element_action(g, platform(s), s.locked());
     let ready = action == ElementAction::Continue;
@@ -63,7 +63,7 @@ pub(super) fn element_button(s: &Shell, g: &Installation, cx: &Context<Shell>) -
     .min_w(u(180.))
     .when(ready, |e| e.child(icon("right", 16., PRIMARY_TEXT)))
 }
-fn install(s: &Shell, g: &Installation, k: Mod, cx: &Context<Shell>) -> Stateful<Div> {
+fn install(s: &Store, g: &Installation, k: Mod, cx: &Context<Store>) -> Stateful<Div> {
     let flow = &ob(s).batch.flow;
     let b = flow.buttons(g, k, s.locked());
     let done = present(g, k) && flow.failed != Some(k);
@@ -87,7 +87,7 @@ fn install(s: &Shell, g: &Installation, k: Mod, cx: &Context<Shell>) -> Stateful
         cx.listener(move |s, _, _, cx| batch::start(s, &[k], false, cx)),
     )
 }
-fn actions(s: &Shell, g: &Installation, keys: &'static [Mod], cx: &Context<Shell>) -> Div {
+fn actions(s: &Store, g: &Installation, keys: &'static [Mod], cx: &Context<Store>) -> Div {
     let flow = &ob(s).batch.flow;
     let done = flow.complete(g, keys);
     row()
@@ -123,12 +123,12 @@ fn actions(s: &Shell, g: &Installation, keys: &'static [Mod], cx: &Context<Shell
         ))
 }
 fn single(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     k: Mod,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let c = s.app.ui.compact;
     let width = a.w.min(1120.);
@@ -186,7 +186,7 @@ fn single(
         .child(media)
         .into_any_element()
 }
-fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
+fn info(s: &Store, cx: &Context<Store>) -> impl IntoElement {
     let hint = s.app.settings.locale.format(
         "onboarding.recommend.setupDetails",
         &[("name", Mod::Tuf.info().name)],
@@ -226,11 +226,11 @@ fn info(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
     group
 }
 fn tuf(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let c = s.app.ui.compact;
     let width = a.w.min(1080.);
@@ -300,7 +300,7 @@ fn tuf(
         .child(actions(s, g, &Mod::TUF, cx))
         .into_any_element()
 }
-fn more(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -> AnyElement {
+fn more(s: &Store, g: &Installation, a: Area, cx: &Context<Store>) -> AnyElement {
     let enabled = g
         .mods
         .iter()
@@ -399,11 +399,11 @@ fn more(s: &Shell, g: &Installation, a: Area, cx: &Context<Shell>) -> AnyElement
         .into_any_element()
 }
 pub(super) fn render(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     match ob(s).flow.step {
         Step::Tuf => tuf(s, g, a, w, cx),

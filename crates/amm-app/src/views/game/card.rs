@@ -1,6 +1,6 @@
 use super::{dispatch, locked};
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::game::{
@@ -32,7 +32,7 @@ fn description(text: String) -> Div {
     muted(text).text_size(u(12.)).line_height(u(18.))
 }
 
-fn manager_row(s: &Shell, game: Option<&Installation>, cx: &mut Context<Shell>) -> Div {
+fn manager_row(s: &Store, game: Option<&Installation>, cx: &mut Context<Store>) -> Div {
     let update = &s.app.game.umm;
     let installed = game.is_some_and(|g| g.installed);
     let outdated = game.is_some_and(|g| g.update_available);
@@ -114,7 +114,7 @@ fn manager_row(s: &Shell, game: Option<&Installation>, cx: &mut Context<Shell>) 
     })
 }
 
-fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
+fn rows(s: &Store, window: &mut Window, cx: &mut Context<Store>) -> Div {
     let m = &s.app.game;
     let game = m.installation.as_ref();
     let detected = game.is_some_and(|g| g.detected);
@@ -203,7 +203,7 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
     list
 }
 
-pub(super) fn steps(s: &Shell, step: Step) -> Div {
+pub(super) fn steps(s: &Store, step: Step) -> Div {
     let mid = if s.app.game.umm.kind == Kind::Option {
         "launch.steps.option"
     } else if s.app.game.previous_patch {
@@ -261,7 +261,7 @@ pub(super) fn steps(s: &Shell, step: Step) -> Div {
         )
 }
 
-fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
+fn more(s: &Store, cx: &mut Context<Store>) -> impl IntoElement {
     let game = s.app.game.installation.as_ref();
     let running = game.is_some_and(|g| g.game_running);
     let enabled = !locked(s) && game.is_some_and(|g| g.detected);
@@ -359,7 +359,7 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
     trigger
 }
 
-fn primary(s: &Shell, kind: Kind, cx: &mut Context<Shell>) -> Stateful<Div> {
+fn primary(s: &Store, kind: Kind, cx: &mut Context<Store>) -> Stateful<Div> {
     let m = &s.app.game;
     let game = m.installation.as_ref();
     let enabled = !locked(s) && game.is_some_and(|g| g.detected && !g.game_running);
@@ -405,10 +405,10 @@ fn primary(s: &Shell, kind: Kind, cx: &mut Context<Shell>) -> Stateful<Div> {
             .child(super::spinner("operation-spinner", 18., PRIMARY_TEXT))
     })
 }
-pub fn update_button(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
+pub fn update_button(s: &mut Store, cx: &mut Context<Store>) -> AnyElement {
     primary(s, Kind::Update, cx).into_any_element()
 }
-fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn actions(s: &Store, cx: &mut Context<Store>) -> Div {
     let game = s.app.game.installation.as_ref();
     let kind = game.map_or(Kind::Install, |g| {
         g.welcome_action().unwrap_or(Kind::Repair)
@@ -420,11 +420,11 @@ fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
         .child(more(s, cx))
 }
 
-pub fn compact_card(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn compact_card(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     setup_card(s, true, window, cx).into_any_element()
 }
 
-fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Shell>) -> Div {
+fn setup_card(s: &Store, welcome: bool, window: &mut Window, cx: &mut Context<Store>) -> Div {
     let m = &s.app.game;
     let outdated = m.installation.as_ref().is_some_and(|g| g.update_available);
     let loading = s.app.game.loading;
@@ -481,7 +481,7 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
                 .when(s.app.ui.compact, |e| e.gap(u(10.)).pt(u(10.)))
         }))
 }
-pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     let setup = setup_card(s, false, window, cx);
     let loading = s.app.game.loading;
     let m = &s.app.game;

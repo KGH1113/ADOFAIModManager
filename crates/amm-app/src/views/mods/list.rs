@@ -4,7 +4,7 @@ use amm_domain::{
     mods::badges::{Badge, Badges},
 };
 
-pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(s: &mut Store, _: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     let mods = s.app.mods.installed();
     let results = &s.app.mods.badges;
     let bundle = s.app.mods.game.app_mods.len();
@@ -37,7 +37,7 @@ pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElem
         .into_any_element()
 }
 
-fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -> Div {
+fn header(s: &Store, updates: &Badges, bundle: usize, cx: &mut Context<Store>) -> Div {
     let n = s.app.mods.installed().len();
     let fetching = s.app.mods.checking.is_some();
     let mut summary = count(s, "mods.count", n);
@@ -152,7 +152,7 @@ fn header(s: &Shell, updates: &Badges, bundle: usize, cx: &mut Context<Shell>) -
         .child(subtitle.mt(u(8.)))
 }
 
-fn menu(s: &Shell, cx: &mut Context<Shell>) -> Stateful<Div> {
+fn menu(s: &Store, cx: &mut Context<Store>) -> Stateful<Div> {
     let trigger = button(
         "mod-menu",
         Variant::Ghost,
@@ -217,7 +217,7 @@ fn menu(s: &Shell, cx: &mut Context<Shell>) -> Stateful<Div> {
     )
 }
 
-fn empty(s: &Shell, bundle: usize, cx: &mut Context<Shell>) -> AnyElement {
+fn empty(s: &Store, bundle: usize, cx: &mut Context<Store>) -> AnyElement {
     let (glyph, title, hint, action) = if !s.app.game.loaded() && s.app.game.loading {
         ("loading", s.t("common.loading"), "", None)
     } else if !s.app.game.detected() {
@@ -290,11 +290,11 @@ fn empty(s: &Shell, bundle: usize, cx: &mut Context<Shell>) -> AnyElement {
 }
 
 fn mod_row(
-    s: &Shell,
+    s: &Store,
     i: usize,
     item: &InstalledMod,
     update: Option<&Badge>,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> Div {
     let enabled = can_change(s);
     let ink = if item.enabled { FOREGROUND } else { MUTED };

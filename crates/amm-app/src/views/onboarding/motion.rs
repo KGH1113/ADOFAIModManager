@@ -75,7 +75,7 @@ impl Hover {
 pub(super) fn track(
     index: usize,
     ms: f32,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
     cx.listener(move |s, entered: &bool, window, cx| {
         let reduced = s.view.onboarding.reduced;

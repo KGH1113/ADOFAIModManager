@@ -54,8 +54,8 @@ impl Game {
     }
 }
 
-/// What the rest of the shell holds, which `update` cannot read. The shell sends it when it
-/// changes (`Action::Gate`) until those features move to the flow.
+/// What the rest of the window holds, which `update` cannot read. `flow` sends it
+/// (`Action::Gate`) whenever it changes.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct Gate {
     /// Another feature holds the engine: a UMM install, an app update.

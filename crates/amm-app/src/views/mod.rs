@@ -1,5 +1,4 @@
-//! Screens that read `Shell::app` and send actions. A feature that moved to the one-way flow
-//! has its view here; the pages in `pages/` have not moved yet.
+//! The screens. Each reads `Store::app` and sends actions; none of them changes `app` itself.
 //!
 //! `ViewState` holds what only the window needs: scroll handles, focus, hover. Nothing here
 //! is decided by rules or saved.
@@ -9,7 +8,9 @@ pub mod game;
 pub mod logs;
 pub mod mods;
 pub mod onboarding;
+pub mod root;
 pub mod settings;
+mod sidebar;
 
 /// A debug scene was asked for with `AMM_PREVIEW`: the window shows it instead of the real data.
 pub fn preview_enabled() -> bool {

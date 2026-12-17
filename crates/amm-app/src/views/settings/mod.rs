@@ -1,10 +1,10 @@
-//! Settings are mounted by the shell for both the keyboard and sidebar paths.
+//! Settings are mounted by the root view for both the keyboard and sidebar paths.
 //! Only the title-strip notice requests a different initial tab.
 mod input;
 mod view_state;
 use crate::{
     PRODUCT,
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
     views::app_update,
 };
@@ -16,24 +16,24 @@ pub use view_state::ViewState;
 pub(crate) const RULE: u32 = 0xffffff14;
 
 /// Open the dialog on the Updates tab, for the title-strip notice and the new-version toast.
-pub(crate) fn open_updates(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(crate) fn open_updates(s: &mut Store, cx: &mut Context<Store>) {
     s.view.settings.show_updates_next();
     s.dispatch(Action::Ui(ui::Action::OpenSettings), cx);
 }
 
 /// Hand the focus back to what had it before the dialog opened.
-fn restore_focus(s: &mut Shell, window: &mut Window) {
+fn restore_focus(s: &mut Store, window: &mut Window) {
     if let Some(focus) = s.view.settings.previous.take() {
         window.focus(&focus);
     }
 }
 
-fn close(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+fn close(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) {
     restore_focus(s, window);
     s.dispatch(Action::Ui(ui::Action::CloseSettings), cx);
 }
 
-fn activate(s: &mut Shell, target: Focus, window: &mut Window, cx: &mut Context<Shell>) {
+fn activate(s: &mut Store, target: Focus, window: &mut Window, cx: &mut Context<Store>) {
     match target {
         Focus::Tab(tab) => {
             s.view.settings.tab = tab;
@@ -54,7 +54,7 @@ fn activate(s: &mut Shell, target: Focus, window: &mut Window, cx: &mut Context<
 
 fn click(
     target: Focus,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     cx.listener(move |s, _, window, cx| {
         s.view.settings.cursor = None;
@@ -76,7 +76,7 @@ pub(crate) fn ring(el: Stateful<Div>, focused: bool) -> Stateful<Div> {
     })
 }
 
-fn navigation(s: &Shell, cx: &Context<Shell>) -> Div {
+fn navigation(s: &Store, cx: &Context<Store>) -> Div {
     let dot = app_update::show_indicator(s);
     column()
         .w(u(188.))
@@ -124,7 +124,7 @@ fn navigation(s: &Shell, cx: &Context<Shell>) -> Div {
         }))
 }
 
-fn languages(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> Stateful<Div> {
+fn languages(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> Stateful<Div> {
     let labels = vec![
         s.t("settings.system"),
         "한국어".into(),
@@ -163,7 +163,7 @@ pub(crate) fn labels(title: String, subtitle: String) -> Div {
         .child(muted(subtitle).line_height(u(19.5)))
 }
 
-fn general(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
+fn general(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> Div {
     let replay = button(
         "replay",
         Variant::Secondary,
@@ -205,7 +205,7 @@ fn general(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
         )
 }
 
-fn about(s: &Shell) -> Div {
+fn about(s: &Store) -> Div {
     column()
         .mt(u(18.))
         .child(heading(PRODUCT, 15.))
@@ -221,8 +221,8 @@ fn about(s: &Shell) -> Div {
         )
 }
 
-pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
-    // Keyed state is dropped when the dialog leaves the tree, including on shell Esc.
+pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
+    // Keyed state is dropped when the dialog leaves the tree, including on the root view's Esc.
     let focus = window.use_keyed_state("settings-session", cx, |w, cx| {
         s.view.settings.begin(w.focused(cx));
         let handle = cx.focus_handle();

@@ -41,7 +41,7 @@ pub enum Effect {
         seq: u32,
     },
 
-    // The store runs these: they need the window, the toasts or the old pages.
+    // The store runs these: they need the window or the toasts.
     /// Pick a ZIP with the file dialog. The picked file comes back as `Import`.
     ChooseArchive,
     /// Open the Install page, for a queue that waits for a game.

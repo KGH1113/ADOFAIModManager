@@ -1,7 +1,7 @@
 //! The macOS capture driver. See scripts/capture-gpui.py for the isolated GPUI build.
 #[cfg(all(target_os = "macos", debug_assertions))]
 fn main() -> anyhow::Result<()> {
-    use adofai_mod_manager::{platform, shell::Shell, ui, views};
+    use adofai_mod_manager::{platform, store::Store, ui, views};
     use amm_domain::i18n::Locale;
     use amm_effects::{os::system_locale, storage::settings_file};
     use anyhow::{Context, ensure};
@@ -28,7 +28,7 @@ fn main() -> anyhow::Result<()> {
         options.focus = false;
         let view = cx
             .open_window(options, move |window, cx| {
-                cx.new(|cx| Shell::new(profile, prefs, locale, handle, window, cx))
+                cx.new(|cx| Store::new(profile, prefs, locale, handle, window, cx))
             })
             .expect("Unable to create hidden GPUI window");
 
@@ -36,7 +36,7 @@ fn main() -> anyhow::Result<()> {
             // Let GPUI load images, then force a fresh frame even without a display link.
             Timer::after(delay).await;
             view.update(cx, |s, window, _| {
-                assert!(s.preview, "Shell did not enter preview mode");
+                assert!(s.preview, "Store did not enter preview mode");
                 window.refresh();
             })
             .unwrap();

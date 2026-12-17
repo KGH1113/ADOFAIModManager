@@ -1,13 +1,13 @@
 //! The app update screens: the startup dialog, the Updates tab of the settings, the title-strip
 //! banner and the new-version toast. They read `app.app_update` and send `app_update::Action`s.
-//! `amm-effects` updates the app; `start.rs` wires it up when the shell is built.
+//! `amm-effects` updates the app; `start.rs` wires it up when the store is built.
 mod notes;
 pub(crate) mod preview;
 mod settings;
 mod start;
 mod view;
 
-use crate::shell::Shell;
+use crate::store::Store;
 use amm_domain::{Action, app_update};
 use gpui::Context;
 pub(crate) use settings::{Control, activate_control, controls, settings, show_indicator};
@@ -23,7 +23,7 @@ pub struct ViewState {
 
 /// The update holds the whole window: the startup offer, or an install on its way. The `61-*`
 /// scenes show the Updates tab over the page, so they never hold it, even while "installing".
-pub(crate) fn holds_window(s: &Shell) -> bool {
+pub(crate) fn holds_window(s: &Store) -> bool {
     #[cfg(debug_assertions)]
     if s.view
         .app_update
@@ -37,7 +37,7 @@ pub(crate) fn holds_window(s: &Shell) -> bool {
 }
 
 /// The status card's button, the startup dialog's button and the toast's button.
-fn act(s: &mut Shell, confirm: bool, cx: &mut Context<Shell>) {
+fn act(s: &mut Store, confirm: bool, cx: &mut Context<Store>) {
     #[cfg(debug_assertions)]
     if s.view.app_update.scene.is_some() {
         preview::act(s, cx);

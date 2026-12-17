@@ -3,7 +3,7 @@ use super::*;
 use amm_domain::{Platform, mods::app_mods::Phase};
 
 /// Mount under the page body only if the UMM/launch status slot is free.
-pub(crate) fn workspace_status(s: &mut Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+pub(crate) fn workspace_status(s: &mut Store, cx: &mut Context<Store>) -> Option<AnyElement> {
     if s.app.onboarding.open {
         return None;
     }
@@ -71,7 +71,7 @@ fn plain(glyph: &str, tint: u32, title: String, hint: String) -> Div {
         .child(div().min_w_0().text_color(rgb(MUTED)).child(hint))
 }
 
-fn toast(s: &Shell, cx: &mut Context<Shell>) -> Option<AnyElement> {
+fn toast(s: &Store, cx: &mut Context<Store>) -> Option<AnyElement> {
     let game = &s.app.mods.game;
     let moves = &s.app.mods.moves;
     let n = game.app_mods.len();

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const GAME: &str = "/Preview/ADanceOfFireAndIce.app";
 
 /// The catalog's historical-release preview uses the same confirmation host.
-pub(super) fn catalog_confirmation(s: &mut Shell, item: &CatalogMod) {
+pub(super) fn catalog_confirmation(s: &mut Store, item: &CatalogMod) {
     use amm_domain::onboarding::Recommendation;
     let id = Recommendation::ALL
         .into_iter()
@@ -49,7 +49,7 @@ pub(crate) fn scene() -> Option<String> {
     matches!(group, "40" | "41" | "42" | "43" | "60").then(|| name.to_owned())
 }
 
-pub(crate) fn prepare(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(crate) fn prepare(s: &mut Store, cx: &mut Context<Store>) {
     let Some(name) = scene() else {
         return;
     };

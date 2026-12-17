@@ -3,7 +3,7 @@
 //! `AMM_UPDATE_PREVIEW=63-ready|63-downloading|63-retry|63-available` over any other scene.
 //! A scene fills `app.app_update` the way the updater would have, and the scene's name decides
 //! what the click on the status button shows next.
-use crate::shell::Shell;
+use crate::store::Store;
 use amm_domain::app_update::{Busy, ErrorKind, Phase, State, UpdateError, Version};
 use gpui::Context;
 use std::sync::LazyLock;
@@ -57,9 +57,9 @@ pub(crate) fn shape(state: &mut State) {
     *state = apply(state.clone(), &scene, false);
 }
 
-/// After the shell exists: the scene's dialog, and what its screens need from the window.
+/// After the store exists: the scene's dialog, and what its screens need from the window.
 #[cfg(debug_assertions)]
-pub(crate) fn start(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(crate) fn start(s: &mut Store, cx: &mut Context<Store>) {
     use amm_domain::{Action, ui};
     s.view.app_update.scene = active();
     if s.view.app_update.scene.as_deref() == Some("61-locked") {
@@ -72,7 +72,7 @@ pub(crate) fn start(s: &mut Shell, cx: &mut Context<Shell>) {
 
 /// A click on the status button in a scene: it steps to the next fake state.
 #[cfg(debug_assertions)]
-pub(crate) fn act(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(crate) fn act(s: &mut Store, cx: &mut Context<Store>) {
     let next = match s.app.app_update.phase {
         Phase::Ready => "62-installing",
         Phase::Available => "63-downloading",

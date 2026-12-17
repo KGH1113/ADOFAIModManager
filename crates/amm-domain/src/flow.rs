@@ -89,10 +89,9 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
         });
     }
 
-    // wave D: a UMM job (install, update, repair, remove, restore) that finished replaces the game
-    // status itself; the mod list and the log follow from it today (the mods page reads the new
-    // snapshot, the log rule above catches a new game). When mods and logs have a refresh action,
-    // the rule "Game::UmmFinished / ChangeFinished ⇒ refresh them" belongs here.
+    // A UMM job (install, update, repair, remove, restore) that finished replaces the game status
+    // itself. The mod list and the log follow from it with no rule of their own: Mods through the
+    // "the game changed" rule below, Logs through the "selected game" rule at the top.
 
     effects.extend(catalog(state, action, env));
     effects.extend(mods(state, action, env));

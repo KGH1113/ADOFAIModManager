@@ -82,10 +82,10 @@ fn frame(image: Arc<RenderImage>, index: usize) -> impl IntoElement {
     .size_full()
 }
 pub(super) fn clip(
-    s: &mut Shell,
+    s: &mut Store,
     name: &'static str,
     window: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> (Div, f64) {
     let mut view = row()
         .justify_center()

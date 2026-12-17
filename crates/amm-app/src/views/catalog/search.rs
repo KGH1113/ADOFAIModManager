@@ -13,7 +13,7 @@ pub(super) struct Input {
     layout: Option<(ShapedLine, Point<Pixels>)>,
 }
 
-pub(super) fn setup(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(super) fn setup(s: &mut Store, cx: &mut Context<Store>) {
     if s.view.catalog.search.is_some() {
         return;
     }
@@ -35,7 +35,7 @@ pub(super) fn setup(s: &mut Shell, cx: &mut Context<Shell>) {
     .detach();
     s.view.catalog.search = Some(input);
 }
-pub(super) fn clear(s: &Shell, cx: &mut App) {
+pub(super) fn clear(s: &Store, cx: &mut App) {
     if let Some(input) = &s.view.catalog.search {
         input.update(cx, |i, cx| {
             i.select_all();
@@ -237,7 +237,7 @@ impl EntityInputHandler for Input {
     }
 }
 
-pub(super) fn render(s: &Shell, w: &Window, cx: &Context<Shell>) -> Stateful<Div> {
+pub(super) fn render(s: &Store, w: &Window, cx: &Context<Store>) -> Stateful<Div> {
     let input = s.view.catalog.search.clone().unwrap();
     let focus = input.read(cx).focus.clone();
     let focused = focus.is_focused(w);

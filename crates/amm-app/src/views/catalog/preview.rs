@@ -35,7 +35,7 @@ pub(super) fn downloading() -> Option<&'static str> {
     }
 }
 
-pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(crate) fn init(s: &mut Store, cx: &mut Context<Store>) {
     let Some(p) = name() else { return };
     s.preview = true;
     s.app.ui.page = amm_domain::Page::Catalog;
@@ -100,7 +100,7 @@ pub(crate) fn init(s: &mut Shell, cx: &mut Context<Shell>) {
 }
 
 /// The list arrives as the real answer would: through `update`, so Mods gets it too.
-pub(super) fn list(s: &mut Shell, cx: &mut Context<Shell>) {
+pub(super) fn list(s: &mut Store, cx: &mut Context<Store>) {
     let data = Recommendation::ALL
         .into_iter()
         .enumerate()
@@ -129,7 +129,7 @@ pub(super) fn list(s: &mut Shell, cx: &mut Context<Shell>) {
     s.dispatch(Action::Catalog(loaded), cx);
 }
 
-pub(super) fn detail(s: &mut Shell, id: &str, p: &str) {
+pub(super) fn detail(s: &mut Store, id: &str, p: &str) {
     let failed = p == "52-detail-error";
     s.app.catalog.details.entry(id.into()).or_default().failed = failed;
     if failed || p == "52-detail-hold" {

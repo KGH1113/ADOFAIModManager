@@ -19,12 +19,12 @@ const TOPICS: [(&str, &str); 5] = [
 /// Use the final, scaled bounds so dragging works inside a scrolling panel.
 pub(super) fn slider(
     id: &'static str,
-    cx: &Context<Shell>,
-    set: fn(&mut Shell, f32, &mut Context<Shell>),
+    cx: &Context<Store>,
+    set: fn(&mut Store, f32, &mut Context<Store>),
 ) -> Stateful<Div> {
     let bounds = Rc::new(Cell::new(Bounds::<Pixels>::default()));
     let measure = bounds.clone();
-    let set_ratio = move |s: &mut Shell, x: Pixels, cx: &mut Context<Shell>| {
+    let set_ratio = move |s: &mut Store, x: Pixels, cx: &mut Context<Store>| {
         let rect = bounds.get();
         if rect.size.width > px(0.) && !s.locked() {
             set(s, ((x - rect.origin.x) / rect.size.width).clamp(0., 1.), cx);
@@ -61,7 +61,7 @@ fn tag(label: String) -> Div {
         .border_1()
         .border_color(rgba(0xffffff38))
 }
-pub(super) fn comparison(s: &Shell, width: f32, height: f32, cx: &Context<Shell>) -> AnyElement {
+pub(super) fn comparison(s: &Store, width: f32, height: f32, cx: &Context<Store>) -> AnyElement {
     let split = width * ob(s).tour.split as f32 / 100.;
     let layer = |before: bool| {
         let name = if before { "before" } else { "after" };
@@ -148,11 +148,11 @@ fn keycap(text: impl Into<SharedString>) -> Div {
         .bg(rgb(ACCENT))
 }
 pub(super) fn render(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let i = ob(s).tour.active;
     let compact = a.height <= 640.;

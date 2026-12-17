@@ -7,7 +7,7 @@ pub(super) struct Motion {
     previous: Option<(usize, Instant)>,
     scroll: ScrollHandle,
 }
-fn select(s: &mut Shell, i: usize, cx: &mut Context<Shell>) {
+fn select(s: &mut Store, i: usize, cx: &mut Context<Store>) {
     let active = s.app.onboarding.alpha.active;
     if active == i {
         return;
@@ -81,7 +81,7 @@ fn spotlight(index: usize, from: usize, amount: f32, width: f32) -> Div {
                 .border_color(rgb(PRIMARY)),
         )
 }
-fn code(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
+fn code(s: &Store, cx: &Context<Store>) -> impl IntoElement {
     let copied = ob(s).alpha.copied;
     row()
         .w_full()
@@ -122,11 +122,11 @@ fn code(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
         )
 }
 pub(super) fn render(
-    s: &Shell,
+    s: &Store,
     g: &Installation,
     a: Area,
     w: &Window,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> AnyElement {
     let guide = &s.view.onboarding.alpha;
     let c = s.app.ui.compact;

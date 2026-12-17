@@ -1,6 +1,6 @@
 use super::{answer, dialogs::*, dispatch};
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::{
@@ -24,7 +24,7 @@ pub(super) fn eyebrow(kind: Kind, toast: bool) -> &'static str {
         _ => "umm.failure.eyebrowInstall",
     }
 }
-fn context(s: &Shell, key: &str, values: &[(&str, &str)]) -> String {
+fn context(s: &Store, key: &str, values: &[(&str, &str)]) -> String {
     if matches!(s.app.game.umm.kind, Kind::Install | Kind::Repair) {
         let install = format!("{key}_install");
         if s.app.settings.locale.has(&install) {
@@ -52,7 +52,7 @@ fn code_name(code: Code) -> &'static str {
         Code::Unknown => "unknown",
     }
 }
-fn report_rows(s: &Shell, f: &Failure) -> Vec<(String, String)> {
+fn report_rows(s: &Store, f: &Failure) -> Vec<(String, String)> {
     let game = s.app.game.installation.as_ref();
     let version = |v: Option<&str>| {
         let v = short_version(v);
@@ -93,7 +93,7 @@ fn report_rows(s: &Shell, f: &Failure) -> Vec<(String, String)> {
     rows.push((s.t("umm.failure.detail.environment"), env));
     rows
 }
-fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
+fn act(s: &mut Store, action: Action, cx: &mut Context<Store>) {
     use Action::*;
     if s.locked() {
         return;
@@ -154,7 +154,7 @@ fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
     }
 }
 
-fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>) -> Div {
+fn details(s: &Store, f: &Failure, window: &mut Window, cx: &mut Context<Store>) -> Div {
     let table = column()
         .p(u(12.))
         .gap(u(6.))
@@ -218,7 +218,7 @@ fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>)
     )
 }
 
-pub(super) fn guide(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
+pub(super) fn guide(s: &Store, window: &mut Window, cx: &mut Context<Store>) -> Option<Div> {
     let update = &s.app.game.umm;
     let f = update.failure.as_ref()?;
     let platform = s.platform();

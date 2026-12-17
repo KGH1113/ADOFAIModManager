@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn welcome(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement {
+pub(super) fn welcome(s: &Store, a: Area, cx: &Context<Store>) -> AnyElement {
     column()
         .w(u(680.))
         .items_start()
@@ -22,7 +22,7 @@ pub(super) fn welcome(s: &Shell, a: Area, cx: &Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn experience(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> AnyElement {
+pub(super) fn experience(s: &Store, a: Area, w: &Window, cx: &Context<Store>) -> AnyElement {
     let c = s.app.ui.compact;
     let choices = [
         ("returning", "puzzle", Event::Returning),
@@ -102,10 +102,10 @@ pub(super) fn experience(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) ->
 }
 
 pub(super) fn ready(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let outdated = install::outdated(g);
     let steam = g.installed && g.launch.as_ref().is_some_and(|l| l.required);
@@ -189,11 +189,11 @@ pub(super) fn ready(
 }
 
 pub(super) fn route(
-    s: &Shell,
+    s: &Store,
     g: &Installation,
     a: Area,
     w: &Window,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> AnyElement {
     let unsupported = platform(s) == Platform::Linux && !present(g, Mod::Element);
     let small = a.height <= 620.;

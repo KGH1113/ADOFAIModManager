@@ -1,8 +1,5 @@
 pub mod platform;
-pub mod shell;
-mod sidebar;
-mod status;
-mod store;
+pub mod store;
 pub mod ui;
 pub mod views;
 
@@ -10,8 +7,8 @@ use amm_domain::i18n::Locale;
 use amm_effects::{os::system_locale, storage::settings_file};
 use gpui::{App, AppContext, Application};
 use platform::Instance;
-use shell::Shell;
 use std::{path::PathBuf, sync::mpsc};
+use store::Store;
 
 pub const PRODUCT: &str = "ADOFAI Mod Manager";
 
@@ -80,10 +77,10 @@ pub fn run() -> anyhow::Result<()> {
         let options = platform::window::options(cx);
         cx.open_window(options, move |window, cx| {
             let root = cx.new(|cx| {
-                let mut shell = Shell::new(path, prefs, locale, handle, window, cx);
-                shell.enqueue(files, cx);
-                shell.receive_open_events(instance, rx, window, cx);
-                shell
+                let mut store = Store::new(path, prefs, locale, handle, window, cx);
+                store.enqueue(files, cx);
+                store.receive_open_events(instance, rx, window, cx);
+                store
             });
             window.activate_window();
             // X11 may consume the initial expose while presenting the first

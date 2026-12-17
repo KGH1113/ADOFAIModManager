@@ -1,7 +1,4 @@
-//! The store: `dispatch` an `Action`, run the `Effect`s it returns.
-//!
-//! `Shell` is the store for now. Wave D renames it to `Store`, so everything about the flow
-//! lives here as `impl Shell` and pages only call `dispatch`.
+//! The store: the one GPUI entity that holds the app's state and runs the flow.
 //!
 //! ```text
 //! dispatch(action) ─▶ amm_domain::update(&mut app, action, &env) ─▶ effects
@@ -9,33 +6,231 @@
 //!      └── sink(Action) ◀── amm_effects::run (tokio) ◀─────────────────┘
 //! ```
 //!
-//! Cancellation is not here yet, because no migrated feature needs it: a result that nobody
-//! waits for any more (a log read of a game that is no longer selected, a status read that an
-//! install replaced) is dropped by `update`. The first feature that must stop work (downloads)
-//! adds a task table keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })`
-//! arm to `run` that aborts the entry. A preview scene never reaches `amm_effects::run`.
-use crate::{platform, shell::Shell};
-use amm_domain::{
-    Action, Effect, Env, Page, Platform, catalog, game, logs, mods, onboarding, settings, ui,
+//! `dispatch` is the only way `app` changes. An effect that needs the window (clipboard, file
+//! pickers, links, timers) runs here; the rest goes to amm-effects on tokio and comes back as an
+//! action through the inbox. Views only read `app` and `view`, and only call `dispatch`.
+//!
+//! Cancellation is not here yet, because no feature needs it: a result that nobody waits for any
+//! more (a log read of a game that is no longer selected, a status read that an install
+//! replaced) is dropped by `update`. The first feature that must stop work adds a task table
+//! keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })` arm to `run` that
+//! aborts the entry. A preview scene never reaches `amm_effects::run`.
+use crate::{
+    platform::{self, Instance, window::Constraints},
+    views,
 };
-use amm_effects::Sink;
-use gpui::{ClipboardItem, Context, Timer};
+use amm_domain::{
+    Action, AppState, Effect, Env, Page, Platform, catalog,
+    game::{self, action::Target},
+    i18n::Locale,
+    logs, mods, onboarding, settings,
+    settings::Settings,
+    ui,
+};
+use amm_effects::{
+    Deps, Runtime, Sink, os::system_locale, storage::settings_file, updater::AppUpdates,
+};
+use gpui::{ClipboardItem, Context, Entity, FocusHandle, Timer, Window};
 use std::{
-    path::Path,
-    sync::{Arc, LazyLock},
+    path::{Path, PathBuf},
+    sync::{Arc, LazyLock, mpsc},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::sync::mpsc;
+use tokio::{runtime::Handle, sync::mpsc as inbox_channel};
 
 /// The actions that effects send back from tokio threads, waiting for the main thread.
-pub(crate) type Inbox = mpsc::UnboundedReceiver<Action>;
+pub(crate) type Inbox = inbox_channel::UnboundedReceiver<Action>;
 
 /// `AMM_TRACE_ACTIONS=1` prints one line per action and per effect. Debug builds only.
 static TRACE: LazyLock<bool> = LazyLock::new(|| {
     cfg!(debug_assertions) && std::env::var("AMM_TRACE_ACTIONS").is_ok_and(|v| v == "1")
 });
 
-impl Shell {
+/// The app's state and what it needs to run the flow. Views get `&Store` to read and
+/// `Context<Store>` to dispatch.
+pub struct Store {
+    pub backend: Arc<Runtime>,
+    pub io: Handle,
+    /// State of the features that moved to the one-way flow. Change it with `dispatch`.
+    pub app: AppState,
+    pub(crate) deps: Deps,
+    pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
+    pub preview: bool,
+    /// What only the window needs for the screens that moved to `views`.
+    pub view: views::ViewState,
+    /// The app updater, which the store runs the `app_update` effects on.
+    pub(crate) updater: Entity<AppUpdates>,
+    pub(crate) focus: FocusHandle,
+    bounds: Constraints,
+}
+
+impl Store {
+    pub fn new(
+        settings_file: PathBuf,
+        prefs: Settings,
+        locale: Locale,
+        io: Handle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus);
+        let preview = views::preview_enabled();
+        let backend: Arc<Runtime> = Arc::default();
+        let deps = Deps {
+            runtime: Arc::clone(&backend),
+            settings: settings_file::Saver::new(settings_file),
+        };
+        let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
+        let sink: amm_effects::Sink = {
+            let outbox = outbox.clone();
+            Arc::new(move |action| {
+                let _ = outbox.send(action);
+            })
+        };
+        let updater = views::app_update::controller(Arc::clone(&backend), sink, cx);
+        let app = AppState {
+            settings: settings::State {
+                prefs: prefs.clone(),
+                locale: Arc::new(locale),
+                system_locale: system_locale(),
+                saves: 0,
+            },
+            ..AppState::default()
+        };
+        let mut app = app;
+        app.app_update = views::app_update::state(&updater, &prefs, &app.settings.locale, cx);
+        let mut store = Self {
+            updater,
+            io,
+            backend,
+            app,
+            deps,
+            outbox,
+            preview,
+            focus,
+            bounds: Constraints::default(),
+            view: Default::default(),
+        };
+        store.receive_actions(inbox, cx);
+        store.resize(window, cx);
+        cx.observe_window_bounds(window, Self::resize).detach();
+        cx.observe_window_activation(window, |this, w, cx| {
+            if w.is_window_active() {
+                this.dispatch(Action::Game(game::Action::StatusTick), cx);
+            }
+        })
+        .detach();
+        #[cfg(debug_assertions)]
+        views::mods::preview::prepare(&mut store, cx);
+        if !store.preview || !store.app.game.loaded() {
+            store.refresh(cx);
+        }
+        #[cfg(debug_assertions)]
+        views::catalog::preview::init(&mut store, cx);
+        views::onboarding::initialize(&mut store, window, cx);
+        views::app_update::start(&mut store, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                Timer::after(Duration::from_secs(2)).await;
+                if this
+                    .update_in(cx, |s, w, cx| {
+                        if w.is_window_active() || s.launch_pending() {
+                            s.dispatch(Action::Game(game::Action::StatusTick), cx);
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        store
+    }
+
+    fn resize(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.bounds.apply(window, cx);
+        let compact = window.viewport_size().height <= window.rem_size() * (700. / 16.);
+        if compact != self.app.ui.compact {
+            self.dispatch(Action::Ui(ui::Action::SetCompact(compact)), cx);
+        }
+        cx.notify();
+    }
+
+    pub fn t(&self, key: &str) -> String {
+        self.app.settings.t(key)
+    }
+
+    pub fn locked(&self) -> bool {
+        self.app.locked()
+    }
+    /// One gate for page shortcuts and background ZIP queue dispatch.
+    pub(crate) fn modal_open(&self) -> bool {
+        self.app.modal()
+    }
+    pub fn enqueue(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        let files = paths.iter().map(|p| p.to_string_lossy().into_owned());
+        self.dispatch(Action::Mods(mods::Action::Import(files.collect())), cx);
+        if self.modal_open() {
+            cx.notify();
+        } else {
+            self.dispatch(Action::Ui(ui::Action::Navigate(Page::Mods)), cx);
+        }
+    }
+    pub fn pick_archive(&self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            if let Some(path) = platform::choose_archive().await {
+                let _ = this.update(cx, |s, cx| s.enqueue(platform::archives([path]), cx));
+            }
+        })
+        .detach();
+    }
+    pub(crate) fn receive_open_events(
+        &self,
+        instance: Instance,
+        rx: mpsc::Receiver<Vec<PathBuf>>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |this, cx| {
+            let mut instance = instance;
+            loop {
+                Timer::after(Duration::from_millis(400)).await;
+                let (owner, drained) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let batch = instance.drain();
+                        (instance, batch)
+                    })
+                    .await;
+                instance = owner;
+                let mut event = drained.unwrap_or_else(|e| {
+                    eprintln!("File import: {e}");
+                    None
+                });
+                for paths in rx.try_iter() {
+                    event.get_or_insert_with(Vec::new).extend(paths);
+                }
+                if let Some(paths) = event
+                    && this
+                        .update_in(cx, |s, w, cx| {
+                            s.enqueue(platform::archives(paths), cx);
+                            w.activate_window();
+                            cx.activate(true);
+                        })
+                        .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     /// The only way a migrated feature's state changes.
     pub fn dispatch(&mut self, action: Action, cx: &mut Context<Self>) {
         if *TRACE {
@@ -276,5 +471,33 @@ impl Shell {
             }
         })
         .detach();
+    }
+
+    pub fn game_path(&self) -> Option<&str> {
+        self.app
+            .game
+            .app_path()
+            .or(self.app.settings.prefs.game_path.as_deref())
+    }
+    pub fn installed(&self) -> bool {
+        self.app.game.installed()
+    }
+
+    /// What a status read needs from the saved settings.
+    pub(crate) fn status_target(&self, chosen: Option<String>) -> Target {
+        Target {
+            game_path: chosen.or_else(|| self.app.settings.prefs.game_path.clone()),
+            account: self.app.settings.prefs.account.clone(),
+        }
+    }
+    pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.preview {
+            #[cfg(any(debug_assertions, test))]
+            self.preview_installation(cx);
+            cx.notify();
+            return;
+        }
+        let target = self.status_target(None);
+        self.dispatch(Action::Game(game::Action::RefreshStatus(target)), cx)
     }
 }

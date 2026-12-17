@@ -1,7 +1,7 @@
 use super::*;
 
 /// Mods owns downloads and tokens, including inspection and confirmation.
-fn active_id(s: &Shell) -> Option<&str> {
+fn active_id(s: &Store) -> Option<&str> {
     #[cfg(debug_assertions)]
     if s.preview && s.app.ui.busy == Some("catalog.downloading") {
         return preview::downloading();
@@ -9,7 +9,7 @@ fn active_id(s: &Shell) -> Option<&str> {
     s.app.mods.download().map(|download| download.id.as_str())
 }
 
-fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
+fn cancel(s: &mut Store, cx: &mut Context<Store>) {
     // A preview scene has no download to stop: it only ends the "downloading" row.
     if s.preview {
         s.app.ui.busy = None;
@@ -22,7 +22,7 @@ fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
     );
 }
 
-pub(super) fn progress(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
+pub(super) fn progress(s: &Store, cx: &Context<Store>) -> Option<Div> {
     let id = active_id(s)?;
     let name = s
         .app
@@ -62,11 +62,11 @@ pub(super) fn progress(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
 }
 
 pub(super) fn button_for(
-    s: &Shell,
+    s: &Store,
     m: &CatalogMod,
     installed: Option<&InstalledMod>,
     card: Option<bool>,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Stateful<Div> {
     let current = installed.is_some_and(|i| mods::same_version(&i.version, &m.version));
     let pending = active_id(s) == Some(m.id.as_str());

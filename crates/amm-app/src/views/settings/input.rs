@@ -1,6 +1,6 @@
 use super::{ViewState, activate};
 use crate::{
-    shell::Shell,
+    store::Store,
     views::app_update::{self, Control},
 };
 use amm_domain::settings::{LANGS, Settings};
@@ -102,10 +102,10 @@ impl ViewState {
 }
 
 pub(super) fn key_down(
-    s: &mut Shell,
+    s: &mut Store,
     event: &KeyDownEvent,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) {
     let k = &event.keystroke;
     if k.modifiers.platform || k.modifiers.control || k.modifiers.alt {

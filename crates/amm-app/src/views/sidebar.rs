@@ -1,5 +1,5 @@
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::{
@@ -9,7 +9,7 @@ use amm_domain::{
 use gpui::{prelude::*, *};
 use std::time::Duration;
 
-fn dispatch(s: &mut Shell, action: game::Action, cx: &mut Context<Shell>) {
+fn dispatch(s: &mut Store, action: game::Action, cx: &mut Context<Store>) {
     s.dispatch(Action::Game(action), cx);
 }
 
@@ -21,7 +21,7 @@ pub(crate) const PAGES: [(Page, &str, &str); 4] = [
     (Page::Logs, "로그", "file"),
 ];
 
-impl Shell {
+impl Store {
     pub(crate) fn sidebar(&self, cx: &mut Context<Self>) -> Div {
         let mut bar = column()
             .flex_shrink_0()

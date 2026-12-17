@@ -2,7 +2,7 @@ use super::*;
 use crate::platform;
 use catalog::Version;
 
-fn link(s: &Shell, id: &'static str, url: &str) -> Stateful<Div> {
+fn link(s: &Store, id: &'static str, url: &str) -> Stateful<Div> {
     let url = url.to_owned();
     button(
         id,
@@ -16,7 +16,7 @@ fn link(s: &Shell, id: &'static str, url: &str) -> Stateful<Div> {
         },
     )
 }
-fn stats(s: &Shell, m: &CatalogMod) -> Div {
+fn stats(s: &Store, m: &CatalogMod) -> Div {
     let metric =
         |name: &str, text: String| row().gap(u(6.)).child(icon(name, 16., MUTED)).child(text);
     row()
@@ -31,7 +31,7 @@ fn stats(s: &Shell, m: &CatalogMod) -> Div {
         .child(metric("calendar", date(s, m.uploaded_at)))
 }
 
-fn description(s: &Shell, item: &CatalogMod, release: Option<&Version>) -> Div {
+fn description(s: &Store, item: &CatalogMod, release: Option<&Version>) -> Div {
     let mut body = column().gap(u(20.)).pr(u(14.)).child(markdown::render(
         "description",
         if item.description.is_empty() {
@@ -78,11 +78,11 @@ fn description(s: &Shell, item: &CatalogMod, release: Option<&Version>) -> Div {
 }
 
 fn version_panel(
-    s: &Shell,
+    s: &Store,
     q: &catalog::state::Query<Detail>,
     installed: Option<&InstalledMod>,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> Stateful<Div> {
     let width = if s.app.ui.compact { 240. } else { 280. };
     let pad = if s.app.ui.compact { 14. } else { 20. };
@@ -188,11 +188,11 @@ fn version_panel(
 }
 
 pub(super) fn render(
-    s: &Shell,
+    s: &Store,
     summary: &CatalogMod,
     installed: Option<&InstalledMod>,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let query = &s.app.catalog.details[&summary.id];
     let item = query.data.as_ref().map_or(summary, |d| &d.item);

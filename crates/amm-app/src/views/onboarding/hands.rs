@@ -125,7 +125,7 @@ impl HandPose {
 #[derive(Default)]
 pub(super) struct Motion([HandPose; 2]);
 pub(super) fn render(
-    s: &mut Shell,
+    s: &mut Store,
     area: f32,
     active: Option<SlotGuide>,
     hover: Option<SlotGuide>,

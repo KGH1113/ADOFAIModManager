@@ -2,11 +2,11 @@ use super::*;
 use amm_domain::operations::Operations;
 
 /// Nothing holds the engine, so a dialog may close.
-fn idle(s: &Shell) -> bool {
+fn idle(s: &Store) -> bool {
     s.app.busy().is_none() && !s.app.mods.busy()
 }
 
-pub(super) fn overlay(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
+pub(super) fn overlay(s: &Store, w: &mut Window, cx: &mut Context<Store>) -> Option<AnyElement> {
     if let Some(error) = &s.app.mods.error {
         let mut op = Operations::default();
         op.finish(Some(error.clone()));
@@ -155,7 +155,7 @@ pub(super) fn footer() -> Div {
         .flex_wrap()
         .mt(u(24.))
 }
-pub(super) fn close(s: &Shell, key: &'static str, cx: &mut Context<Shell>) -> Stateful<Div> {
+pub(super) fn close(s: &Store, key: &'static str, cx: &mut Context<Store>) -> Stateful<Div> {
     button(
         "cancel-mod",
         Variant::Secondary,
@@ -171,13 +171,13 @@ pub(super) fn close(s: &Shell, key: &'static str, cx: &mut Context<Shell>) -> St
 
 /// The header and actions stay pinned. A long mod list or report scrolls independently.
 pub(super) fn panel(
-    s: &Shell,
+    s: &Store,
     width: f32,
     heading: Div,
     body: Div,
     actions: Div,
     w: &Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let available = f32::from(w.viewport_size().height) / f32::from(w.rem_size()) * 16.;
     let guide = s.app.mods.moves.details_open;
@@ -254,7 +254,7 @@ pub(super) fn bundle_mods_path(app: &str) -> String {
     format!("{}/Mods", app.trim_end_matches('/'))
 }
 
-fn confirm_move(s: &Shell, w: &mut Window, cx: &mut Context<Shell>) -> Option<AnyElement> {
+fn confirm_move(s: &Store, w: &mut Window, cx: &mut Context<Store>) -> Option<AnyElement> {
     let game = &s.app.mods.game;
     let mods = &game.app_mods;
     let list = column()

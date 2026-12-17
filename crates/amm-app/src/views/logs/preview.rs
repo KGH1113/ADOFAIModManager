@@ -1,11 +1,11 @@
 //! Debug scenes for the Logs page (`AMM_PREVIEW=mods:60-*`): they fill `app.logs` the way
 //! loading a log would, without asking the engine.
-use crate::shell::Shell;
+use crate::store::Store;
 use amm_domain::logs::{GameLog, LogSource};
 
 const GAME: &str = "/Preview/ADanceOfFireAndIce.app";
 
-pub(crate) fn scene(s: &mut Shell, state: &str) {
+pub(crate) fn scene(s: &mut Store, state: &str) {
     let logs = &mut s.app.logs;
     logs.open = true;
     if state == "missing" {

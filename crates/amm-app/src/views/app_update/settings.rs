@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     PRODUCT,
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
     views::settings::{RULE, labels, ring},
 };
@@ -91,11 +91,11 @@ impl Panel {
 }
 
 /// A release is on its way or waiting: the Updates tab gets a dot.
-pub(crate) fn show_indicator(s: &Shell) -> bool {
+pub(crate) fn show_indicator(s: &Store) -> bool {
     has_indicator(s.app.app_update.phase)
 }
 
-pub(crate) fn controls(s: &Shell) -> Vec<Control> {
+pub(crate) fn controls(s: &Store) -> Vec<Control> {
     let d = display(s);
     let panel = Panel::new(&d);
     panel.controls(d.enabled, s.app.app_update.appimage)
@@ -121,7 +121,7 @@ impl Panel {
     }
 }
 
-pub(crate) fn activate_control(s: &mut Shell, control: Control, cx: &mut Context<Shell>) {
+pub(crate) fn activate_control(s: &mut Store, control: Control, cx: &mut Context<Store>) {
     // Both keyboard and pointer actions revalidate against the current phase.
     if !controls(s).contains(&control) {
         return;
@@ -138,7 +138,7 @@ pub(crate) fn activate_control(s: &mut Shell, control: Control, cx: &mut Context
 
 fn click(
     control: Control,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     cx.listener(move |s, _, _, cx| activate_control(s, control, cx))
 }
@@ -163,11 +163,11 @@ fn track(progress: Progress) -> Div {
 }
 
 fn status(
-    s: &Shell,
+    s: &Store,
     d: &Display,
     panel: &Panel,
     focused: Option<Control>,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Div {
     let mut line = row()
         .mt(u(10.))
@@ -238,7 +238,7 @@ fn toggle(
     hint: String,
     focused: bool,
     control: Control,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Stateful<Div> {
     row()
         .id(id)
@@ -267,7 +267,7 @@ fn toggle(
         .on_click(click(control, cx))
 }
 
-fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<Shell>) -> Div {
+fn preferences(s: &Store, panel: &Panel, focused: Option<Control>, cx: &Context<Store>) -> Div {
     let toggles = column()
         .min_w_0()
         .flex_1()
@@ -324,7 +324,7 @@ fn preferences(s: &Shell, panel: &Panel, focused: Option<Control>, cx: &Context<
         .child(ring(check, focused == Some(Control::Check)))
 }
 
-pub(crate) fn settings(s: &Shell, focused: Option<Control>, cx: &Context<Shell>) -> Div {
+pub(crate) fn settings(s: &Store, focused: Option<Control>, cx: &Context<Store>) -> Div {
     let d = display(s);
     let panel = Panel::new(&d);
     let mut top = column()

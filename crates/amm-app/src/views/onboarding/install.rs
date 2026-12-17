@@ -3,11 +3,11 @@ use crate::views::game as installation;
 use amm_domain::game::umm::{Kind, Phase, Source, Step as InstallStep};
 
 pub(super) use model::install::{notice, outdated};
-pub(super) fn update(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
+pub(super) fn update(s: &mut Store, cx: &mut Context<Store>) -> AnyElement {
     installation::update_button(s, cx)
 }
 
-fn actions(s: &mut Shell, g: &Installation, cx: &mut Context<Shell>) -> Div {
+fn actions(s: &mut Store, g: &Installation, cx: &mut Context<Store>) -> Div {
     let u_state = &s.app.game.umm;
     let mut line = row().gap(u(20.)).justify_end().mt(u(20.)).min_h(u(36.));
     let pending = u_state.phase == Phase::Updating;
@@ -97,11 +97,11 @@ fn actions(s: &mut Shell, g: &Installation, cx: &mut Context<Shell>) -> Div {
     }
 }
 pub(super) fn render(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let state = &s.app.game.umm;
     let key = notice(g, state, platform(s));

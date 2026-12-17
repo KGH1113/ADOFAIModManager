@@ -41,7 +41,7 @@ pub enum Action {
     Close,
     /// `flow`: the game changed. The page keeps a copy.
     GameChanged(Box<Game>),
-    /// The shell's own locks and dialogs changed.
+    /// What the rest of the window holds changed. `flow` sends it, on any action.
     Gate(Gate),
     /// The window is active (the 2 s tick or the window gaining focus): a finished move's
     /// toast starts timing. `flow` sends it.

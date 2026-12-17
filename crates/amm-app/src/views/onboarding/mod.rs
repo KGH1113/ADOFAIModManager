@@ -21,7 +21,7 @@ mod view_state;
 pub use view_state::ViewState;
 
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::settings::LANGS;
@@ -39,7 +39,7 @@ use std::time::{Duration, Instant};
 
 /// The state the guide draws: the step that is fading out while it fades, the current one
 /// otherwise.
-fn ob(s: &Shell) -> &State {
+fn ob(s: &Store) -> &State {
     s.view
         .onboarding
         .shown
@@ -70,7 +70,7 @@ impl Area {
     }
 }
 
-pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+pub(crate) fn initialize(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) {
     s.view.onboarding.reduced = reduce_motion();
     #[cfg(debug_assertions)]
     if s.preview
@@ -95,11 +95,11 @@ pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Sh
     .detach();
 }
 
-fn finish(s: &mut Shell, cx: &mut Context<Shell>) {
+fn finish(s: &mut Store, cx: &mut Context<Store>) {
     s.dispatch(Action::Onboarding(Guide::Finish), cx);
 }
 
-fn platform(s: &Shell) -> Platform {
+fn platform(s: &Store) -> Platform {
     #[cfg(debug_assertions)]
     if let Some(p) = s.view.onboarding.platform {
         return p;
@@ -107,7 +107,7 @@ fn platform(s: &Shell) -> Platform {
     s.platform()
 }
 
-fn game(s: &Shell) -> Installation {
+fn game(s: &Store) -> Installation {
     s.app
         .game
         .installation
@@ -119,20 +119,20 @@ fn present(g: &Installation, k: Mod) -> bool {
     model::present(g, k)
 }
 
-fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
+fn send(s: &mut Store, event: Event, cx: &mut Context<Store>) {
     s.dispatch(Action::Onboarding(Guide::Go(event)), cx);
 }
 
-pub(crate) fn error_open(s: &Shell) -> bool {
+pub(crate) fn error_open(s: &Store) -> bool {
     s.app.onboarding.error_open()
 }
 
 /// A key press while the guide is open. True when the guide took it.
 pub(crate) fn key_down(
-    s: &mut Shell,
+    s: &mut Store,
     e: &KeyDownEvent,
     _: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> bool {
     if !s.app.onboarding.listening() || s.modal_open() {
         return false;
@@ -152,8 +152,8 @@ pub(crate) fn key_down(
 }
 
 fn advance(
-    s: &Shell,
-    cx: &Context<Shell>,
+    s: &Store,
+    cx: &Context<Store>,
     label: &str,
     event: Event,
     variant: Variant,
@@ -182,13 +182,13 @@ fn eyebrow(label: impl Into<SharedString>) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .child(label.into())
 }
-fn description(s: &Shell, label: &str) -> Div {
+fn description(s: &Store, label: &str) -> Div {
     muted(s.t(label))
         .text_size(u(if s.app.ui.compact { 13. } else { 14. }))
         .line_height(u(if s.app.ui.compact { 22. } else { 24. }))
         .mt(u(if s.app.ui.compact { 8. } else { 16. }))
 }
-fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
+fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
     let trigger = icon_button(
         "welcome-lang",
         "globe",
@@ -248,7 +248,7 @@ fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
     }
     group
 }
-fn footer(s: &Shell, g: &Installation, cx: &Context<Shell>) -> Div {
+fn footer(s: &Store, g: &Installation, cx: &Context<Store>) -> Div {
     let flow = ob(s).flow;
     let (idx, count) = flow.progress(g.alpha_installed, present(g, Mod::Jrp));
     let mut actions = row().gap(u(8.));
@@ -324,11 +324,11 @@ fn ease(t: f32) -> f32 {
 }
 
 fn scene(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     area: Area,
     window: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     match ob(s).flow.step {
         Step::Welcome => scenes::welcome(s, area, cx),
@@ -349,7 +349,7 @@ fn scene(
 }
 
 /// The step the guide just left, while it fades out, and when the fade began.
-fn fading(s: &Shell) -> Option<(&model::state::Leaving, Instant)> {
+fn fading(s: &Store) -> Option<(&model::state::Leaving, Instant)> {
     let at = s.view.onboarding.moved_at?;
     let old = s.app.onboarding.leaving.as_deref()?;
     let ms = if s.view.onboarding.reduced {
@@ -362,7 +362,7 @@ fn fading(s: &Shell) -> Option<(&model::state::Leaving, Instant)> {
 
 /// A move to another step (or a restart) starts the fade clock, and the motion state of the old
 /// step goes with it.
-fn moved(s: &mut Shell) {
+fn moved(s: &mut Store) {
     let moves = s.app.onboarding.moves;
     let view = &mut s.view.onboarding;
     if view.seen != moves {
@@ -376,7 +376,7 @@ fn moved(s: &mut Shell) {
     }
 }
 
-pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     let size = window.viewport_size();
     let area = Area::new(
         size.width / window.rem_size() * 16.,

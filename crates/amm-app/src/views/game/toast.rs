@@ -1,6 +1,6 @@
 use super::{dispatch, locked};
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::game::{
@@ -10,7 +10,7 @@ use amm_domain::game::{
 };
 use gpui::{prelude::*, *};
 
-fn toast_kind(s: &Shell) -> Option<Kind> {
+fn toast_kind(s: &Store) -> Option<Kind> {
     let m = &s.app.game;
     m.umm.toast(
         m.installation.as_ref()?,
@@ -19,7 +19,7 @@ fn toast_kind(s: &Shell) -> Option<Kind> {
     )
 }
 
-pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
+pub(crate) fn status_bar(s: &Store, cx: &mut Context<Store>) -> Option<Div> {
     let toast = update_toast(s, cx);
     let done = s.app.game.notice.map(|key| {
         row()
@@ -44,7 +44,7 @@ pub(crate) fn status_bar(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
             .child(status),
     )
 }
-fn update_toast(s: &Shell, cx: &mut Context<Shell>) -> Option<Div> {
+fn update_toast(s: &Store, cx: &mut Context<Store>) -> Option<Div> {
     let m = &s.app.game;
     let game = m.installation.as_ref()?;
     let update = &m.umm;

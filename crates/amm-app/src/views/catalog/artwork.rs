@@ -6,10 +6,10 @@ use tokio_util::task::AbortOnDropHandle;
 /// for another thread: the picture is shown when it is done, and the state is told whether it
 /// worked.
 pub(crate) fn decode_artwork(
-    s: &mut Shell,
+    s: &mut Store,
     url: String,
     bytes: Arc<[u8]>,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) {
     let work = AbortOnDropHandle::new(s.io.spawn(async move {
         tokio::task::spawn_blocking(move || decode(&bytes))
@@ -53,7 +53,7 @@ fn decode(bytes: &[u8]) -> anyhow::Result<Arc<RenderImage>> {
     Ok(Arc::new(RenderImage::new([image::Frame::new(pixels)])))
 }
 
-pub(super) fn render(s: &Shell, item: &CatalogMod, size: f32) -> Div {
+pub(super) fn render(s: &Store, item: &CatalogMod, size: f32) -> Div {
     let image = item
         .image_url
         .as_ref()

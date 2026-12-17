@@ -21,7 +21,7 @@ fn installed(data: &mut Value, k: Mod, enabled: bool) {
     }
 }
 /// The mod appears in the shown snapshot, as if the batch had installed it.
-fn add_installed(s: &mut Shell, k: Mod, enabled: bool) {
+fn add_installed(s: &mut Store, k: Mod, enabled: bool) {
     let info = k.info();
     let Some(status) = s.app.game.status.as_mut() else {
         return;
@@ -41,7 +41,7 @@ fn add_installed(s: &mut Shell, k: Mod, enabled: bool) {
         });
     }
 }
-pub(super) fn install(s: &mut Shell, mods: &[Mod], cx: &mut Context<Shell>) {
+pub(super) fn install(s: &mut Store, mods: &[Mod], cx: &mut Context<Store>) {
     for &k in mods {
         add_installed(s, k, true)
     }
@@ -52,7 +52,7 @@ pub(super) fn install(s: &mut Shell, mods: &[Mod], cx: &mut Context<Shell>) {
     }
     cx.notify()
 }
-pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
+pub(super) fn show(s: &mut Store, name: &str, cx: &mut Context<Store>) {
     if !s.preview {
         return;
     }

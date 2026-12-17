@@ -1,6 +1,6 @@
-//! What starts the app updates with the shell: the updater entity, the first state, the first
+//! What starts the app updates with the store: the updater entity, the first state, the first
 //! check, and the wake-ups (window focus, network change) that ask for another.
-use crate::shell::Shell;
+use crate::store::Store;
 use amm_domain::{Action, app_update, i18n::Locale, settings::Settings};
 use amm_effects::{
     Runtime, Sink,
@@ -48,7 +48,7 @@ fn package() -> Package {
 pub(crate) fn controller(
     backend: Arc<Runtime>,
     sink: Sink,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> Entity<AppUpdates> {
     cx.new(|cx| {
         AppUpdates::new(crate::app_version(), PACKAGE.installed, sink, cx)
@@ -82,8 +82,8 @@ pub(crate) fn state(
 }
 
 /// Check at startup, then on window focus and when the network comes back. Run once the
-/// shell exists, because the answers come back through it.
-pub(crate) fn start(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+/// store exists, because the answers come back through it.
+pub(crate) fn start(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) {
     #[cfg(debug_assertions)]
     super::preview::start(s, cx);
     if !s.preview {

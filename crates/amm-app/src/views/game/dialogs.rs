@@ -1,6 +1,6 @@
 use super::{answer, close, dispatch, failure, locked};
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::{
@@ -16,7 +16,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use gpui::{prelude::*, *};
 use std::sync::Arc;
 
-pub(crate) fn overlay(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
+pub(crate) fn overlay(s: &Store, window: &mut Window, cx: &mut Context<Store>) -> Option<Div> {
     let state = &s.app.game;
     if state.prompt.confirm {
         return Some(no_option(s, cx));
@@ -35,7 +35,7 @@ pub(crate) fn overlay(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -
     })
 }
 
-pub(super) fn label(s: &Shell, key: &str) -> Div {
+pub(super) fn label(s: &Store, key: &str) -> Div {
     muted(s.t(key))
         .text_size(u(12.))
         .font_weight(FontWeight::SEMIBOLD)
@@ -44,7 +44,7 @@ pub(super) fn label(s: &Shell, key: &str) -> Div {
 pub(super) fn actions() -> Div {
     row().flex_shrink_0().justify_end().gap(u(8.)).flex_wrap()
 }
-pub(super) fn cancel(s: &Shell, key: &str, cx: &mut Context<Shell>) -> impl IntoElement {
+pub(super) fn cancel(s: &Store, key: &str, cx: &mut Context<Store>) -> impl IntoElement {
     button(
         "install-cancel",
         Variant::Secondary,
@@ -79,7 +79,7 @@ pub(super) struct Panel {
     pub wide: bool,
 }
 impl Panel {
-    pub(super) fn render(self, s: &Shell, cx: &mut Context<Shell>) -> Div {
+    pub(super) fn render(self, s: &Store, cx: &mut Context<Store>) -> Div {
         let compact = self.wide && s.app.ui.compact;
         let locked = s.app.busy().is_some();
         // Growing the details region must not move the toggle under the pointer.
@@ -167,7 +167,7 @@ impl Panel {
             .child(panel)
     }
 }
-fn confirm(s: &Shell, action: Job, cx: &mut Context<Shell>) -> Div {
+fn confirm(s: &Store, action: Job, cx: &mut Context<Store>) -> Div {
     let restore = action == Job::Restore;
     Panel {
         title: s.t(if restore {
@@ -201,7 +201,7 @@ fn confirm(s: &Shell, action: Job, cx: &mut Context<Shell>) -> Div {
     }
     .render(s, cx)
 }
-fn no_option(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn no_option(s: &Store, cx: &mut Context<Store>) -> Div {
     let (title, body) = if s.app.game.option_unverified(s.locked()) {
         (
             "launch.noOption.unknownTitle",
@@ -270,8 +270,8 @@ fn account_row(
     a: &SteamAccount,
     i: usize,
     selected: bool,
-    s: &Shell,
-    cx: &mut Context<Shell>,
+    s: &Store,
+    cx: &mut Context<Store>,
 ) -> impl IntoElement {
     let id = a.id.clone();
     let mut photo = row()
@@ -351,7 +351,7 @@ fn account_row(
             }),
         )
 }
-fn accounts(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn accounts(s: &Store, cx: &mut Context<Store>) -> Div {
     let accounts = s
         .app
         .game
@@ -432,7 +432,7 @@ fn option_line(label: String, value: String) -> Div {
                 .child(value),
         )
 }
-fn quit(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn quit(s: &Store, cx: &mut Context<Store>) -> Div {
     let m = &s.app.game;
     let launch = m.installation.as_ref().and_then(|g| g.launch.as_ref());
     let current = launch
@@ -504,7 +504,7 @@ fn quit(s: &Shell, cx: &mut Context<Shell>) -> Div {
     }
     .render(s, cx)
 }
-fn still_open(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn still_open(s: &Store, cx: &mut Context<Store>) -> Div {
     let flatpak = s
         .game_path()
         .is_some_and(|p| p.contains("/.var/app/com.valvesoftware.Steam/"));
@@ -553,7 +553,7 @@ fn still_open(s: &Shell, cx: &mut Context<Shell>) -> Div {
     }
     .render(s, cx)
 }
-fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
+fn manual(s: &Store, cx: &mut Context<Store>) -> Div {
     let m = &s.app.game;
     let l = m.installation.as_ref().and_then(|g| g.launch.as_ref());
     let reason = m.umm.manual_reason.as_deref();

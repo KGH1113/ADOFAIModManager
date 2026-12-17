@@ -4,18 +4,18 @@ pub mod preview;
 mod view_state;
 
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::logs::{self, GameLog, LogSource};
 use gpui::{prelude::*, *};
 pub use view_state::ViewState;
 
-fn dispatch(s: &mut Shell, action: logs::Action, cx: &mut Context<Shell>) {
+fn dispatch(s: &mut Store, action: logs::Action, cx: &mut Context<Store>) {
     s.dispatch(amm_domain::Action::Logs(action), cx);
 }
 
-fn output(s: &Shell, data: &GameLog, cx: &mut Context<Shell>) -> AnyElement {
+fn output(s: &Store, data: &GameLog, cx: &mut Context<Store>) -> AnyElement {
     let handle = s.view.logs.scroll.clone();
     let view = div()
         .id("log-output")
@@ -72,7 +72,7 @@ fn output(s: &Shell, data: &GameLog, cx: &mut Context<Shell>) -> AnyElement {
         .into_any_element()
 }
 
-pub fn render(s: &mut Shell, _: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(s: &mut Store, _: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     // A new log starts at the top, as a new scroll handle did before the move.
     if s.view.logs.epoch != s.app.logs.epoch {
         s.view.logs = ViewState {

@@ -15,7 +15,7 @@ pub(super) struct Motion {
     tiers: [motion::Tween; 3],
 }
 /// The slide and emblem changes that `update` counted start the transition clocks.
-pub(super) fn sync(s: &mut Shell) {
+pub(super) fn sync(s: &mut Store) {
     let slides = &ob(s).tuf;
     let (moves, emblems) = (slides.moves, slides.emblems);
     let from = slides.from.clone();
@@ -29,13 +29,13 @@ pub(super) fn sync(s: &mut Shell) {
         view.emblem = Some(Instant::now());
     }
 }
-fn change(s: &mut Shell, control: Control, focus: Focus, cx: &mut Context<Shell>) {
+fn change(s: &mut Store, control: Control, focus: Focus, cx: &mut Context<Store>) {
     s.dispatch(Action::Onboarding(Guide::Difficulty { control, focus }), cx)
 }
-fn t(s: &Shell, k: &str) -> String {
+fn t(s: &Store, k: &str) -> String {
     s.t(&format!("onboarding.tufIntro.{k}"))
 }
-fn link(s: &Shell, key: &str, link: Link, cx: &Context<Shell>) -> Stateful<Div> {
+fn link(s: &Store, key: &str, link: Link, cx: &Context<Store>) -> Stateful<Div> {
     button(
         SharedString::from(key.to_owned()),
         Variant::Secondary,
@@ -48,12 +48,12 @@ fn link(s: &Shell, key: &str, link: Link, cx: &Context<Shell>) -> Stateful<Div> 
     .child(icon("external", 18., FOREGROUND))
 }
 fn chevron(
-    s: &Shell,
+    s: &Store,
     slide: Slide,
     next: bool,
     width: f32,
     w: &Window,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Stateful<Div> {
     let enabled = !s.locked() && (next || slide != Slide::Home);
     let amount =
@@ -112,17 +112,17 @@ fn chevron(
             |el| el.opacity(0.24),
         )
 }
-fn small(s: &Shell, txt: String) -> Div {
+fn small(s: &Store, txt: String) -> Div {
     muted(txt)
         .text_size(u(if s.app.ui.compact { 12. } else { 13. }))
         .line_height(u(if s.app.ui.compact { 20. } else { 24. }))
 }
-fn label(s: &Shell, i: usize, key: &str) -> Div {
+fn label(s: &Store, i: usize, key: &str) -> Div {
     muted(format!("{i:02} / {}", t(s, &format!("labels.{key}"))))
         .text_size(u(if s.app.ui.compact { 10. } else { 11. }))
         .line_height(u(16.))
 }
-fn home(s: &Shell, width: f32, height: f32, cx: &Context<Shell>) -> Div {
+fn home(s: &Store, width: f32, height: f32, cx: &Context<Store>) -> Div {
     let left = width * if width <= 780. { 0.555 } else { 0.608 };
     let copy = column()
         .items_start()
@@ -161,7 +161,7 @@ fn home(s: &Shell, width: f32, height: f32, cx: &Context<Shell>) -> Div {
         )
         .child(copy)
 }
-fn topic(s: &Shell, key: &str, i: usize) -> Div {
+fn topic(s: &Store, key: &str, i: usize) -> Div {
     row()
         .justify_between()
         .items_end()
@@ -185,7 +185,7 @@ fn topic(s: &Shell, key: &str, i: usize) -> Div {
             })),
         )
 }
-fn levels(s: &Shell) -> Div {
+fn levels(s: &Store) -> Div {
     column()
         .size_full()
         .px(u(if s.app.ui.compact { 28. } else { 35. }))
@@ -208,7 +208,7 @@ fn levels(s: &Shell) -> Div {
                 ),
         )
 }
-fn scores(s: &Shell) -> Div {
+fn scores(s: &Store) -> Div {
     column()
         .size_full()
         .px(u(if s.app.ui.compact { 28. } else { 35. }))
@@ -265,7 +265,7 @@ fn scores(s: &Shell) -> Div {
                 ),
         )
 }
-fn community(s: &Shell, cx: &Context<Shell>) -> Div {
+fn community(s: &Store, cx: &Context<Store>) -> Div {
     let resources = [
         (
             "discord",
@@ -315,7 +315,7 @@ fn community(s: &Shell, cx: &Context<Shell>) -> Div {
             },
         )))
 }
-pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> AnyElement {
+pub(super) fn render(s: &Store, a: Area, w: &Window, cx: &Context<Store>) -> AnyElement {
     let slides = &ob(s).tuf;
     let current = slides.intro.slide();
     let narrow = a.w <= 900.;
@@ -411,7 +411,7 @@ pub(super) fn render(s: &Shell, a: Area, w: &Window, cx: &Context<Shell>) -> Any
         .into_any_element()
 }
 
-fn dt(s: &Shell, key: &str) -> String {
+fn dt(s: &Store, key: &str) -> String {
     t(s, &format!("difficulty.{key}"))
 }
 fn emblem(name: &str, size: f32) -> impl IntoElement {
@@ -419,7 +419,7 @@ fn emblem(name: &str, size: f32) -> impl IntoElement {
         .size(u(size))
         .object_fit(ObjectFit::Contain)
 }
-fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
+fn modes(s: &Store, d: &Difficulty, w: &Window, cx: &Context<Store>) -> Div {
     row().gap(u(8.)).children(
         [
             (Mode::Main, "main"),
@@ -467,7 +467,7 @@ fn modes(s: &Shell, d: &Difficulty, w: &Window, cx: &Context<Shell>) -> Div {
         }),
     )
 }
-fn special(s: &Shell, name: &str, cx: &Context<Shell>) -> Div {
+fn special(s: &Store, name: &str, cx: &Context<Store>) -> Div {
     use Special::*;
     column()
         .gap(u(4.))
@@ -510,7 +510,7 @@ fn special(s: &Shell, name: &str, cx: &Context<Shell>) -> Div {
                 })),
         )
 }
-fn tiers(s: &Shell, d: &Difficulty, color: u32, w: &Window, cx: &Context<Shell>) -> Div {
+fn tiers(s: &Store, d: &Difficulty, color: u32, w: &Window, cx: &Context<Store>) -> Div {
     row()
         .justify_center()
         .gap(u(4.))
@@ -545,7 +545,7 @@ fn tiers(s: &Shell, d: &Difficulty, color: u32, w: &Window, cx: &Context<Shell>)
                 })
         }))
 }
-fn range(s: &Shell, d: &Difficulty, color: u32, width: f32, cx: &Context<Shell>) -> Div {
+fn range(s: &Store, d: &Difficulty, color: u32, width: f32, cx: &Context<Store>) -> Div {
     let (min, max) = d.slider().unwrap();
     let prefix = d
         .icon()
@@ -611,12 +611,12 @@ fn range(s: &Shell, d: &Difficulty, color: u32, width: f32, cx: &Context<Shell>)
         )
 }
 fn difficulty(
-    s: &Shell,
+    s: &Store,
     d: &Difficulty,
     width: f32,
     height: f32,
     w: &Window,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Div {
     let c = s.app.ui.compact;
     let pad = if c { 28. } else { 35. };

@@ -9,7 +9,7 @@ const SORTS: [(Sort, &str); 5] = [
     (Sort::Name, "catalog.sort.name"),
 ];
 
-fn toolbar(s: &Shell, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Shell>) -> Div {
+fn toolbar(s: &Store, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Store>) -> Div {
     let filter = s.app.catalog.browser.filter();
     let idx = SORTS
         .iter()
@@ -77,11 +77,11 @@ fn meta(glyph: &str, value: String, fg: u32) -> Div {
 }
 
 fn card_view(
-    s: &Shell,
+    s: &Store,
     m: &CatalogMod,
     installed: Option<&InstalledMod>,
     narrow: bool,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Stateful<Div> {
     let id = m.id.clone();
     let title_id = id.clone();
@@ -222,10 +222,10 @@ fn card_view(
 }
 
 pub(super) fn render(
-    s: &Shell,
+    s: &Store,
     matches: &HashMap<&str, &InstalledMod>,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let state = &s.app.catalog;
     let items = state.items();

@@ -3,7 +3,7 @@
 //! `amm_domain::game::fixture`. In a preview the store hands the game's effects to `mock`, which
 //! answers the way the engine and Steam would, so the flows can be clicked through.
 use super::dispatch;
-use crate::shell::Shell;
+use crate::store::Store;
 use amm_domain::Page;
 use amm_domain::{
     Platform,
@@ -56,7 +56,7 @@ fn failure(code: &str) -> Failure {
     Failure::engine(&amm_domain::engine::parse(raw).unwrap(), at)
 }
 
-impl Shell {
+impl Store {
     pub(crate) fn preview_installation(&mut self, cx: &mut Context<Self>) {
         if self.app.game.loaded() {
             self.app.game.status_error = None;
@@ -174,10 +174,10 @@ impl Shell {
 
 /// Answer an effect of the game the way the outside world would. The ones that only touch the
 /// system (links, the clipboard) are the store's, and it skips them in a preview.
-pub(crate) fn mock(s: &mut Shell, effect: game::Effect, cx: &mut Context<Shell>) {
+pub(crate) fn mock(s: &mut Store, effect: game::Effect, cx: &mut Context<Store>) {
     use game::{Action as A, Effect as E};
     // Leave each visible stage on screen during interactive preview runs.
-    let later = |cx: &mut Context<Shell>, action: A| {
+    let later = |cx: &mut Context<Store>, action: A| {
         cx.spawn(async move |this, cx| {
             gpui::Timer::after(Duration::from_millis(800)).await;
             let _ = this.update(cx, |s, cx| dispatch(s, action, cx));

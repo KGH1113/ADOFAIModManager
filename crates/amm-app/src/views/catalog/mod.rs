@@ -13,7 +13,7 @@ mod search;
 mod view_state;
 
 use crate::{
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::{
@@ -25,7 +25,7 @@ use gpui::{prelude::*, *};
 use std::{collections::HashMap, time::Duration};
 pub use view_state::ViewState;
 
-fn dispatch(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
+fn dispatch(s: &mut Store, action: Action, cx: &mut Context<Store>) {
     s.dispatch(amm_domain::Action::Catalog(action), cx);
 }
 
@@ -41,7 +41,7 @@ fn summarize<'a>(cache: &mut HashMap<String, String>, items: impl Iterator<Item 
 
 /// Bring what only the window keeps in line with the state: a list that goes back to the top,
 /// a new list's card text, and only the pictures that are still wanted.
-fn sync(s: &mut Shell) {
+fn sync(s: &mut Store) {
     let (app, view) = (&s.app.catalog, &mut s.view.catalog);
     if view.scroll_epoch != app.scroll_epoch {
         view.scroll_epoch = app.scroll_epoch;
@@ -64,7 +64,7 @@ fn sync(s: &mut Shell) {
 }
 
 /// A card's title or "details": remember it for the focus on the way back, then open it.
-fn open_detail(s: &mut Shell, id: String, w: &mut Window, cx: &mut Context<Shell>) {
+fn open_detail(s: &mut Store, id: String, w: &mut Window, cx: &mut Context<Store>) {
     s.view.catalog.return_id = Some(id.clone());
     let title = cx.focus_handle();
     w.focus(&title);
@@ -72,7 +72,7 @@ fn open_detail(s: &mut Shell, id: String, w: &mut Window, cx: &mut Context<Shell
     dispatch(s, Action::OpenDetail(id), cx);
 }
 
-fn date(s: &Shell, t: i64) -> String {
+fn date(s: &Store, t: i64) -> String {
     if t <= 0 {
         return "—".into();
     }
@@ -88,19 +88,19 @@ fn date(s: &Shell, t: i64) -> String {
         })
         .to_string()
 }
-fn count(s: &Shell, key: &str, n: impl ToString) -> String {
+fn count(s: &Store, key: &str, n: impl ToString) -> String {
     s.app
         .settings
         .locale
         .format(key, &[("count", &n.to_string())])
 }
-fn version(s: &Shell, key: &str, v: &str) -> String {
+fn version(s: &Store, key: &str, v: &str) -> String {
     s.app.settings.locale.format(key, &[("version", v)])
 }
 fn fallback(value: &str) -> &str {
     if value.is_empty() { "—" } else { value }
 }
-fn pinned(s: &Shell) -> Div {
+fn pinned(s: &Store) -> Div {
     div()
         .flex_shrink_0()
         .text_size(u(10.))
@@ -128,7 +128,7 @@ fn tags(item: &CatalogMod) -> Div {
                 .child(tag.name.clone())
         }))
 }
-fn deprecation(s: &Shell, v: &str) -> Div {
+fn deprecation(s: &Store, v: &str) -> Div {
     row()
         .gap(u(6.))
         .text_color(rgb(WARNING))
@@ -142,7 +142,7 @@ fn deprecation(s: &Shell, v: &str) -> Div {
         )
 }
 
-pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
+pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     search::setup(s, cx);
     sync(s);
     let items = s.app.catalog.items();

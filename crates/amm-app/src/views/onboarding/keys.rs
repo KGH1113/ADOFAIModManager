@@ -53,10 +53,10 @@ pub(super) fn physical(key: &str) -> String {
 
 /// A modifier key went down. While a slot waits for a key, the modifier is the key.
 pub(crate) fn modifiers(
-    s: &mut Shell,
+    s: &mut Store,
     e: &ModifiersChangedEvent,
     _: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) {
     if !s.app.onboarding.open || s.app.onboarding.keys.selected.is_none() {
         return;
@@ -91,7 +91,7 @@ pub(crate) fn modifiers(
     };
     s.dispatch(Action::Onboarding(Guide::Modifier(name)), cx)
 }
-fn retry(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
+fn retry(s: &Store, cx: &Context<Store>) -> impl IntoElement {
     button(
         "key-retry",
         Variant::Secondary,
@@ -104,11 +104,11 @@ fn retry(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
 }
 
 pub(super) fn shortcut(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     w: &mut Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let width = a.w.min(1120.);
     let left = (width - 36.) * 0.625;
@@ -274,12 +274,12 @@ fn key_size(width: f32, height: f32, room: f32, layout: &binding::Layout) -> f32
         .min(room * unit / layout.height as f32)
 }
 fn styles(
-    s: &Shell,
+    s: &Store,
     b: &BoardView,
     a: Area,
     note: bool,
     disabled: bool,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Div {
     let c = s.app.ui.compact;
     let top = (a.h - if c { 258. } else { 288. }) / 2.;
@@ -340,12 +340,12 @@ fn styles(
         )
 }
 fn board(
-    s: &Shell,
+    s: &Store,
     b: &BoardView,
     unit: f32,
     disabled: bool,
     w: &Window,
-    cx: &Context<Shell>,
+    cx: &Context<Store>,
 ) -> Div {
     let layout = &b.layout;
     let scale = unit / layout.keys[0].height as f32;
@@ -431,7 +431,7 @@ fn board(
                 )
         }))
 }
-fn actions(s: &Shell, g: &Installation, b: &BoardView, cx: &Context<Shell>) -> Div {
+fn actions(s: &Store, g: &Installation, b: &BoardView, cx: &Context<Store>) -> Div {
     let msg = if g.game_running {
         s.t("onboarding.umm.quitGame")
     } else if b.failed {
@@ -502,11 +502,11 @@ fn actions(s: &Shell, g: &Installation, b: &BoardView, cx: &Context<Shell>) -> D
         )
 }
 pub(super) fn render(
-    s: &mut Shell,
+    s: &mut Store,
     g: &Installation,
     a: Area,
     w: &Window,
-    cx: &mut Context<Shell>,
+    cx: &mut Context<Store>,
 ) -> AnyElement {
     let note = ob(s).flow.step == Step::ElementKeys;
     let c = s.app.ui.compact;

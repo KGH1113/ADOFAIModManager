@@ -1,7 +1,7 @@
 use super::act;
 use crate::{
     PRODUCT, platform,
-    shell::Shell,
+    store::Store,
     ui::{theme::*, *},
 };
 use amm_domain::{
@@ -54,18 +54,18 @@ impl Display {
     }
 }
 
-pub(super) fn display(s: &Shell) -> Display {
+pub(super) fn display(s: &Store) -> Display {
     Display::of(&s.app.app_update)
 }
 
-pub(super) fn message(s: &Shell, key: &str, version: Option<&str>) -> String {
+pub(super) fn message(s: &Store, key: &str, version: Option<&str>) -> String {
     s.app
         .settings
         .locale
         .format(key, &[("version", version.unwrap_or_default())])
 }
 
-fn later(s: &Shell, cx: &Context<Shell>) -> Stateful<Div> {
+fn later(s: &Store, cx: &Context<Store>) -> Stateful<Div> {
     button(
         "later",
         Variant::Secondary,
@@ -77,7 +77,7 @@ fn later(s: &Shell, cx: &Context<Shell>) -> Stateful<Div> {
     )
 }
 
-fn action(s: &Shell, d: &Display, confirm: bool, cx: &Context<Shell>) -> Stateful<Div> {
+fn action(s: &Store, d: &Display, confirm: bool, cx: &Context<Store>) -> Stateful<Div> {
     let ready = d.phase == Phase::Ready;
     button(
         if confirm {
@@ -102,7 +102,7 @@ fn action(s: &Shell, d: &Display, confirm: bool, cx: &Context<Shell>) -> Statefu
     )
 }
 
-fn notes(s: &Shell, text: &str, cx: &Context<Shell>) -> Div {
+fn notes(s: &Store, text: &str, cx: &Context<Store>) -> Div {
     let open = s.app.app_update.notes_open;
     column()
         .w_full()
@@ -132,7 +132,7 @@ fn notes(s: &Shell, text: &str, cx: &Context<Shell>) -> Div {
         })
 }
 
-pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> Div {
+pub(crate) fn blocking(s: &Store, window: &Window, cx: &mut Context<Store>) -> Div {
     let d = display(s);
     let body = column()
         .size_full()
@@ -198,7 +198,7 @@ pub(crate) fn blocking(s: &Shell, window: &Window, cx: &mut Context<Shell>) -> D
     body
 }
 
-pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
+pub(crate) fn banner(s: &Store, cx: &Context<Store>) -> Option<Stateful<Div>> {
     let d = display(s);
     // A found release is announced by the toast, not the title strip.
     if d.phase == Phase::Available {
@@ -228,7 +228,7 @@ pub(crate) fn banner(s: &Shell, cx: &Context<Shell>) -> Option<Stateful<Div>> {
 }
 
 /// The new-version toast for a release that a notification-only check found.
-pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
+pub(crate) fn toast(s: &Store, cx: &Context<Store>) -> Option<Div> {
     let d = display(s);
     if d.phase != Phase::Available {
         return None;
@@ -301,7 +301,7 @@ pub(crate) fn toast(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
     )
 }
 
-pub(super) fn migration_link(s: &Shell, small: bool, cx: &Context<Shell>) -> Stateful<Div> {
+pub(super) fn migration_link(s: &Store, small: bool, cx: &Context<Store>) -> Stateful<Div> {
     button(
         "migration-link",
         if small {
@@ -323,7 +323,7 @@ pub(super) fn migration_link(s: &Shell, small: bool, cx: &Context<Shell>) -> Sta
     )
 }
 
-pub(crate) fn migration(s: &Shell, cx: &Context<Shell>) -> Div {
+pub(crate) fn migration(s: &Store, cx: &Context<Store>) -> Div {
     let weak = cx.weak_entity();
     let download_key = match s.app.app_update.recommended {
         Some("deb") => "migration.download.deb",
