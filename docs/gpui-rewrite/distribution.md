@@ -99,21 +99,20 @@ macOS와 Linux에서 캐시도 지우려면 앱과 설치 프로그램을 모두
 
 ## 앱 연결
 
-[AppUpdates](../../crates/amm-effects/src/updater/mod.rs)를 환경 설정과 번역기를 읽은 뒤 첫 렌더링 전에 한 번만 만든다. `linux_package`는 설치된 형식에 따른 `Some(LinuxPackage::Deb)`, `Some(LinuxPackage::Rpm)`, `Some(LinuxPackage::AppImage)` 중 하나다. 다른 OS에서는 `None`이다. Linux에서 형식을 모르면 업데이트를 제공하지 않는다.
+앱 업데이트의 결정은 모두 [app_update](../../crates/amm-domain/src/app_update/)가 한다. 단계, 화면에 보일 값, 확인 시점, 낡은 결과 버리기, 설치 잠금이 거기에 있다. [AppUpdates](../../crates/amm-effects/src/updater/mod.rs)는 gpui-updater 엔티티와 시간제한·주기 확인 타이머, 네이티브 잠금을 맡아 `app_update::Effect`를 실행하고 `Observed`, `Timeout`, `CheckTick`, `LockResult` Action으로 답한다. 스토어는 시작할 때 `Startup`을 보내고 창 활성화와 네트워크 복구 때 `Wake`를 보낸다. 저장된 언어, 자동 업데이트, 알림 값은 flow가 `SetLanguage`, `SetAutomatic`, `SetNotify`로 옮긴다. `linux_package`는 설치된 형식에 따른 `Some(LinuxPackage::Deb)`, `Some(LinuxPackage::Rpm)`, `Some(LinuxPackage::AppImage)` 중 하나다. 다른 OS에서는 `None`이다. Linux에서 형식을 모르면 업데이트를 제공하지 않는다.
 
 ```rust
-let runtime = runtime.clone();
-let updates = cx.new(|cx| {
-    AppUpdates::new(app_version(), locale.language(), Some(prefs.auto_update), linux_package, cx)
+let updater = cx.new(|cx| {
+    AppUpdates::new(app_version(), linux_package, sink, cx)
         .with_install_lock(move || runtime.try_update())
 });
-updates.update(cx, |updates, cx| updates.bind_window(window, cx));
-cx.observe(&updates, |_, _, cx| cx.notify()).detach();
+let state = app_update::State::new(version, language, Some(prefs.auto_update), prefs.update_notify,
+    updater.read(cx).enabled(), updater.read(cx).needs_admin());
 ```
 
-- 설정 저장은 앱이 담당한다. 언어를 바꾸면 `set_language`, 자동 업데이트를 바꾸면 `set_automatic`을 호출한다. 누락된 설정은 기본으로 켠다. 꺼진 동안에는 수동 `check`만 허용한다. 다시 켜거나 창이 활성화되거나 네트워크 복구 시각에 마지막 확인 시작으로부터 30분이 지났다면 확인한다. 창은 `bind_window`, 네트워크 복구는 셸에서 `wake`로 연결한다. 예약 확인은 엔티티가 담당한다.
-- `view().blocking()`으로 시작 화면과 설치 중 화면을 결정한다. 확인 10초, 다운로드·검증 5분의 제한이 지나면 해당 시도의 수신기를 버리고 앱을 연다. 블로킹 메타데이터 요청은 늦게 끝날 수 있어도 그 결과를 적용하지 않는다. `confirming()` 상태에서는 `CONFIRM_TITLE_KEY`, `CONFIRM_DESCRIPTION_KEY`, `admin_warning_key()`, `NOTES_KEY`를 사용한다. 동의는 `confirm`, 닫기와 나중에 설치는 `defer`다. 확인 또는 다운로드 중 미뤄도 검증은 계속되며 이후 창을 다시 띄우지 않는다.
-- 설정에서는 `running`과 `status_key()`, `notes`, `action_key()`를 표시한다. 번역의 `version`은 `available`이다. 진단용 원문 오류는 노출하지 않는다. 실행 중에는 `restart`로만 설치한다. 엔진 작업·다운로드·대기 또는 확인 중인 가져오기 상태를 `set_busy`로 즉시 동기화하고 `can_restart()`를 버튼에 반영한다. 클릭 직후에도 네이티브 잠금을 잡아 재시작까지 유지한다. 설치 실패 시 잠금을 풀고 같은 검증 파일로 재시도한다. 검증 실패 시 새로 확인한다. 검증된 파일은 앱을 닫은 뒤에도 사용자 캐시의 `com.kgh.ADOFAIModManager/updates/<아키텍처>/<형식>/verified-<버전>`에 보관한다. 시험판은 `test-updates` 아래에 별도로 보관한다.
+- 설정 저장은 `settings::Effect::Save`가 한다. 언어를 바꾸면 `SetLanguage`, 자동 업데이트를 바꾸면 `SetAutomatic`이 flow에서 간다. 누락된 설정은 기본으로 켠다. 꺼진 동안에는 수동 `check`만 허용한다. 다시 켜거나 창이 활성화되거나 네트워크 복구 시각에 마지막 확인 시작으로부터 30분이 지났다면 확인한다. 창 활성화와 네트워크 복구는 `Wake` Action이다. 예약 확인 타이머는 엔티티가 담당하고 `CheckTick`으로 알린다.
+- `state.blocking()`으로 시작 화면과 설치 중 화면을 결정한다. 확인 10초, 다운로드·검증 5분의 제한이 지나면 해당 시도의 수신기를 버리고 앱을 연다. 블로킹 메타데이터 요청은 늦게 끝날 수 있어도 그 결과를 적용하지 않는다. `confirming()` 상태에서는 `CONFIRM_TITLE_KEY`, `CONFIRM_DESCRIPTION_KEY`, `admin_warning_key()`, `NOTES_KEY`를 사용한다. 동의는 `Confirm`, 닫기와 나중에 설치는 `Defer`다. 확인 또는 다운로드 중 미뤄도 검증은 계속되며 이후 창을 다시 띄우지 않는다.
+- 설정에서는 `running`과 `status_key()`, `notes`, `action_key()`를 표시한다. 번역의 `version`은 `available`이다. 진단용 원문 오류는 노출하지 않는다. 실행 중에는 `restart`로만 설치한다. 엔진 작업·다운로드·대기 또는 확인 중인 가져오기 상태를 `SetBusy`로 즉시 동기화하고 `can_restart()` 버튼에 반영한다. 클릭 직후에도 네이티브 잠금을 잡아 재시작까지 유지한다. 설치 실패 시 잠금을 풀고 같은 검증 파일로 재시도한다. 검증 실패 시 새로 확인한다. 검증된 파일은 앱을 닫은 뒤에도 사용자 캐시의 `com.kgh.ADOFAIModManager/updates/<아키텍처>/<형식>/verified-<버전>`에 보관한다. 시험판은 `test-updates` 아래에 별도로 보관한다.
 - 다음 확인에서 서명된 목록을 읽은 뒤 같은 버전의 캐시 파일만 새 임시 `download_dir`에 복사한다. gpui-updater가 크기, SHA-256, minisign 서명과 버전 일치 여부 및 운영체제별 요구 사항을 다시 확인한다. macOS에서는 번들 버전도 확인한다. 재검증을 통과한 파일만 설치를 제안한다. 최신 버전이 바뀌거나 검증에 실패하거나 사용자가 설치에 동의하면 캐시에서 지운다. 설치를 시작하지 못한 경우에는 같은 실행 세션의 임시 파일로 다시 시도한다. 목록을 받지 못한 경우에는 보관하며 캐시가 잠겨 있거나 쓰기 불가능하면 일반 다운로드로 진행한다.
 - 일반 디버그 빌드는 수동 확인도 네트워크에 연결하지 않는다. `test-updates`를 명시한 시험 빌드만 `AMM_UPDATE_MANIFEST_URL=http://127.0.0.1:<포트>/gpui.json` 및 임시 공개 키 `AMM_UPDATE_PUBKEY`를 읽는다. 두 값이 없으면 동작하지 않는다. 일반 배포 빌드는 환경 변수 대신 컴파일된 URL과 공개 키만 사용한다.
 

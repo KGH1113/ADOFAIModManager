@@ -1,7 +1,7 @@
-use super::{State, activate};
+use super::{ViewState, activate};
 use crate::{
     shell::Shell,
-    updates::{self, Control},
+    views::app_update::{self, Control},
 };
 use amm_domain::settings::{LANGS, Settings};
 use gpui::{Context, FocusHandle, KeyDownEvent, Window};
@@ -50,22 +50,11 @@ pub(super) fn index(prefs: &Settings) -> usize {
         .unwrap_or_default()
 }
 
-pub(super) fn choose(prefs: &mut Settings, i: usize) -> bool {
-    let Some(&lang) = LANGS.get(i) else {
-        return false;
-    };
-    if prefs.language == lang {
-        return false;
-    }
-    prefs.language = lang.into();
-    true
-}
-
 fn step(index: usize, count: usize, back: bool) -> usize {
     (index + if back { count - 1 } else { 1 }) % count
 }
 
-impl State {
+impl ViewState {
     pub(super) fn begin(&mut self, previous: Option<FocusHandle>) {
         self.tab = std::mem::take(&mut self.next_tab);
         self.cursor = None;
@@ -123,30 +112,34 @@ pub(super) fn key_down(
         return;
     }
     // Pointer selection can focus the catalog select without using Tab first.
-    if s.settings
+    if s.view
+        .settings
         .language
         .as_ref()
         .is_some_and(|h| h.is_focused(w))
     {
-        s.settings.cursor = Some(Focus::Language);
+        s.view.settings.cursor = Some(Focus::Language);
     }
     match k.key.as_str() {
         "escape" => super::close(s, w, cx),
         "tab" => {
-            let controls = if s.settings.tab == Tab::Updates {
-                updates::controls(s, cx)
+            let controls = if s.view.settings.tab == Tab::Updates {
+                app_update::controls(s)
             } else {
                 Vec::new()
             };
-            s.settings.cycle(k.modifiers.shift, s.locked(), &controls);
-            s.settings.focus(w);
+            let locked = s.locked();
+            s.view.settings.cycle(k.modifiers.shift, locked, &controls);
+            s.view.settings.focus(w);
         }
         "up" | "down" | "left" | "right" => {
-            s.settings.move_tab(matches!(k.key.as_str(), "left" | "up"));
-            s.settings.focus(w);
+            s.view
+                .settings
+                .move_tab(matches!(k.key.as_str(), "left" | "up"));
+            s.view.settings.focus(w);
         }
-        "pageup" | "pagedown" | "home" | "end" if s.settings.tab == Tab::Updates => {
-            let scroll = &s.settings.notes_scroll;
+        "pageup" | "pagedown" | "home" | "end" if s.view.settings.tab == Tab::Updates => {
+            let scroll = &s.view.settings.notes_scroll;
             let mut offset = scroll.offset();
             offset.y = match k.key.as_str() {
                 "pageup" => offset.y + scroll.bounds().size.height,
@@ -157,7 +150,7 @@ pub(super) fn key_down(
             scroll.set_offset(offset);
         }
         "space" | "enter" => {
-            if let Some(target) = s.settings.cursor {
+            if let Some(target) = s.view.settings.cursor {
                 activate(s, target, w, cx);
             }
         }
@@ -172,7 +165,7 @@ mod tests {
     use super::*;
     #[test]
     fn notice_targets_updates_only_for_the_next_open() {
-        let mut state = State::default();
+        let mut state = ViewState::default();
         state.begin(None);
         assert_eq!(state.tab, Tab::General);
         state.next_tab = Tab::Updates;
@@ -198,7 +191,7 @@ mod tests {
 
     #[test]
     fn switch_tabs_in_both_directions() {
-        let mut state = State::default();
+        let mut state = ViewState::default();
         for tab in [Tab::Updates, Tab::About, Tab::General] {
             state.move_tab(false);
             assert_eq!(state.cursor, Some(Focus::Tab(tab)));
@@ -210,7 +203,7 @@ mod tests {
 
     #[test]
     fn keyboard_focus_cycles_visible_actions_and_skips_disabled_actions() {
-        let mut state = State::default();
+        let mut state = ViewState::default();
         for target in [
             Focus::Tab(Tab::General),
             Focus::Language,
@@ -228,29 +221,5 @@ mod tests {
         state.move_tab(false);
         state.cycle(true, false, &[]);
         assert_eq!(state.cursor, Some(Focus::Close));
-    }
-
-    #[test]
-    fn selecting_language_applies_once_without_touching_other_preferences() {
-        use amm_domain::i18n::Locale;
-        let mut prefs = Settings {
-            language: "ko".into(),
-            auto_update: false,
-            ..Default::default()
-        };
-        assert_eq!(index(&prefs), 1);
-        for (i, label) in [(2, "General"), (4, "常规"), (3, "General"), (1, "일반")] {
-            assert!(choose(&mut prefs, i));
-            assert_eq!(index(&prefs), i);
-            assert_eq!(
-                Locale::new(&prefs.language, None).t(Tab::General.label()),
-                label
-            );
-            assert!(!choose(&mut prefs, i));
-            assert!(!prefs.auto_update);
-        }
-        assert!(choose(&mut prefs, 0));
-        assert!(!choose(&mut prefs, LANGS.len()));
-        assert_eq!(prefs.language, "system");
     }
 }

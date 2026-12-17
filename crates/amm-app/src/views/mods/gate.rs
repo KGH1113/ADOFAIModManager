@@ -10,9 +10,9 @@ use amm_domain::mods::state::{Game, Gate};
 /// inside the render pass: the action runs right after it.
 pub(crate) fn sync(s: &mut Shell, cx: &mut Context<Shell>) {
     let gate = Gate {
-        busy: s.busy.is_some() || s.updates.blocking(cx),
-        modal: s.updates.migration_open
-            || s.settings_open
+        busy: s.busy.is_some() || super::super::app_update::holds_window(s),
+        modal: s.app.app_update.migration_open
+            || s.app.ui.settings_open
             || s.launch.confirm
             || s.installation.modal(),
         launching: s.launch_pending(),

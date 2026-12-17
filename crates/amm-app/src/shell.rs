@@ -4,11 +4,13 @@ use crate::{
     platform::{self, Instance, window::Constraints},
     sidebar::Launch,
     ui::{self, theme::*},
-    updates, views,
+    views,
 };
-use amm_domain::{Action, AppState, catalog, game, logs, mods};
+use amm_domain::{
+    Action, AppState, app_update, catalog, game, logs, mods, settings, ui as ui_state,
+};
 use amm_domain::{i18n::Locale, settings::Settings};
-use amm_effects::{Deps, Runtime, os::system_locale, storage::settings_file};
+use amm_effects::{Deps, Runtime, os::system_locale, storage::settings_file, updater::AppUpdates};
 use gpui::{prelude::*, *};
 use std::{
     path::PathBuf,
@@ -20,9 +22,9 @@ use tokio_util::task::AbortOnDropHandle;
 
 /// All pages share this entity. Page-specific fields live in their own module's State.
 pub struct Shell {
-    pub prefs: Settings,
-    pub locale: Locale,
-    settings_file: PathBuf,
+    /// Read-only alias of `app.settings.locale` for the pages that have not moved yet. `dispatch`
+    /// keeps it current. Wave D removes it.
+    pub locale: Arc<Locale>,
     pub backend: Arc<Runtime>,
     pub io: Handle,
     /// State of the features that moved to the one-way flow. Change it with `dispatch`.
@@ -31,16 +33,15 @@ pub struct Shell {
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
     pub(crate) launch: Launch,
     pub busy: Option<&'static str>,
-    pub settings_open: bool,
     pub onboarding_open: bool,
     pub page: Page,
     pub compact: bool,
     pub preview: bool,
     pub installation: pages::installation::State,
-    pub settings: pages::settings::State,
     /// What only the window needs for the screens that moved to `views`.
     pub view: views::ViewState,
-    pub(crate) updates: updates::State,
+    /// The app updater, which the store runs the `app_update` effects on.
+    pub(crate) updater: Entity<AppUpdates>,
     pub onboarding: pages::onboarding::State,
     focus: FocusHandle,
     bounds: Constraints,
@@ -59,39 +60,49 @@ impl Shell {
     ) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus);
-        let demo = updates::preview();
         let preview = pages::preview_enabled();
         let backend: Arc<Runtime> = Arc::default();
         let deps = Deps {
             runtime: Arc::clone(&backend),
+            settings: settings_file::Saver::new(settings_file),
         };
         let (outbox, inbox) = tokio::sync::mpsc::unbounded_channel();
-        let updates = updates::State::new(Arc::clone(&backend), &prefs, &locale, window, cx);
+        let sink: amm_effects::Sink = {
+            let outbox = outbox.clone();
+            Arc::new(move |action| {
+                let _ = outbox.send(action);
+            })
+        };
+        let updater = views::app_update::controller(Arc::clone(&backend), sink, cx);
+        let app = AppState {
+            settings: settings::State {
+                prefs: prefs.clone(),
+                locale: Arc::new(locale),
+                system_locale: system_locale(),
+                saves: 0,
+            },
+            ..AppState::default()
+        };
+        let mut app = app;
+        app.app_update = views::app_update::state(&updater, &prefs, &app.settings.locale, cx);
         let mut shell = Self {
-            updates,
-            prefs,
-            locale,
-            settings_file,
+            updater,
+            locale: Arc::clone(&app.settings.locale),
             io,
             backend,
-            app: AppState::default(),
+            app,
             deps,
             outbox,
             busy: None,
             page: Page::default(),
             compact: false,
             preview,
-            settings_open: demo.as_deref().is_some_and(|p| {
-                p.starts_with("61-")
-                    || matches!(p, "63-check-error" | "63-settings" | "64-settings")
-            }),
             onboarding_open: false,
             focus,
             bounds: Constraints::default(),
             notice: None,
             notice_task: None,
             installation: Default::default(),
-            settings: Default::default(),
             view: Default::default(),
             onboarding: Default::default(),
             launch: Launch::default(),
@@ -113,6 +124,7 @@ impl Shell {
         #[cfg(debug_assertions)]
         views::catalog::preview::init(&mut shell, cx);
         pages::onboarding::initialize(&mut shell, window, cx);
+        views::app_update::start(&mut shell, window, cx);
         cx.spawn_in(window, async move |this, cx| {
             loop {
                 Timer::after(Duration::from_secs(2)).await;
@@ -139,26 +151,17 @@ impl Shell {
     }
 
     pub fn t(&self, key: &str) -> String {
-        self.locale.t(key)
+        self.app.settings.t(key)
     }
 
-    pub fn save_preferences(&mut self, cx: &mut Context<Self>) {
-        self.locale = Locale::new(&self.prefs.language, system_locale().as_deref());
-        self.updates.sync(&self.locale, &self.prefs, cx);
-        if let Err(err) = settings_file::save(&self.prefs, &self.settings_file) {
-            eprintln!("Settings: {err}");
-            self.notify_user("operation.failed", "operation.retry", cx);
-        }
-        cx.notify();
-    }
     pub fn locked(&self) -> bool {
         self.busy.is_some() || self.app.mods.locked()
     }
     /// One gate for page shortcuts and background ZIP queue dispatch.
     pub(crate) fn modal_open(&self) -> bool {
-        self.updates.migration_open
+        self.app.app_update.migration_open
             || self.app.mods.modal()
-            || self.settings_open
+            || self.app.ui.settings_open
             || self.launch.confirm
             || self.installation.modal()
     }
@@ -227,7 +230,7 @@ impl Shell {
         future: impl Future<Output = Result<T, String>> + Send + 'static,
         done: impl FnOnce(&mut Self, Result<T, String>, &mut Context<Self>) + 'static,
     ) -> bool {
-        if self.locked() || self.preview || self.updates.blocking(cx) {
+        if self.locked() || self.preview || views::app_update::holds_window(self) {
             return false;
         }
         self.busy = Some(label);
@@ -303,14 +306,14 @@ impl Shell {
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke.key;
         let m = event.keystroke.modifiers;
-        if self.updates.blocking(cx) || self.updates.migration_open {
+        if views::app_update::holds_window(self) || self.app.app_update.migration_open {
             if key == "escape" {
-                if self.updates.blocking(cx) {
-                    self.updates.defer(cx);
+                let action = if views::app_update::holds_window(self) {
+                    app_update::Action::Defer
                 } else {
-                    self.updates.migration_open = false;
-                    cx.notify();
-                }
+                    app_update::Action::DismissMigration
+                };
+                self.dispatch(Action::AppUpdate(action), cx);
             }
             if !matches!(key.as_str(), "w" | "q") {
                 return;
@@ -325,8 +328,8 @@ impl Shell {
                 views::mods::escape(self, cx);
                 return;
             }
-            if self.settings_open {
-                self.settings_open = false;
+            if self.app.ui.settings_open {
+                self.dispatch(Action::Ui(ui_state::Action::CloseSettings), cx);
             } else if self.launch.confirm
                 || (!self.installation.escape(self.busy.is_some())
                     && !views::mods::escape(self, cx))
@@ -339,10 +342,7 @@ impl Shell {
                 "w" => window.remove_window(),
                 "q" if cfg!(target_os = "macos") => cx.quit(),
                 _ if self.modal_open() => {}
-                "," => {
-                    self.settings_open = true;
-                    cx.notify();
-                }
+                "," => self.dispatch(Action::Ui(ui_state::Action::OpenSettings), cx),
                 _ if !self.onboarding_open => {
                     if let Some((page, ..)) = key
                         .parse::<usize>()
@@ -362,7 +362,7 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.installation_tick(window, cx);
         views::mods::gate::sync(self, cx);
-        updates::sync_busy(self, cx);
+        views::app_update::sync_busy(self, cx);
         let mut root = div()
             .id("root")
             .track_focus(&self.focus)
@@ -382,8 +382,8 @@ impl Render for Shell {
             .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
                 s.enqueue(platform::archives(files.paths().to_vec()), cx)
             }));
-        if self.updates.blocking(cx) {
-            return root.child(updates::blocking(self, window, cx));
+        if views::app_update::holds_window(self) {
+            return root.child(views::app_update::blocking(self, window, cx));
         }
         // Keep a single feedback row. Overlays and onboarding have no workspace slot.
         let mut notice = self.notice.as_ref().map(|(title, message)| {
@@ -414,7 +414,7 @@ impl Render for Shell {
             };
             let status = if notice.is_none() {
                 pages::installation::status_bar(self, cx)
-                    .or_else(|| updates::toast(self, cx))
+                    .or_else(|| views::app_update::toast(self, cx))
                     .map(IntoElement::into_any_element)
                     .or_else(|| views::mods::workspace_status(self, cx))
             } else if self.modal_open() {
@@ -454,7 +454,7 @@ impl Render for Shell {
             );
         }
         if !self.modal_open() && !pages::onboarding::error_open(self) {
-            title = title.children(updates::banner(self, cx));
+            title = title.children(views::app_update::banner(self, cx));
         }
         root = root.child(title);
         if self.launch.popover && self.option_warning() {
@@ -462,16 +462,16 @@ impl Render for Shell {
         }
         if self.app.mods.modal() {
             root = root.children(views::mods::overlay(self, window, cx));
-        } else if self.settings_open {
-            root = root.child(pages::settings::render(self, window, cx));
+        } else if self.app.ui.settings_open {
+            root = root.child(views::settings::render(self, window, cx));
         } else {
             root = root.children(pages::installation::overlay(self, window, cx));
         }
         if let Some(notice) = notice {
             root = root.child(notice.absolute().bottom_0().left_0().right_0());
         }
-        if self.updates.migration_open {
-            root = root.child(updates::migration(self, cx));
+        if self.app.app_update.migration_open {
+            root = root.child(views::app_update::migration(self, cx));
         }
         root
     }

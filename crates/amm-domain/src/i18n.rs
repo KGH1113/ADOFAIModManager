@@ -5,6 +5,13 @@ pub struct Locale {
     lang: String,
     dict: HashMap<String, String>,
 }
+impl std::fmt::Debug for Locale {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Locale")
+            .field("lang", &self.lang)
+            .finish_non_exhaustive()
+    }
+}
 impl Locale {
     /// `system` is the operating system's locale. It is only read when `lang` is `"system"`.
     pub fn new(lang: &str, system: Option<&str>) -> Self {

@@ -15,7 +15,7 @@
 //! adds a task table keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })`
 //! arm to `run` that aborts the entry. A preview scene never reaches `amm_effects::run`.
 use crate::{pages::Page, platform, shell::Shell};
-use amm_domain::{Action, Effect, Env, game, logs, mods};
+use amm_domain::{Action, Effect, Env, game, logs, mods, settings};
 use amm_effects::Sink;
 use gpui::{ClipboardItem, Context, Timer};
 use std::{
@@ -43,6 +43,10 @@ impl Shell {
         let snapshot = self.app.game.revision;
         for effect in amm_domain::update(&mut self.app, action, &env) {
             self.run(effect, cx);
+        }
+        // Pages that have not moved yet read the locale through `Shell::locale`.
+        if !Arc::ptr_eq(&self.locale, &self.app.settings.locale) {
+            self.locale = Arc::clone(&self.app.settings.locale);
         }
         // Pages that have not moved yet read their own copy of the game status.
         if self.app.game.revision != snapshot {
@@ -81,8 +85,7 @@ impl Shell {
             // These need the window or the old `Shell` state. They move with their features.
             Effect::Game(game::Effect::PollRunning) => self.poll_running(cx),
             Effect::Game(game::Effect::RememberGame(path)) => {
-                self.prefs.game_path = Some(path);
-                self.save_preferences(cx);
+                self.dispatch(Action::Settings(settings::Action::RememberGame(path)), cx)
             }
             Effect::Game(game::Effect::RejectGame) => {
                 self.notify_user("error.invalid_game", "onboarding.game.chooseHint", cx)
@@ -118,9 +121,22 @@ impl Shell {
             Effect::Mods(mods::Effect::OpenUrl(url)) => {
                 let _ = platform::open_external(cx, &url);
             }
+            Effect::Settings(settings::Effect::SaveFailed) => {
+                self.notify_user("operation.failed", "operation.retry", cx)
+            }
+            // The welcome guide is still an old page.
+            Effect::Settings(settings::Effect::Replay) => {
+                crate::pages::onboarding::replay(self, cx)
+            }
 
             // A preview scene supplies what the engine and the network would. Nothing else runs.
             _ if self.preview => {}
+
+            // The updater entity lives in GPUI: it runs these and answers through the inbox.
+            Effect::AppUpdate(effect) => {
+                let updater = self.updater.clone();
+                updater.update(cx, |updater, cx| updater.run(effect, cx));
+            }
 
             // Everything else is the outside world: amm-effects runs it on tokio and sends
             // the resulting actions back through the inbox.

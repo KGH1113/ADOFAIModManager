@@ -386,7 +386,7 @@ pub(crate) fn modifiers(
 ) {
     if !s.onboarding_open
         || s.modal_open()
-        || s.updates.blocking(cx)
+        || crate::views::app_update::holds_window(s)
         || s.locked()
         || s.onboarding.keys.selected.is_none()
         || s.app.game.game_running()

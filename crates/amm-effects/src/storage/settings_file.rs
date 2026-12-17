@@ -4,6 +4,7 @@ use amm_domain::settings::{ID, Settings};
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 pub fn path() -> Option<PathBuf> {
@@ -68,10 +69,62 @@ pub fn save(settings: &Settings, path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Writes the settings file for `Effect::Save`. Saves can overlap because each one runs on its
+/// own task, so each carries a sequence number and a write that is older than one already
+/// done is skipped: the file always ends up holding the latest.
+#[derive(Clone, Default)]
+pub struct Saver {
+    path: Arc<PathBuf>,
+    latest: Arc<tokio::sync::Mutex<u64>>,
+}
+
+impl Saver {
+    pub fn new(path: PathBuf) -> Self {
+        Self {
+            path: Arc::new(path),
+            latest: Arc::default(),
+        }
+    }
+
+    pub async fn save(&self, settings: Settings, seq: u64) -> Result<(), String> {
+        let mut latest = self.latest.lock().await;
+        if seq < *latest {
+            return Ok(());
+        }
+        *latest = seq;
+        let path = Arc::clone(&self.path);
+        tokio::task::spawn_blocking(move || save(&settings, &path))
+            .await
+            .map_err(|e| format!("task_failed: {e}"))?
+            .map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use amm_domain::i18n::Locale;
+
+    #[tokio::test]
+    async fn an_old_save_that_arrives_late_does_not_overwrite_a_newer_one() {
+        let d = tempfile::tempdir().unwrap();
+        let path = d.path().join("settings.json");
+        let saver = Saver::new(path.clone());
+        let newer = Settings {
+            auto_update: false,
+            ..Default::default()
+        };
+        saver.save(newer, 2).await.unwrap();
+        // Save 1 was started first but only gets to write now.
+        saver.save(Settings::default(), 1).await.unwrap();
+        assert!(!load(&path).unwrap().auto_update);
+        // The next one in order still goes through.
+        saver.save(Settings::default(), 3).await.unwrap();
+        assert!(load(&path).unwrap().auto_update);
+        // A path that cannot be written is an error for the store to report.
+        let blocked = Saver::new(d.path().join("settings.json/inside/file.json"));
+        assert!(blocked.save(Settings::default(), 1).await.is_err());
+    }
 
     #[test]
     fn preferences_before_first_render() {

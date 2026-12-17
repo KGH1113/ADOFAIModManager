@@ -24,6 +24,7 @@ use crate::{
     ui::{theme::*, *},
 };
 use amm_domain::settings::LANGS;
+use amm_domain::{Action, settings};
 use amm_domain::{
     Platform,
     installation::Installation,
@@ -100,10 +101,9 @@ fn first_run(prefs: &amm_domain::settings::Settings) -> bool {
 }
 pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
     s.onboarding.reduced = reduce_motion();
-    if !s.preview && first_run(&s.prefs) {
+    if !s.preview && first_run(&s.app.settings.prefs) {
         s.onboarding_open = true;
-        s.prefs.welcome_seen = true;
-        s.save_preferences(cx);
+        s.dispatch(Action::Settings(settings::Action::SeeWelcome), cx);
     }
     #[cfg(debug_assertions)]
     if s.preview
@@ -139,7 +139,6 @@ pub fn replay(s: &mut Shell, cx: &mut Context<Shell>) {
             ..State::default()
         };
         s.onboarding_open = true;
-        s.settings_open = false;
         cx.notify()
     }
 }
@@ -151,9 +150,7 @@ fn finish(s: &mut Shell, cx: &mut Context<Shell>) {
     s.onboarding_open = false;
     s.installation.on_manual_continue = None;
     s.onboarding = State::default();
-    s.prefs.completed = true;
-    s.prefs.welcome_seen = true;
-    s.save_preferences(cx);
+    s.dispatch(Action::Settings(settings::Action::CompleteGuide), cx);
     s.navigate(
         if s.installed() {
             Page::Mods
@@ -342,16 +339,19 @@ fn language(s: &Shell, cx: &Context<Shell>) -> impl IntoElement {
                     .gap(u(9.))
                     .cursor_pointer()
                     .hover(|e| e.bg(rgb(ACCENT)))
-                    .child(div().size(u(16.)).when(s.prefs.language == LANGS[i], |e| {
-                        e.child(icon("check", 16., FOREGROUND))
-                    }))
+                    .child(
+                        div()
+                            .size(u(16.))
+                            .when(s.app.settings.prefs.language == LANGS[i], |e| {
+                                e.child(icon("check", 16., FOREGROUND))
+                            }),
+                    )
                     .child(label)
                     .text_size(u(13.))
                     .on_click(cx.listener(move |s, _, _, cx| {
                         cx.stop_propagation();
-                        s.prefs.language = LANGS[i].into();
                         s.onboarding.language = false;
-                        s.save_preferences(cx);
+                        s.dispatch(Action::Settings(settings::Action::ChooseLanguage(i)), cx);
                     }))
             }));
         group = group.child(
@@ -481,7 +481,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
         s.installation.on_manual_continue = None;
         s.onboarding.reduced = reduce_motion();
     }
-    if s.modal_open() || s.updates.blocking(cx) {
+    if s.modal_open() || crate::views::app_update::holds_window(s) {
         s.onboarding.keys.blur();
     }
     let pad = if s.compact { 8. } else { 12. };
