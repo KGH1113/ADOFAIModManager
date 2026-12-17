@@ -1,6 +1,8 @@
 use super::act;
+#[cfg(target_os = "macos")]
+use crate::platform;
 use crate::{
-    PRODUCT, platform,
+    PRODUCT,
     store::Store,
     ui::{theme::*, *},
 };
