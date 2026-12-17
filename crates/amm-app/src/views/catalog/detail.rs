@@ -79,7 +79,7 @@ fn description(s: &Shell, item: &CatalogMod, release: Option<&Version>) -> Div {
 
 fn version_panel(
     s: &Shell,
-    q: &Query<Detail>,
+    q: &catalog::state::Query<Detail>,
     installed: Option<&InstalledMod>,
     w: &mut Window,
     cx: &mut Context<Shell>,
@@ -92,7 +92,7 @@ fn version_panel(
         .gap(u(10.))
         .child(heading(s.t("catalog.versions"), 15.))
         .child(hint("catalog.versionsHint"));
-    let id = s.catalog.browser.version_id.as_deref();
+    let id = s.app.catalog.browser.version_id.as_deref();
     if q.failed {
         panel = panel.child(hint("catalog.versionsError")).child(button(
             "retry-detail",
@@ -101,11 +101,7 @@ fn version_panel(
             None,
             s.t("operation.retry"),
             true,
-            cx.listener(|s, _, _, cx| {
-                if let Some(id) = s.catalog.browser.selected_id.clone() {
-                    load_detail(s, id, true, cx)
-                }
-            }),
+            cx.listener(|s, _, _, cx| dispatch(s, Action::RetryDetail, cx)),
         ));
     } else if let Some(d) = &q.data {
         if let Some(selected) = d.selected(id) {
@@ -136,8 +132,7 @@ fn version_panel(
                 cx,
                 move |i, _, cx| {
                     let _ = weak.update(cx, |s, cx| {
-                        s.catalog.browser.version_id = Some(ids[i].clone());
-                        cx.notify();
+                        dispatch(s, Action::PickVersion(ids[i].clone()), cx)
                     });
                 },
             )
@@ -199,12 +194,12 @@ pub(super) fn render(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let query = &s.catalog.details[&summary.id];
+    let query = &s.app.catalog.details[&summary.id];
     let item = query.data.as_ref().map_or(summary, |d| &d.item);
     let selected = query
         .data
         .as_ref()
-        .and_then(|d| d.selected(s.catalog.browser.version_id.as_deref()));
+        .and_then(|d| d.selected(s.app.catalog.browser.version_id.as_deref()));
     let pad = if s.compact { 20. } else { 28. };
     let gap = if s.compact { 12. } else { 20. };
     let nav = row()
@@ -222,11 +217,10 @@ pub(super) fn render(
             s.t("catalog.back"),
             true,
             cx.listener(|s, _, w, cx| {
-                s.catalog.browser.select(None);
-                if let Some(focus) = &s.catalog.title {
+                dispatch(s, Action::CloseDetail, cx);
+                if let Some(focus) = &s.view.catalog.title {
                     w.focus(focus);
                 }
-                cx.notify();
             }),
         ));
     let header = row()
@@ -243,7 +237,7 @@ pub(super) fn render(
                             heading(item.name.clone(), 26.)
                                 .truncate()
                                 .min_w_0()
-                                .when_some(s.catalog.title.as_ref(), |e, f| e.track_focus(f)),
+                                .when_some(s.view.catalog.title.as_ref(), |e, f| e.track_focus(f)),
                         )
                         .when(item.pinned, |e| e.child(pinned(s))),
                 )

@@ -1,7 +1,5 @@
 use super::*;
 
-use crate::pages::mods as imports;
-
 /// Mods owns downloads and tokens, including inspection and confirmation.
 fn active_id(s: &Shell) -> Option<&str> {
     #[cfg(debug_assertions)]
@@ -12,23 +10,20 @@ fn active_id(s: &Shell) -> Option<&str> {
 }
 
 fn cancel(s: &mut Shell, cx: &mut Context<Shell>) {
-    #[cfg(debug_assertions)]
-    if s.preview {
-        s.busy = None;
-        cx.notify();
-        return;
-    }
-    imports::cancel_download(s, cx);
+    s.dispatch(
+        amm_domain::Action::Mods(mods::action::Action::CancelDownload),
+        cx,
+    );
 }
 
 pub(super) fn progress(s: &Shell, cx: &Context<Shell>) -> Option<Div> {
     let id = active_id(s)?;
     let name = s
+        .app
         .catalog
-        .list
-        .data
-        .as_ref()
-        .and_then(|items| items.iter().find(|m| m.id == id))
+        .items()
+        .iter()
+        .find(|m| m.id == id)
         .map_or(id, |m| &m.name);
     Some(
         row()
@@ -93,7 +88,16 @@ pub(super) fn button_for(
         None,
         "",
         enabled,
-        cx.listener(move |s, _, _, cx| imports::from_catalog(s, &item, cx)),
+        cx.listener(move |s, _, _, cx| {
+            s.dispatch(
+                amm_domain::Action::Mods(mods::action::Action::DownloadFromCatalog {
+                    slug: item.id.clone(),
+                    version: item.version.clone(),
+                    url: item.url.clone(),
+                }),
+                cx,
+            )
+        }),
     )
     .when(card.is_some(), |e| {
         e.min_w_0().flex_1().px(u(4.)).gap(u(5.)).text_size(u(11.))

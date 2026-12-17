@@ -14,10 +14,10 @@ pub(super) struct Input {
 }
 
 pub(super) fn setup(s: &mut Shell, cx: &mut Context<Shell>) {
-    if s.catalog.search.is_some() {
+    if s.view.catalog.search.is_some() {
         return;
     }
-    let value = s.catalog.browser.filter().search.clone();
+    let value = s.app.catalog.browser.filter().search.clone();
     let input = cx.new(|cx| Input {
         focus: cx.focus_handle(),
         anchor: value.len(),
@@ -27,20 +27,16 @@ pub(super) fn setup(s: &mut Shell, cx: &mut Context<Shell>) {
         layout: None,
     });
     cx.observe(&input, |s, input, cx| {
-        let value = &input.read(cx).value;
-        if *value != s.catalog.browser.filter().search {
-            let mut filter = s.catalog.browser.filter().clone();
-            filter.search = value.clone();
-            s.catalog.browser.set_filter(filter);
-            s.catalog.scroll.set_offset(Point::default());
-            cx.notify()
+        let value = input.read(cx).value.clone();
+        if value != s.app.catalog.browser.filter().search {
+            dispatch(s, Action::Search(value), cx);
         }
     })
     .detach();
-    s.catalog.search = Some(input);
+    s.view.catalog.search = Some(input);
 }
 pub(super) fn clear(s: &Shell, cx: &mut App) {
-    if let Some(input) = &s.catalog.search {
+    if let Some(input) = &s.view.catalog.search {
         input.update(cx, |i, cx| {
             i.select_all();
             i.replace(None, "", cx);
@@ -242,7 +238,7 @@ impl EntityInputHandler for Input {
 }
 
 pub(super) fn render(s: &Shell, w: &Window, cx: &Context<Shell>) -> Stateful<Div> {
-    let input = s.catalog.search.clone().unwrap();
+    let input = s.view.catalog.search.clone().unwrap();
     let focus = input.read(cx).focus.clone();
     let focused = focus.is_focused(w);
     let click = input.clone();
@@ -330,7 +326,7 @@ pub(super) fn render(s: &Shell, w: &Window, cx: &Context<Shell>) -> Stateful<Div
             key.update(cx, |i, cx| i.key(event, w, cx));
             w.refresh();
         })
-        .when(!s.catalog.browser.filter().search.is_empty(), |e| {
+        .when(!s.app.catalog.browser.filter().search.is_empty(), |e| {
             e.child(
                 icon_button(
                     "clear-search",

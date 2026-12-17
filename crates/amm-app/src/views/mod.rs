@@ -3,9 +3,11 @@
 //!
 //! `ViewState` holds what only the window needs: scroll handles, focus, hover. Nothing here
 //! is decided by rules or saved.
+pub mod catalog;
 pub mod logs;
 
 #[derive(Default)]
 pub struct ViewState {
+    pub catalog: catalog::ViewState,
     pub logs: logs::ViewState,
 }

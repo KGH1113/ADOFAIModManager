@@ -1,6 +1,7 @@
 //! TUF 카탈로그 변환, 검색, 상세 버전 선택.
 // `Action`/`State` already name older types here, so the new ones are reached through their modules.
 pub mod action;
+pub mod artwork;
 pub mod effect;
 pub mod schema;
 pub mod state;
@@ -165,7 +166,7 @@ pub struct Version {
     pub source: String,
     pub project_url: Option<String>,
 }
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Detail {
     pub item: CatalogMod,
     pub latest_version: String,
@@ -355,7 +356,7 @@ impl Locale {
     }
 }
 /// 상세 화면으로 이동하는 동안 검색 조건과 목록 크기를 유지한다.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Browser {
     filter: Filter,
     extra: usize,

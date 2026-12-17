@@ -385,3 +385,512 @@ fn applies_host_collation_case_folding_and_date_parser() {
         .unwrap();
     assert_eq!(d.versions[0].released_at, 111);
 }
+
+/// The catalog feature through `amm_domain::update`, the way the app runs it.
+mod scenarios {
+    use amm_domain::{
+        Action, AppState, Effect, Env, Platform,
+        catalog::{
+            self, Sort,
+            action::Action as Catalog,
+            effect::Effect as Fetch,
+            state::{Artwork, Query},
+        },
+        mods, update,
+    };
+    use serde_json::json;
+    use std::sync::Arc;
+
+    const T0: u64 = 1_000_000;
+    const ART: &str = "https://api.tuforums.com/cdn/images/mod_icon/a/original";
+
+    fn env(now_ms: u64) -> Env {
+        Env {
+            now_ms,
+            platform: Platform::Macos,
+            preview: false,
+        }
+    }
+
+    fn catalog(app: &mut AppState, now_ms: u64, action: Catalog) -> Vec<Fetch> {
+        update(app, Action::Catalog(action), &env(now_ms))
+            .into_iter()
+            .filter_map(|e| match e {
+                Effect::Catalog(e) => Some(e),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn entries(count: usize) -> Vec<catalog::CatalogMod> {
+        let list = (0..count)
+            .map(|i| {
+                json!({"id":i+1,"slug":format!("mod-{i}"),"name":format!("Mod {i}"),
+                    "sourceUploadedAt":format!("2026-01-{:02}", 28 - i % 28),
+                    "imageUrl": (i < 2).then(|| format!("{ART}{i}"))})
+            })
+            .collect::<Vec<_>>();
+        catalog::parse_list(json!(list)).unwrap()
+    }
+
+    fn fetch_list(effects: &[Fetch]) -> Option<(u32, u8)> {
+        effects.iter().find_map(|e| match e {
+            Fetch::FetchList { request, retries } => Some((*request, *retries)),
+            _ => None,
+        })
+    }
+
+    fn fetched_urls(effects: &[Fetch]) -> Vec<&str> {
+        effects
+            .iter()
+            .filter_map(|e| match e {
+                Fetch::FetchArtwork { url } => Some(url.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The page is open and a list of `count` mods has arrived.
+    fn loaded(count: usize) -> AppState {
+        let mut app = AppState::default();
+        let (request, _) = fetch_list(&catalog(&mut app, T0, Catalog::Open)).unwrap();
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request,
+                result: Ok(entries(count)),
+            },
+        );
+        app
+    }
+
+    #[test]
+    fn refresh_retains_the_last_good_list_until_a_new_response_arrives() {
+        let mut list = Query::default();
+        assert!(list.stale(T0));
+        list.finish(Ok("first"), T0);
+        assert!(!list.stale(T0));
+        assert!(list.stale(T0 + catalog::QUERY.stale_ms));
+        list.finish(Err("offline".into()), T0 + catalog::QUERY.stale_ms);
+        assert!(list.failed && list.stale(T0 + catalog::QUERY.stale_ms));
+        assert_eq!(list.data, Some("first"));
+        list.finish(Ok("second"), T0 + catalog::QUERY.stale_ms);
+        assert!(!list.failed && !list.stale(T0 + catalog::QUERY.stale_ms));
+        assert_eq!(list.data, Some("second"));
+        list.loading = Some(1);
+        assert!(!list.stale(u64::MAX), "a read on its way is not stale");
+    }
+
+    #[test]
+    fn restricts_artwork_origin() {
+        assert!(catalog::artwork::allowed(
+            "https://api.tuforums.com/cdn/images/mod_icon/id/original"
+        ));
+        for raw in [
+            "https://api.tuforums.com.example.org/img",
+            "https://user@api.tuforums.com/img",
+            "http://api.tuforums.com/img",
+            "https://api.tuforums.com:9000/",
+            "not a url",
+        ] {
+            assert!(!catalog::artwork::allowed(raw), "{raw}");
+        }
+    }
+
+    #[test]
+    fn opening_the_page_reads_the_list_once_and_a_fresh_list_is_kept() {
+        let mut app = AppState::default();
+        let effects = catalog(&mut app, T0, Catalog::Open);
+        assert_eq!(fetch_list(&effects), Some((1, catalog::QUERY.retries)));
+        assert_eq!(app.catalog.list.loading, Some(1));
+        // Coming back while the read is on its way asks for nothing.
+        assert!(fetch_list(&catalog(&mut app, T0, Catalog::Open)).is_none());
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request: 1,
+                result: Ok(entries(3)),
+            },
+        );
+        assert_eq!(app.catalog.items().len(), 3);
+        assert!(!app.catalog.list.failed);
+        // Within five minutes the list is reused; after that it is read again.
+        catalog(&mut app, T0, Catalog::Close);
+        assert!(fetch_list(&catalog(&mut app, T0 + 1000, Catalog::Open)).is_none());
+        catalog(&mut app, T0, Catalog::Close);
+        let later = T0 + catalog::QUERY.stale_ms;
+        assert!(fetch_list(&catalog(&mut app, later, Catalog::Open)).is_some());
+    }
+
+    #[test]
+    fn a_failed_list_keeps_the_old_one_and_can_be_read_again() {
+        let mut app = loaded(3);
+        let (request, _) = fetch_list(&catalog(&mut app, T0, Catalog::Refresh)).unwrap();
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request,
+                result: Err("offline".into()),
+            },
+        );
+        assert!(app.catalog.list.failed);
+        assert_eq!(app.catalog.items().len(), 3);
+        assert!(fetch_list(&catalog(&mut app, T0, Catalog::Refresh)).is_some());
+        assert!(!app.catalog.list.failed, "reading again clears the error");
+    }
+
+    #[test]
+    fn a_list_that_nobody_waits_for_is_dropped() {
+        let mut app = AppState::default();
+        catalog(&mut app, T0, Catalog::Open);
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request: 99,
+                result: Ok(entries(3)),
+            },
+        );
+        assert!(app.catalog.list.data.is_none());
+        assert_eq!(app.catalog.list.loading, Some(1));
+    }
+
+    #[test]
+    fn a_new_list_is_handed_to_mods_for_their_update_badges() {
+        let mut app = AppState::default();
+        catalog(&mut app, T0, Catalog::Open);
+        let items = entries(2);
+        let effects = update(
+            &mut app,
+            Action::Catalog(Catalog::ListLoaded {
+                request: 1,
+                result: Ok(items.clone()),
+            }),
+            &env(T0),
+        );
+        let handed: Vec<_> = effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Mods(mods::effect::Effect::SetCatalog(list)) => Some(list),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(handed, [&items]);
+        // An outdated list reaches nobody.
+        let effects = update(
+            &mut app,
+            Action::Catalog(Catalog::ListLoaded {
+                request: 7,
+                result: Ok(entries(5)),
+            }),
+            &env(T0),
+        );
+        assert!(effects.iter().all(|e| !matches!(e, Effect::Mods(_))));
+    }
+
+    #[test]
+    fn filters_go_back_to_the_first_cards_and_the_top() {
+        let mut app = loaded(40);
+        let top = app.catalog.scroll_epoch;
+        catalog(&mut app, T0, Catalog::ShowMore);
+        assert_eq!(app.catalog.browser.limit(), 36);
+        catalog(&mut app, T0, Catalog::Search("mod 3".into()));
+        assert_eq!(app.catalog.browser.limit(), 18);
+        assert_eq!(app.catalog.scroll_epoch, top + 1);
+        // The same text again changes nothing.
+        catalog(&mut app, T0, Catalog::Search("mod 3".into()));
+        assert_eq!(app.catalog.scroll_epoch, top + 1);
+        catalog(&mut app, T0, Catalog::SortBy(Sort::Name));
+        catalog(&mut app, T0, Catalog::FilterTag(None));
+        assert_eq!(app.catalog.scroll_epoch, top + 3);
+        catalog(&mut app, T0, Catalog::ClearFilters);
+        let filter = app.catalog.browser.filter();
+        assert!(filter.search.is_empty() && filter.sort == Sort::Name);
+        assert_eq!(app.catalog.scroll_epoch, top + 4);
+    }
+
+    #[test]
+    fn more_cards_are_shown_only_while_there_are_more() {
+        let mut app = loaded(20);
+        catalog(&mut app, T0, Catalog::ShowMore);
+        assert_eq!(app.catalog.browser.limit(), 36);
+        catalog(&mut app, T0, Catalog::ShowMore);
+        assert_eq!(app.catalog.browser.limit(), 36, "all 20 are shown");
+        // Refreshing starts with the first cards again.
+        catalog(&mut app, T0, Catalog::Refresh);
+        assert_eq!(app.catalog.browser.limit(), 18);
+    }
+
+    #[test]
+    fn a_detail_is_read_once_and_forced_again_by_retry() {
+        let mut app = loaded(3);
+        let effects = catalog(&mut app, T0, Catalog::OpenDetail("mod-1".into()));
+        let Some(Fetch::FetchDetail { slug, request, .. }) = effects.first().cloned() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(slug, "mod-1");
+        assert_eq!(app.catalog.browser.selected_id.as_deref(), Some("mod-1"));
+        let detail = catalog::parse_detail(
+            "mod-1",
+            json!({"mod":{"id":2,"slug":"mod-1","name":"Mod 1","version":"1.0",
+                "versions":[{"id":1,"version":"1.0"},{"id":2,"version":"0.9"}]}}),
+        )
+        .unwrap();
+        catalog(
+            &mut app,
+            T0,
+            Catalog::DetailLoaded {
+                slug: slug.clone(),
+                request,
+                result: Ok(Box::new(detail)),
+            },
+        );
+        let query = &app.catalog.details["mod-1"];
+        assert!(query.data.is_some() && !query.failed && query.loading.is_none());
+        // Fresh: opening it again asks for nothing. Retry reads it again.
+        assert!(catalog(&mut app, T0, Catalog::OpenDetail("mod-1".into())).is_empty());
+        assert_eq!(catalog(&mut app, T0, Catalog::RetryDetail).len(), 1);
+        catalog(&mut app, T0, Catalog::PickVersion("2".into()));
+        assert_eq!(app.catalog.browser.version_id.as_deref(), Some("2"));
+        // Another mod forgets the chosen version.
+        catalog(&mut app, T0, Catalog::OpenDetail("mod-2".into()));
+        assert!(app.catalog.browser.version_id.is_none());
+    }
+
+    #[test]
+    fn a_failed_detail_keeps_the_page_and_a_late_answer_is_dropped() {
+        let mut app = loaded(3);
+        catalog(&mut app, T0, Catalog::OpenDetail("mod-0".into()));
+        let request = app.catalog.details["mod-0"].loading.unwrap();
+        catalog(
+            &mut app,
+            T0,
+            Catalog::DetailLoaded {
+                slug: "mod-0".into(),
+                request,
+                result: Err("offline".into()),
+            },
+        );
+        assert!(app.catalog.details["mod-0"].failed);
+        let retry = catalog(&mut app, T0, Catalog::RetryDetail);
+        assert_eq!(retry.len(), 1);
+        assert!(!app.catalog.details["mod-0"].failed);
+        // The first request's answer comes late, after retry asked again.
+        catalog(
+            &mut app,
+            T0,
+            Catalog::DetailLoaded {
+                slug: "mod-0".into(),
+                request,
+                result: Err("late".into()),
+            },
+        );
+        assert!(!app.catalog.details["mod-0"].failed);
+        assert!(app.catalog.details["mod-0"].loading.is_some());
+    }
+
+    #[test]
+    fn a_new_list_drops_what_it_no_longer_has() {
+        let mut app = loaded(3);
+        catalog(&mut app, T0, Catalog::OpenDetail("mod-2".into()));
+        assert!(app.catalog.details.contains_key("mod-2"));
+        let (request, _) = fetch_list(&catalog(&mut app, T0, Catalog::Refresh)).unwrap();
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request,
+                result: Ok(entries(2)),
+            },
+        );
+        assert!(!app.catalog.details.contains_key("mod-2"));
+        assert!(
+            app.catalog.browser.selected_id.is_none(),
+            "back on the list"
+        );
+    }
+
+    #[test]
+    fn pictures_are_asked_for_once_and_only_while_the_page_is_open() {
+        let mut app = AppState::default();
+        let (request, _) = fetch_list(&catalog(&mut app, T0, Catalog::Open)).unwrap();
+        // The page is closed again before the list arrives.
+        catalog(&mut app, T0, Catalog::Close);
+        let effects = catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request,
+                result: Ok(entries(3)),
+            },
+        );
+        assert!(fetched_urls(&effects).is_empty() && app.catalog.images.is_empty());
+        let effects = catalog(&mut app, T0, Catalog::Open);
+        assert_eq!(
+            fetched_urls(&effects),
+            [format!("{ART}0"), format!("{ART}1")]
+        );
+        // Nothing asks twice.
+        assert!(fetched_urls(&catalog(&mut app, T0, Catalog::ShowMore)).is_empty());
+        // A card from the first batch only: the others' pictures are not asked for.
+        assert!(matches!(
+            app.catalog.images[&format!("{ART}0")],
+            Artwork::Loading
+        ));
+    }
+
+    #[test]
+    fn a_picture_goes_from_loading_to_bytes_to_shown_or_failed() {
+        let mut app = loaded(3);
+        let (a, b) = (format!("{ART}0"), format!("{ART}1"));
+        let bytes: Arc<[u8]> = Arc::from(vec![1u8, 2, 3]);
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkLoaded {
+                url: a.clone(),
+                result: Ok(bytes),
+            },
+        );
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkLoaded {
+                url: b.clone(),
+                result: Err("offline".into()),
+            },
+        );
+        assert!(matches!(app.catalog.images[&a], Artwork::Fetched(_)));
+        assert!(matches!(app.catalog.images[&b], Artwork::Failed));
+        // The view could not decode a picture it was given: it is Failed, not asked for again.
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkDecoded {
+                url: a.clone(),
+                ok: false,
+            },
+        );
+        assert!(matches!(app.catalog.images[&a], Artwork::Failed));
+        // A picture nobody asked for is ignored.
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkLoaded {
+                url: "https://api.tuforums.com/other".into(),
+                result: Ok(Arc::from(vec![0u8])),
+            },
+        );
+        assert!(
+            !app.catalog
+                .images
+                .contains_key("https://api.tuforums.com/other")
+        );
+    }
+
+    #[test]
+    fn failed_pictures_are_asked_for_again_only_after_the_list_is_read_again() {
+        let mut app = loaded(3);
+        let a = format!("{ART}0");
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkLoaded {
+                url: a.clone(),
+                result: Err("offline".into()),
+            },
+        );
+        assert!(fetched_urls(&catalog(&mut app, T0, Catalog::ShowMore)).is_empty());
+        let (request, _) = fetch_list(&catalog(&mut app, T0, Catalog::Refresh)).unwrap();
+        let effects = catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request,
+                result: Ok(entries(3)),
+            },
+        );
+        assert_eq!(fetched_urls(&effects), [a.as_str()]);
+    }
+
+    #[test]
+    fn only_the_https_artwork_of_the_tuf_host_is_fetched() {
+        let mut app = AppState::default();
+        catalog(&mut app, T0, Catalog::Open);
+        let list = catalog::parse_list(json!([
+            {"id":1,"slug":"a","name":"A","imageUrl":"https://example.com/a.png"},
+            {"id":2,"slug":"b","name":"B","imageUrl":"https://api.tuforums.com/b.png"}
+        ]))
+        .unwrap();
+        let effects = catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request: 1,
+                result: Ok(list),
+            },
+        );
+        assert_eq!(fetched_urls(&effects), ["https://api.tuforums.com/b.png"]);
+    }
+
+    #[test]
+    fn the_opened_mods_picture_comes_from_its_detail() {
+        let mut app = loaded(3);
+        catalog(&mut app, T0, Catalog::OpenDetail("mod-2".into()));
+        let request = app.catalog.details["mod-2"].loading.unwrap();
+        let detail = catalog::parse_detail(
+            "mod-2",
+            json!({"mod":{"id":3,"slug":"mod-2","name":"Mod 2","version":"1.0",
+                "imageUrl":"https://api.tuforums.com/detail.png"}}),
+        )
+        .unwrap();
+        let effects = catalog(
+            &mut app,
+            T0,
+            Catalog::DetailLoaded {
+                slug: "mod-2".into(),
+                request,
+                result: Ok(Box::new(detail)),
+            },
+        );
+        assert_eq!(
+            fetched_urls(&effects),
+            ["https://api.tuforums.com/detail.png"]
+        );
+    }
+
+    #[test]
+    fn a_release_to_download_is_the_item_at_the_chosen_version() {
+        let mut app = loaded(2);
+        let url = catalog::download_url("mod-1", Some("0.9"));
+        let release = app.catalog.release("mod-1", "0.9", &url).unwrap();
+        assert_eq!(
+            (
+                release.id.as_str(),
+                release.version.as_str(),
+                release.url.as_str()
+            ),
+            ("mod-1", "0.9", url.as_str())
+        );
+        assert!(app.catalog.release("missing", "1", "u").is_none());
+        // Mods is asked through its own action; the catalog does not touch its state.
+        let effects = update(
+            &mut app,
+            Action::Mods(mods::action::Action::DownloadFromCatalog {
+                slug: "mod-1".into(),
+                version: "0.9".into(),
+                url,
+            }),
+            &env(T0),
+        );
+        assert!(matches!(
+            effects.as_slice(),
+            [Effect::Mods(
+                mods::effect::Effect::DownloadFromCatalog { .. }
+            )]
+        ));
+    }
+}

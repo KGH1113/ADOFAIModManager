@@ -10,7 +10,7 @@ const SORTS: [(Sort, &str); 5] = [
 ];
 
 fn toolbar(s: &Shell, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Shell>) -> Div {
-    let filter = s.catalog.browser.filter();
+    let filter = s.app.catalog.browser.filter();
     let idx = SORTS
         .iter()
         .position(|(k, _)| *k == filter.sort)
@@ -24,13 +24,7 @@ fn toolbar(s: &Shell, items: &[CatalogMod], w: &mut Window, cx: &mut Context<She
         w,
         cx,
         move |idx, _, cx| {
-            let _ = weak.update(cx, |s, cx| {
-                let mut f = s.catalog.browser.filter().clone();
-                f.sort = SORTS[idx].0;
-                s.catalog.browser.set_filter(f);
-                s.catalog.scroll.set_offset(Point::default());
-                cx.notify()
-            });
+            let _ = weak.update(cx, |s, cx| dispatch(s, Action::SortBy(SORTS[idx].0), cx));
         },
     )
     .into_any_element();
@@ -53,13 +47,7 @@ fn toolbar(s: &Shell, items: &[CatalogMod], w: &mut Window, cx: &mut Context<She
         w,
         cx,
         move |idx, _, cx| {
-            let _ = weak.update(cx, |s, cx| {
-                let mut f = s.catalog.browser.filter().clone();
-                f.tag = ids[idx];
-                s.catalog.browser.set_filter(f);
-                s.catalog.scroll.set_offset(Point::default());
-                cx.notify()
-            });
+            let _ = weak.update(cx, |s, cx| dispatch(s, Action::FilterTag(ids[idx]), cx));
         },
     )
     .into_any_element();
@@ -100,10 +88,11 @@ fn card_view(
     let title = div()
         .id("title")
         .when_some(
-            s.catalog
+            s.view
+                .catalog
                 .title
                 .as_ref()
-                .filter(|_| s.catalog.return_id.as_ref() == Some(&m.id)),
+                .filter(|_| s.view.catalog.return_id.as_ref() == Some(&m.id)),
             |e, focus| e.track_focus(focus),
         )
         .cursor_pointer()
@@ -116,7 +105,7 @@ fn card_view(
         .max_h(u(40.))
         .child(m.name.clone())
         .tooltip(tooltip(m.name.clone()))
-        .on_click(cx.listener(move |s, _, w, cx| select_mod(s, title_id.clone(), w, cx)));
+        .on_click(cx.listener(move |s, _, w, cx| open_detail(s, title_id.clone(), w, cx)));
     let title = column()
         .min_w_0()
         .items_start()
@@ -153,6 +142,7 @@ fn card_view(
             .child(likes)
     };
     let summary = s
+        .view
         .catalog
         .summaries
         .get(&m.id)
@@ -177,7 +167,7 @@ fn card_view(
             s.t("operation.details")
         },
         true,
-        cx.listener(move |s, _, w, cx| select_mod(s, id.clone(), w, cx)),
+        cx.listener(move |s, _, w, cx| open_detail(s, id.clone(), w, cx)),
     )
     .px(u(9.))
     .gap(u(4.))
@@ -237,8 +227,8 @@ pub(super) fn render(
     w: &mut Window,
     cx: &mut Context<Shell>,
 ) -> AnyElement {
-    let state = &s.catalog;
-    let items = state.list.data.as_deref().unwrap_or_default();
+    let state = &s.app.catalog;
+    let items = state.items();
     let visible = state.browser.filter().items(items);
     let total = visible.len();
     let header = page_header(
@@ -253,8 +243,8 @@ pub(super) fn render(
         ButtonSize::Small,
         Some("refresh"),
         s.t("목록 새로 고침"),
-        state.list.task.is_none(),
-        cx.listener(|s, _, _, cx| refresh(s, cx)),
+        state.list.loading.is_none(),
+        cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
     ));
     let mut body = column()
         .px(u(28.))
@@ -277,10 +267,8 @@ pub(super) fn render(
                             .text_color(rgb(BRAND_TEXT))
                             .child(s.t("catalog.clearFilters"))
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.catalog.browser.clear_filters();
+                                dispatch(s, Action::ClearFilters, cx);
                                 search::clear(s, cx);
-                                s.catalog.scroll.set_offset(Point::default());
-                                cx.notify()
                             })),
                     )
                 }),
@@ -314,7 +302,7 @@ pub(super) fn render(
                         None,
                         s.t("operation.retry"),
                         true,
-                        cx.listener(|s, _, _, cx| refresh(s, cx)),
+                        cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
                     ))
                 }),
         )
@@ -338,16 +326,15 @@ pub(super) fn render(
         )
     };
     let scroll = scroll_area("catalog-list")
-        .track_scroll(&state.scroll)
+        .track_scroll(&s.view.catalog.scroll)
         .flex_1()
         .child(body)
         .when(total > state.browser.limit(), |e| {
             e.on_scroll_wheel(cx.listener(move |_, _, w, cx| {
                 cx.on_next_frame(w, move |s, _, cx| {
-                    let h = &s.catalog.scroll;
+                    let h = &s.view.catalog.scroll;
                     if h.max_offset().height + h.offset().y <= px(400.) {
-                        s.catalog.browser.reveal_more(total);
-                        cx.notify();
+                        dispatch(s, Action::ShowMore, cx);
                     }
                 });
             }))

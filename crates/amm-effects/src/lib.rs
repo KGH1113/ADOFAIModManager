@@ -1,12 +1,14 @@
 pub mod engine;
+pub mod github;
 pub mod net;
 pub mod os;
 pub mod route;
 pub mod storage;
+pub mod tuf_api;
 pub mod updater;
 
 use engine::{Action, EngineRequest};
-use net::downloads::{self, Downloads};
+use net::download::Downloads;
 use std::sync::Arc;
 use tokio::sync::{OwnedRwLockWriteGuard, RwLock};
 use tokio_util::sync::CancellationToken;
@@ -100,7 +102,7 @@ pub async fn download_mod(
     let _registration = Pending(&state.downloads, &request_id);
     let result = tokio::select! {
         _ = cancellation.cancelled() => Err("cancelled".to_string()),
-        result = downloads::download(&url) => result,
+        result = tuf_api::download(&url) => result,
     };
     let path = result?;
     let token = uuid::Uuid::new_v4().to_string();

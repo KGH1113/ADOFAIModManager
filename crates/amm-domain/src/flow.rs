@@ -25,5 +25,29 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
         });
     }
 
+    effects.extend(catalog(state, action, env));
+
     effects
+}
+
+// ── catalog ──
+
+/// Catalog(ListLoaded): hand the new list to Mods, which compares installed versions against it.
+fn catalog(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
+    use crate::{catalog::action::Action as CatalogAction, mods};
+    let Action::Catalog(CatalogAction::ListLoaded {
+        result: Ok(items), ..
+    }) = action
+    else {
+        return vec![];
+    };
+    // A list that update threw away as outdated is not the one Mods should see.
+    if state.catalog.list.data.as_ref() != Some(items) {
+        return vec![];
+    }
+    let set = mods::action::Action::SetCatalog(items.clone());
+    mods::update::update(&mut state.mods, set, env)
+        .into_iter()
+        .map(Effect::Mods)
+        .collect()
 }
