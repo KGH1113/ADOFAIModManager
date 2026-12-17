@@ -133,7 +133,7 @@ pub(crate) fn initialize(s: &mut Shell, window: &mut Window, cx: &mut Context<Sh
 
 pub fn replay(s: &mut Shell, cx: &mut Context<Shell>) {
     if !s.locked() {
-        s.installation.on_manual_continue = None;
+        s.view.game.on_manual_continue = None;
         s.onboarding = State {
             reduced: reduce_motion(),
             ..State::default()
@@ -148,7 +148,7 @@ fn finish(s: &mut Shell, cx: &mut Context<Shell>) {
         return;
     }
     s.onboarding_open = false;
-    s.installation.on_manual_continue = None;
+    s.view.game.on_manual_continue = None;
     s.onboarding = State::default();
     s.dispatch(Action::Settings(settings::Action::CompleteGuide), cx);
     s.navigate(
@@ -176,7 +176,7 @@ fn platform(_shell: &Shell) -> Platform {
 }
 
 fn game(s: &Shell) -> Installation {
-    s.installation.manager.game.clone().unwrap_or_else(|| {
+    s.app.game.installation.clone().unwrap_or_else(|| {
         amm_domain::engine::parse(serde_json::json!({"ok":false,"detected":false}))
             .expect("empty installation")
             .into()
@@ -210,7 +210,7 @@ fn send(s: &mut Shell, event: Event, cx: &mut Context<Shell>) {
         at: Instant::now(),
     }));
     state.flow = new;
-    s.installation.on_manual_continue = if new.step == Step::Installation {
+    s.view.game.on_manual_continue = if new.step == Step::Installation {
         Some(continue_installation)
     } else {
         None
@@ -478,7 +478,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
     // Settings reopens the guide by replacing its state with Default.
     // A manual installation callback from the prior visit must not survive.
     if step == Step::Welcome {
-        s.installation.on_manual_continue = None;
+        s.view.game.on_manual_continue = None;
         s.onboarding.reduced = reduce_motion();
     }
     if s.modal_open() || crate::views::app_update::holds_window(s) {

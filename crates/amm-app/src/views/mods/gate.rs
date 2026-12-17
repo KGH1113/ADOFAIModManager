@@ -11,10 +11,7 @@ use amm_domain::mods::state::{Game, Gate};
 pub(crate) fn sync(s: &mut Shell, cx: &mut Context<Shell>) {
     let gate = Gate {
         busy: s.busy.is_some() || super::super::app_update::holds_window(s),
-        modal: s.app.app_update.migration_open
-            || s.app.ui.settings_open
-            || s.launch.confirm
-            || s.installation.modal(),
+        modal: s.app.app_update.migration_open || s.app.ui.settings_open || s.app.game.modal(),
         launching: s.launch_pending(),
         onboarding: s.onboarding_open,
     };

@@ -48,7 +48,7 @@ impl Operations {
     }
 }
 /// UI가 처리할 캐시 갱신 요청. 여러 변경은 한 번에 처리할 수 있다.
-#[derive(Default, Debug, PartialEq, Eq)]
+#[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct Changes {
     pub cancel_status: bool,
     pub reload_status: bool,

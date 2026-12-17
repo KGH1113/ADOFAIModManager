@@ -61,6 +61,22 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
         effects.push(Effect::OpenUrl(app_update::state::DOWNLOAD_PAGE.into()));
     }
 
+    // ── game ──
+
+    // Any action: a timer the game asked for (a notice's, the "done" toast's) is scheduled here,
+    // because a feature's effects cannot name the top-level `Action`.
+    for (delay_ms, timer) in state.game.take_timers() {
+        effects.push(Effect::After {
+            delay_ms,
+            then: Box::new(Action::Game(timer)),
+        });
+    }
+
+    // wave D: a UMM job (install, update, repair, remove, restore) that finished replaces the game
+    // status itself; the mod list and the log follow from it today (the mods page reads the new
+    // snapshot, the log rule above catches a new game). When mods and logs have a refresh action,
+    // the rule "Game::UmmFinished / ChangeFinished ⇒ refresh them" belongs here.
+
     effects.extend(catalog(state, action, env));
     effects.extend(mods(state, action, env));
 

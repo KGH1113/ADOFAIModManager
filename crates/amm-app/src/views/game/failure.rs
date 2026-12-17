@@ -1,23 +1,18 @@
-use super::{
-    dialogs::*,
-    flow::{Answer, can_elevate},
-};
+use super::{answer, dialogs::*, dispatch};
 use crate::{
     pages::Page,
-    platform,
     shell::Shell,
     ui::{theme::*, *},
 };
 use amm_domain::{
     Platform,
-    installation::{
-        Code, Failure,
-        failure::{Action, FileState, short_version},
-        umm::Kind,
+    game::{
+        self,
+        failure::{Action, Code, Failure, FileState, short_version},
+        umm::{Answer, Kind, can_elevate},
     },
 };
 use gpui::{prelude::*, *};
-use std::path::Path;
 
 const DOWNLOAD: &str = "https://github.com/KGH1113/ADOFAIModManager/releases/latest";
 const ISSUES: &str = "https://github.com/KGH1113/ADOFAIModManager/issues/new";
@@ -31,10 +26,7 @@ pub(super) fn eyebrow(kind: Kind, toast: bool) -> &'static str {
     }
 }
 fn context(s: &Shell, key: &str, values: &[(&str, &str)]) -> String {
-    if matches!(
-        s.installation.manager.update.kind,
-        Kind::Install | Kind::Repair
-    ) {
+    if matches!(s.app.game.umm.kind, Kind::Install | Kind::Repair) {
         let install = format!("{key}_install");
         if s.locale.has(&install) {
             return s.locale.format(&install, values);
@@ -62,7 +54,7 @@ fn code_name(code: Code) -> &'static str {
     }
 }
 fn report_rows(s: &Shell, f: &Failure) -> Vec<(String, String)> {
-    let game = s.installation.manager.game.as_ref();
+    let game = s.app.game.installation.as_ref();
     let version = |v: Option<&str>| {
         let v = short_version(v);
         if v.is_empty() {
@@ -80,7 +72,7 @@ fn report_rows(s: &Shell, f: &Failure) -> Vec<(String, String)> {
     if let Some(path) = &f.path {
         rows.push((s.t("umm.failure.detail.file"), path.clone()));
     }
-    let platform = match s.installation.platform() {
+    let platform = match s.platform() {
         Platform::Macos => "macOS",
         Platform::Linux => "Linux",
         Platform::Windows => "Windows",
@@ -107,35 +99,33 @@ fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
     if s.locked() {
         return;
     }
-    let Some(f) = s.installation.manager.update.failure.as_ref() else {
+    let Some(f) = s.app.game.umm.failure.clone() else {
         return;
     };
     match action {
-        Retry => s.umm_answer(Answer::Retry, cx),
-        Elevated => s.umm_answer(Answer::Elevated, cx),
+        Retry => answer(s, Answer::Retry, cx),
+        Elevated => answer(s, Answer::Elevated, cx),
         CopyDetails => {
             let mut lines = vec![
                 s.t("umm.failure.reportTitle"),
                 format!("{}: {}", s.t("umm.failure.detail.code"), code_name(f.code)),
             ];
             lines.extend(
-                report_rows(s, f)
+                report_rows(s, &f)
                     .into_iter()
                     .map(|(k, v)| format!("{k}: {v}")),
             );
-            cx.write_to_clipboard(ClipboardItem::new_string(lines.join("\n")));
-            s.installation.copied = true;
+            dispatch(s, game::Action::Copy(lines.join("\n")), cx);
         }
         ChooseGame | Refresh => {
-            s.installation.close();
-            s.installation.manager.update.cancel();
+            s.view.game.dialog_top.set(px(0.));
+            dispatch(s, game::Action::CancelFailure, cx);
             if action == ChooseGame {
                 s.choose_game(cx);
             } else {
                 s.refresh(cx);
             }
         }
-        _ if s.preview => {}
         WindowsSecurity | ManageApp | SteamVerify => {
             let target = if action == SteamVerify {
                 "steam_verify"
@@ -144,25 +134,25 @@ fn act(s: &mut Shell, action: Action, cx: &mut Context<Shell>) {
             } else {
                 "windows_security"
             };
-            let _ = platform::open_system(cx, target, s.game_path());
+            dispatch(s, game::Action::OpenSystem(target.into()), cx);
         }
         OpenGameFolder => {
-            if let Some(path) = s
-                .installation
-                .manager
+            let root = s
+                .app
                 .game
+                .installation
                 .as_ref()
-                .and_then(|g| g.game_root.as_ref())
-                .or(f.path.as_ref())
-            {
-                let _ = platform::reveal(cx, Path::new(path));
+                .and_then(|g| g.game_root.clone())
+                .or(f.path.clone());
+            if let Some(path) = root {
+                dispatch(s, game::Action::Reveal(path), cx);
             }
         }
         DownloadPage | Contact => {
-            let _ = platform::open_external(cx, if action == Contact { ISSUES } else { DOWNLOAD });
+            let url = if action == Contact { ISSUES } else { DOWNLOAD };
+            dispatch(s, game::Action::OpenLink(url.into()), cx);
         }
     }
-    cx.notify();
 }
 
 fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>) -> Div {
@@ -200,7 +190,7 @@ fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>)
                 Variant::Ghost,
                 ButtonSize::Small,
                 Some("copy"),
-                s.t(if s.installation.copied {
+                s.t(if s.app.game.copied {
                     "umm.failure.copied"
                 } else {
                     "umm.failure.copy"
@@ -216,7 +206,8 @@ fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>)
                 s.t("umm.failure.logs"),
                 !s.locked(),
                 cx.listener(|s, _, _, cx| {
-                    s.installation.close();
+                    s.view.game.dialog_top.set(px(0.));
+                    dispatch(s, game::Action::Close, cx);
                     s.navigate(Page::Logs, cx);
                 }),
             )),
@@ -224,9 +215,9 @@ fn details(s: &Shell, f: &Failure, window: &mut Window, cx: &mut Context<Shell>)
 }
 
 pub(super) fn guide(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
-    let update = &s.installation.manager.update;
+    let update = &s.app.game.umm;
     let f = update.failure.as_ref()?;
-    let platform = s.installation.platform();
+    let platform = s.platform();
     let guide = f.guide(platform);
     let values: Vec<_> = guide.values.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let (state, color, glyph) = match f.state {
@@ -249,18 +240,13 @@ pub(super) fn guide(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                 .gap(u(6.))
                 .child(label(s, "umm.failure.details"))
                 .child(icon(
-                    if s.installation.details { "up" } else { "down" },
+                    if s.app.game.details { "up" } else { "down" },
                     16.,
                     MUTED,
                 ))
-                .on_click(cx.listener(|s, _, _, cx| {
-                    s.installation.details = !s.installation.details;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|s, _, _, cx| dispatch(s, game::Action::ToggleDetails, cx))),
         )
-        .when(s.installation.details, |e| {
-            e.child(details(s, f, window, cx))
-        });
+        .when(s.app.game.details, |e| e.child(details(s, f, window, cx)));
     let mut footer = actions().child(cancel(s, "common.close", cx));
     let allowed = guide
         .actions
@@ -277,7 +263,7 @@ pub(super) fn guide(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> 
                 | Action::DownloadPage
                 | Action::Contact
         );
-        let key = if action == Action::CopyDetails && s.installation.copied {
+        let key = if action == Action::CopyDetails && s.app.game.copied {
             "umm.failure.copied"
         } else {
             action.key()

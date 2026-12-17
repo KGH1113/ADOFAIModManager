@@ -1,4 +1,3 @@
-pub mod installation;
 pub mod onboarding;
 
 pub fn preview_enabled() -> bool {
@@ -9,7 +8,7 @@ pub fn preview_enabled() -> bool {
     {
         return true;
     }
-    installation::preview_enabled()
+    crate::views::game::preview_enabled()
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

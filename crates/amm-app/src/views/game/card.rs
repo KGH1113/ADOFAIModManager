@@ -1,13 +1,14 @@
+use super::{dispatch, locked};
 use crate::{
-    platform,
     shell::Shell,
     ui::{theme::*, *},
 };
-use amm_domain::installation::{
-    Action, Installation,
+use amm_domain::game::{
+    self,
     failure::short_version,
+    installation::Installation,
     overview::RowAction,
-    umm::{Kind, Phase, Source, Step},
+    umm::{Job, Kind, Phase, Source, Step},
 };
 use gpui::{prelude::*, *};
 
@@ -32,7 +33,7 @@ fn description(text: String) -> Div {
 }
 
 fn manager_row(s: &Shell, game: Option<&Installation>, cx: &mut Context<Shell>) -> Div {
-    let update = &s.installation.manager.update;
+    let update = &s.app.game.umm;
     let installed = game.is_some_and(|g| g.installed);
     let outdated = game.is_some_and(|g| g.update_available);
     let mut text = s.t(game.map_or("install.notInstalled", Installation::summary_key));
@@ -103,13 +104,7 @@ fn manager_row(s: &Shell, game: Option<&Installation>, cx: &mut Context<Shell>) 
                 None,
                 s.t("launch.restore.verify"),
                 !s.locked(),
-                cx.listener(|s, _, _, cx| {
-                    if !s.preview {
-                        let _ = platform::open_system(cx, "steam_verify", s.game_path());
-                    }
-                    s.installation.manager.update.restore_inexact = false;
-                    cx.notify();
-                }),
+                cx.listener(|s, _, _, cx| dispatch(s, game::Action::Verify, cx)),
             )
             .child(icon("external", 16., FOREGROUND))
             .tooltip(tooltip(s.t("launch.restore.body"))),
@@ -118,8 +113,8 @@ fn manager_row(s: &Shell, game: Option<&Installation>, cx: &mut Context<Shell>) 
 }
 
 fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
-    let m = &s.installation.manager;
-    let game = m.game.as_ref();
+    let m = &s.app.game;
+    let game = m.installation.as_ref();
     let detected = game.is_some_and(|g| g.detected);
     let running = game.is_some_and(|g| g.game_running);
     let path = if s.app.game.loading {
@@ -147,8 +142,8 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
         } else {
             "onboarding.game.choose"
         }),
-        !s.installation_locked(),
-        cx.listener(|s, _, _, cx| s.choose_game(cx)),
+        !locked(s),
+        cx.listener(|s, _, _, cx| dispatch(s, game::Action::ChooseFolder, cx)),
     );
     let mut list = column()
         .gap(u(if s.compact { 14. } else { 20. }))
@@ -165,7 +160,7 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
             .child(choose),
         )
         .child(manager_row(s, game, cx));
-    if let Some(info) = game.and_then(|g| g.launch_row(m.update.phase)) {
+    if let Some(info) = game.and_then(|g| g.launch_row(m.umm.phase)) {
         let text = s.t(info.text);
         let steam = detail(
             "sliders",
@@ -191,10 +186,10 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
                     RowAction::HowTo => "launch.row.howTo",
                     RowAction::Add => "launch.row.add",
                 }),
-                !s.installation_locked() && (!running || action == RowAction::HowTo),
+                !locked(s) && (!running || action == RowAction::HowTo),
                 cx.listener(move |s, _, _, cx| {
                     if action == RowAction::HowTo {
-                        s.manual_guide(cx);
+                        dispatch(s, game::Action::ShowManual, cx);
                     } else {
                         s.start_umm(Source::Page, Kind::Option, false, cx);
                     }
@@ -207,9 +202,9 @@ fn rows(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Div {
 }
 
 pub(super) fn steps(s: &Shell, step: Step) -> Div {
-    let mid = if s.installation.manager.update.kind == Kind::Option {
+    let mid = if s.app.game.umm.kind == Kind::Option {
         "launch.steps.option"
-    } else if s.installation.previous_patch {
+    } else if s.app.game.previous_patch {
         "launch.steps.install"
     } else {
         "launch.steps.installFresh"
@@ -265,9 +260,9 @@ pub(super) fn steps(s: &Shell, step: Step) -> Div {
 }
 
 fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
-    let game = s.installation.manager.game.as_ref();
+    let game = s.app.game.installation.as_ref();
     let running = game.is_some_and(|g| g.game_running);
-    let enabled = !s.installation_locked() && game.is_some_and(|g| g.detected);
+    let enabled = !locked(s) && game.is_some_and(|g| g.detected);
     let mut trigger = button(
         "setup-more",
         Variant::Ghost,
@@ -275,24 +270,21 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         Some("more"),
         s.t("더 보기"),
         enabled,
-        cx.listener(|s, _, _, cx| {
-            s.installation.menu = !s.installation.menu;
-            cx.notify();
-        }),
+        cx.listener(|s, _, _, cx| dispatch(s, game::Action::ToggleMenu, cx)),
     )
     .relative();
-    if enabled && s.installation.menu {
+    if enabled && s.app.game.menu {
         let panel = popover().w(u(190.)).p(u(6.)).children(
             [
-                (Action::Repair, "settings", "설치 문제 해결", true),
+                (Job::Repair, "settings", "설치 문제 해결", true),
                 (
-                    Action::Remove,
+                    Job::Remove,
                     "trash",
                     "UMM 제거",
                     game.is_some_and(|g| g.installed),
                 ),
                 (
-                    Action::Restore,
+                    Job::Restore,
                     "refresh",
                     "원본 복원",
                     game.is_some_and(|g| g.has_backup),
@@ -310,12 +302,11 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
                     allowed && !running,
                     cx.listener(move |s, _, _, cx| {
                         cx.stop_propagation();
-                        s.installation.menu = false;
-                        if action == Action::Repair {
+                        if action == Job::Repair {
+                            dispatch(s, game::Action::CloseMenu, cx);
                             s.start_umm(Source::Page, Kind::Repair, false, cx);
                         } else {
-                            s.installation.confirm = Some(action);
-                            cx.notify();
+                            dispatch(s, game::Action::AskChange(action), cx);
                         }
                     }),
                 )
@@ -339,8 +330,7 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
         let panel =
             panel.on_mouse_down_out(cx.listener(move |s, event: &MouseDownEvent, _, cx| {
                 if !target.get().contains(&event.position) {
-                    s.installation.menu = false;
-                    cx.notify();
+                    dispatch(s, game::Action::CloseMenu, cx);
                 }
             }));
         trigger = trigger
@@ -364,10 +354,10 @@ fn more(s: &Shell, cx: &mut Context<Shell>) -> impl IntoElement {
 }
 
 fn primary(s: &Shell, kind: Kind, cx: &mut Context<Shell>) -> Stateful<Div> {
-    let m = &s.installation.manager;
-    let game = m.game.as_ref();
-    let enabled = !s.installation_locked() && game.is_some_and(|g| g.detected && !g.game_running);
-    let pending = m.update.phase == Phase::Updating;
+    let m = &s.app.game;
+    let game = m.installation.as_ref();
+    let enabled = !locked(s) && game.is_some_and(|g| g.detected && !g.game_running);
+    let pending = m.umm.phase == Phase::Updating;
     let (key, glyph) = match kind {
         Kind::Update => (
             if pending {
@@ -413,7 +403,7 @@ pub fn update_button(s: &mut Shell, cx: &mut Context<Shell>) -> AnyElement {
     primary(s, Kind::Update, cx).into_any_element()
 }
 fn actions(s: &Shell, cx: &mut Context<Shell>) -> Div {
-    let game = s.installation.manager.game.as_ref();
+    let game = s.app.game.installation.as_ref();
     let kind = game.map_or(Kind::Install, |g| {
         g.welcome_action().unwrap_or(Kind::Repair)
     });
@@ -429,17 +419,17 @@ pub fn compact_card(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>)
 }
 
 fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Shell>) -> Div {
-    let m = &s.installation.manager;
-    let outdated = m.game.as_ref().is_some_and(|g| g.update_available);
+    let m = &s.app.game;
+    let outdated = m.installation.as_ref().is_some_and(|g| g.update_available);
     let loading = s.app.game.loading;
-    let (title, subtitle) = match m.update.step {
+    let (title, subtitle) = match m.umm.step {
         Some(Step::Quit) => ("launch.progress.quitTitle", "launch.progress.quitBody"),
         Some(_) => ("launch.progress.workTitle", "launch.progress.workBody"),
         None => m
-            .game
+            .installation
             .as_ref()
             .map_or(("manager.connect.title", "manager.connect.subtitle"), |g| {
-                g.overview(&m.update, s.installation.platform())
+                g.overview(&m.umm, s.platform())
             }),
     };
     let header = row()
@@ -458,7 +448,7 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
             "refresh",
             if loading { "loading" } else { "refresh" },
             s.t("common.refresh"),
-            !s.installation_locked(),
+            !locked(s),
             cx.listener(|s, _, _, cx| s.refresh(cx)),
         ));
     let overview = column()
@@ -467,7 +457,7 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
         .gap(u(if s.compact { 8. } else { 10. }))
         .child(heading(s.t(title), 24.))
         .child(muted(s.t(subtitle)).max_w(u(560.)));
-    let details = match m.update.step {
+    let details = match m.umm.step {
         Some(step) => steps(s, step),
         None => rows(s, window, cx),
     };
@@ -488,9 +478,9 @@ fn setup_card(s: &Shell, welcome: bool, window: &mut Window, cx: &mut Context<Sh
 pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> AnyElement {
     let setup = setup_card(s, false, window, cx);
     let loading = s.app.game.loading;
-    let m = &s.installation.manager;
-    let retry =
-        s.app.game.status_error.is_some() || (m.game.is_none() && !loading && s.app.game.loaded());
+    let m = &s.app.game;
+    let retry = s.app.game.status_error.is_some()
+        || (m.installation.is_none() && !loading && s.app.game.loaded());
     let header = page_header(
         "SETUP",
         s.t("manager.install.title"),
@@ -516,7 +506,7 @@ pub fn render(s: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) -> An
                                 ButtonSize::Small,
                                 None,
                                 s.t("operation.retry"),
-                                !s.installation_locked(),
+                                !locked(s),
                                 cx.listener(|s, _, _, cx| s.refresh(cx)),
                             )),
                     )

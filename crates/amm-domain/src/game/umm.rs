@@ -1,11 +1,134 @@
-//! UMM 작업의 상태 전이. Effect는 UI가 수행하고 그 결과를 Manager로 돌려준다.
+//! UMM 작업의 상태 전이. Effect는 `game::update`가 바깥에 시키고 그 결과를 State로 돌려받는다.
 //! Steam 종료부터 재시작 요청까지는 같은 작업 잠금을 유지한다.
 use super::{
-    Account, Action, Code, Failure, Installation, Launch, LaunchState, Manager, Outcome,
-    WriteOption,
+    failure::{Code, Failure},
+    installation::{Installation, Outcome},
+    state::State,
 };
-use crate::Page;
-use serde_json::Value;
+use crate::{
+    Page,
+    engine::{EngineResponse, Launch, LaunchState},
+};
+use serde_json::{Value, json};
+
+/// What a job asks the engine for. `Option` only writes Steam's launch option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Job {
+    Install,
+    Repair,
+    Update,
+    Remove,
+    Restore,
+    Option,
+}
+/// Whether the engine writes Steam's launch option along with an install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteOption {
+    Auto,
+    Write,
+    Skip,
+}
+impl Job {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Update => "umm.update.running",
+            Self::Install | Self::Repair => "onboarding.umm.install",
+            Self::Option => "launch.running",
+            _ => "operation.busy",
+        }
+    }
+    /// The engine's request for this job. `amm-effects` reads it as an `EngineRequest`.
+    pub fn request(self, path: &str, account: Option<&str>, option: WriteOption) -> Value {
+        let name = match self {
+            Self::Remove => "remove",
+            Self::Restore => "restore",
+            Self::Option => "setlaunchoption",
+            _ => "install",
+        };
+        let mut request = json!({"gamePath":path,"action":name});
+        if let Some(id) = account.filter(|id| !id.is_empty()) {
+            request["accountId"] = json!(id)
+        }
+        if self != Self::Option {
+            request["forcePayload"] = json!(self == Self::Repair);
+            match option {
+                WriteOption::Write => request["launchOption"] = json!({"accountId":account}),
+                WriteOption::Skip => request["launchOption"] = json!(false),
+                WriteOption::Auto => {}
+            }
+        }
+        request
+    }
+}
+/// What the person answered to a dialog of the job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    Quit,
+    Paste,
+    Account(String),
+    Retry,
+    Elevated,
+}
+/// Only a failed install on Windows can be retried with administrator rights.
+pub fn can_elevate(platform: crate::Platform, kind: Kind, failure: Option<&Failure>) -> bool {
+    platform == crate::Platform::Windows
+        && matches!(kind, Kind::Install | Kind::Repair | Kind::Update)
+        && failure.is_some_and(|f| matches!(f.code, Code::AccessDenied | Code::ElevationCancelled))
+}
+/// One engine job, as `amm-effects` runs it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    pub job: Job,
+    pub path: String,
+    pub account: Option<String>,
+    pub option: WriteOption,
+    /// Only an explicit administrator retry of an install asks for this.
+    pub elevated: bool,
+}
+impl Run {
+    pub fn request(&self) -> Value {
+        self.job
+            .request(&self.path, self.account.as_deref(), self.option)
+    }
+}
+/// The Steam account the person picked, paired with the one game it belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Account {
+    pub id: String,
+    pub path: String,
+}
+impl Account {
+    /// 저장소 오류나 이전 형식은 선택되지 않은 것으로 처리한다.
+    pub fn saved(value: serde_json::Value) -> Option<Self> {
+        value
+            .is_object()
+            .then(|| serde_json::from_value(value).ok())
+            .flatten()
+    }
+    pub fn for_path(&self, path: Option<&str>) -> Option<&str> {
+        (!self.id.is_empty() && !self.path.is_empty() && Some(self.path.as_str()) == path)
+            .then_some(&self.id)
+    }
+    /// The status read that asks again with this account, if the game the engine found is the
+    /// one the account belongs to and the engine did not already use it.
+    pub fn reload_after_detection(
+        &self,
+        requested: Option<&str>,
+        status: &Installation,
+    ) -> Option<(String, String)> {
+        let id = self.for_path(status.game_path.as_deref())?;
+        if requested == Some(&self.path)
+            || status
+                .launch
+                .as_ref()
+                .and_then(|l| l.selected_account.as_deref())
+                == Some(id)
+        {
+            return None;
+        }
+        Some((self.path.clone(), id.to_owned()))
+    }
+}
 
 pub const STEAM_QUIT_TIMEOUT_MS: u64 = 30_000;
 pub const STEAM_RETURN_TIMEOUT_MS: u64 = 30_000;
@@ -35,12 +158,12 @@ pub enum Kind {
     Option,
 }
 impl Kind {
-    fn action(self) -> Action {
+    fn job(self) -> Job {
         match self {
-            Self::Update => Action::Update,
-            Self::Install => Action::Install,
-            Self::Repair => Action::Repair,
-            Self::Option => Action::Option,
+            Self::Update => Job::Update,
+            Self::Install => Job::Install,
+            Self::Repair => Job::Repair,
+            Self::Option => Job::Option,
         }
     }
 }
@@ -57,15 +180,17 @@ pub enum Dialog {
     StillOpen,
     Manual,
 }
+/// The next outside step of a UMM job. `game::update` turns it into a `game::Effect`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     /// 확인 실패 또는 4초 시간 초과는 None으로 전달한다.
     CheckSteam,
-    Load(Value),
-    Execute {
-        request: Value,
-        elevated: bool,
+    /// Read the status again, with this Steam account.
+    Load {
+        path: String,
+        account: Option<String>,
     },
+    Execute(Run),
     QuitSteam(String),
     OpenSteam(String),
     LaunchGame {
@@ -87,7 +212,7 @@ enum Waiting {
     Launch,
     Reopen,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Finish {
     Success {
         manual: Option<String>,
@@ -96,7 +221,7 @@ enum Finish {
     Failure(Failure),
     Cancelled,
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct UmmUpdate {
     pub phase: Phase,
     pub source: Source,
@@ -123,6 +248,21 @@ pub struct UmmUpdate {
     return_deadline: Option<u64>,
 }
 impl UmmUpdate {
+    /// A job of another game's folder is gone: nothing of it stays, but the saved account.
+    pub fn fresh(account: Option<Account>) -> Self {
+        Self {
+            account,
+            ..Default::default()
+        }
+    }
+    /// An outside step of the job is in flight, so the shared lock is held.
+    pub fn working(&self) -> bool {
+        self.waiting != Waiting::None
+    }
+    /// Stop watching for Steam to come back.
+    pub fn stop_watching(&mut self) {
+        self.return_deadline = None;
+    }
     pub fn open_manual(&mut self, reason: Option<&str>) {
         self.dialog = Some(Dialog::Manual);
         self.manual_reason = Some(reason.unwrap_or("skipped").into());
@@ -199,7 +339,7 @@ impl UmmUpdate {
         false
     }
 }
-impl Manager {
+impl State {
     /// 시작 조건을 확인한 뒤 첫 요청을 반환한다. None은 진행 불가 또는 대화 상자 대기이다.
     pub fn start_umm(&mut self, source: Source, kind: Kind, launch_after: bool) -> Option<Effect> {
         self.begin_umm(source, kind, launch_after, false)
@@ -212,11 +352,12 @@ impl Manager {
         retry: bool,
     ) -> Option<Effect> {
         let path = self.path().filter(|p| !p.is_empty())?.to_string();
-        let u = &mut self.update;
+        let u = &mut self.umm;
         if self.operations.busy() || u.starting || u.phase == Phase::Updating || u.dialog.is_some()
         {
             return None;
         }
+        self.done_armed = false;
         u.path = path;
         u.kind = kind;
         u.source = source;
@@ -231,7 +372,7 @@ impl Manager {
             u.quit_steam = false
         }
         let Some(launch) = self
-            .game
+            .installation
             .as_ref()
             .and_then(|g| g.launch.as_ref())
             .filter(|l| l.writable())
@@ -252,10 +393,10 @@ impl Manager {
         Some(Effect::CheckSteam)
     }
     pub fn retry_umm(&mut self) -> Option<Effect> {
-        if self.operations.busy() || self.update.starting {
+        if self.operations.busy() || self.umm.starting {
             return None;
         }
-        let u = &mut self.update;
+        let u = &mut self.umm;
         u.details_open = false;
         u.phase = Phase::Idle;
         u.dialog = None;
@@ -263,14 +404,14 @@ impl Manager {
         self.begin_umm(args.0, args.1, args.2, true)
     }
     pub fn retry_elevated(&mut self) -> Option<Effect> {
-        if self.operations.busy() || self.update.starting {
+        if self.operations.busy() || self.umm.starting {
             return None;
         }
-        self.update.elevated = true;
+        self.umm.elevated = true;
         self.execute_umm(WriteOption::Auto)
     }
     pub fn pick_account(&mut self, id: String) -> Option<Effect> {
-        let u = &mut self.update;
+        let u = &mut self.umm;
         if u.path.is_empty() || u.starting {
             return None;
         }
@@ -281,18 +422,24 @@ impl Manager {
         u.starting = true;
         u.dialog = None;
         u.waiting = Waiting::Account;
-        Some(Effect::Load(self.load(Some(&self.update.path))))
+        Some(self.load_umm())
+    }
+    /// The status read of the game this job works on, with the account that was picked for it.
+    fn load_umm(&self) -> Effect {
+        let path = self.umm.path.clone();
+        let account = self.account_for(Some(&path)).map(str::to_owned);
+        Effect::Load { path, account }
     }
     /// 계정 변경 또는 종료 안내 전 새로 고침. 읽기 실패 시 직전 상태를 유지한다.
-    pub fn umm_loaded(&mut self, result: Option<Installation>) -> Option<Effect> {
-        let u = &mut self.update;
+    pub fn umm_loaded(&mut self, result: Option<EngineResponse>) -> Option<Effect> {
+        // A newer snapshot replaces the status read that is in flight, whatever waits for it.
+        let fresh = result.is_some();
+        if let Some(status) = result {
+            self.replace(status);
+        }
+        let u = &mut self.umm;
         if !matches!(u.waiting, Waiting::Account | Waiting::Refresh) {
             return None;
-        }
-        let fresh = result.is_some();
-        if let Some(game) = result {
-            self.game = Some(game);
-            self.changes.cancel_status = true;
         }
         if u.waiting == Waiting::Refresh {
             u.starting = false;
@@ -300,7 +447,7 @@ impl Manager {
             u.waiting = Waiting::None;
             return None;
         }
-        let l = self.game.as_ref().and_then(|g| g.launch.as_ref());
+        let l = self.installation.as_ref().and_then(|g| g.launch.as_ref());
         if !fresh || l.is_some_and(Launch::writable) {
             u.waiting = Waiting::Check { fresh };
             return Some(Effect::CheckSteam);
@@ -322,40 +469,40 @@ impl Manager {
         })
     }
     pub fn steam_checked(&mut self, running: Option<bool>) -> Option<Effect> {
-        let Waiting::Check { fresh } = self.update.waiting else {
+        let Waiting::Check { fresh } = self.umm.waiting else {
             return None;
         };
         if !running.unwrap_or(true) {
-            self.update.starting = false;
-            self.update.waiting = Waiting::None;
+            self.umm.starting = false;
+            self.umm.waiting = Waiting::None;
             return self.execute_umm(WriteOption::Write);
         }
         if !fresh {
-            self.update.waiting = Waiting::Refresh;
-            return Some(Effect::Load(self.load(Some(&self.update.path))));
+            self.umm.waiting = Waiting::Refresh;
+            return Some(self.load_umm());
         }
-        self.update.starting = false;
-        self.update.waiting = Waiting::None;
-        self.update.dialog = Some(Dialog::Quit);
+        self.umm.starting = false;
+        self.umm.waiting = Waiting::None;
+        self.umm.dialog = Some(Dialog::Quit);
         None
     }
     fn reserve(&mut self) -> bool {
-        if !self.operations.begin(self.update.kind.action().label()) {
+        if !self.operations.begin(self.umm.kind.job().label()) {
             return false;
         }
-        self.update.reserved = true;
+        self.umm.reserved = true;
         true
     }
     fn release(&mut self) {
-        if std::mem::take(&mut self.update.reserved) {
+        if std::mem::take(&mut self.umm.reserved) {
             self.operations.finish(None)
         }
     }
     fn execute_umm(&mut self, option: WriteOption) -> Option<Effect> {
-        if self.update.path.is_empty() || (!self.update.reserved && !self.reserve()) {
+        if self.umm.path.is_empty() || (!self.umm.reserved && !self.reserve()) {
             return None;
         }
-        let u = &mut self.update;
+        let u = &mut self.umm;
         u.phase = Phase::Updating;
         u.failure = None;
         u.details_open = false;
@@ -364,30 +511,37 @@ impl Manager {
         if u.quit_steam {
             u.step = Some(Step::Install)
         }
-        let account = u.account.as_ref().and_then(|a| a.for_path(Some(&u.path)));
-        Some(Effect::Execute {
-            request: u.kind.action().request(&u.path, account, option),
+        let account = u
+            .account
+            .as_ref()
+            .and_then(|a| a.for_path(Some(&u.path)))
+            .map(str::to_owned);
+        Some(Effect::Execute(Run {
+            job: u.kind.job(),
+            path: u.path.clone(),
+            account,
+            option,
             elevated: u.elevated && u.kind != Kind::Option,
-        })
+        }))
     }
     pub fn paste_instead(&mut self) -> Option<Effect> {
-        self.update.dialog = None;
-        if self.update.kind == Kind::Option {
-            self.update.open_manual(None);
+        self.umm.dialog = None;
+        if self.umm.kind == Kind::Option {
+            self.umm.open_manual(None);
             None
         } else {
             self.execute_umm(WriteOption::Skip)
         }
     }
     pub fn quit_steam(&mut self) -> Option<Effect> {
-        if self.update.dialog != Some(Dialog::Quit) {
+        if self.umm.dialog != Some(Dialog::Quit) {
             return None;
         }
-        self.update.dialog = None;
+        self.umm.dialog = None;
         if !self.reserve() {
             return None;
         }
-        let u = &mut self.update;
+        let u = &mut self.umm;
         u.phase = Phase::Updating;
         u.step = Some(Step::Quit);
         u.quit_steam = true;
@@ -396,14 +550,14 @@ impl Manager {
     }
     /// 종료 요청 자체의 성공 여부와 관계없이 1초마다 확인을 시작한다.
     pub fn quit_sent(&mut self, now: u64) {
-        self.update.quit_deadline = Some(now + STEAM_QUIT_TIMEOUT_MS)
+        self.umm.quit_deadline = Some(now + STEAM_QUIT_TIMEOUT_MS)
     }
     /// 취소 직후에도 true인 동안은 Steam 종료를 감시해 필요하면 다시 연다.
     pub fn waiting_for_quit(&self) -> bool {
-        self.update.waiting == Waiting::Quit && self.update.quit_deadline.is_some()
+        self.umm.waiting == Waiting::Quit && self.umm.quit_deadline.is_some()
     }
     pub fn quit_poll(&mut self, running: Option<bool>, now: u64) -> Option<Effect> {
-        let u = &mut self.update;
+        let u = &mut self.umm;
         if u.waiting != Waiting::Quit {
             return None;
         }
@@ -431,9 +585,15 @@ impl Manager {
         }
         None
     }
-    /// 엔진 결과는 기존 읽기를 취소하고 교체한다. 로그 새로 고침 요청도 함께 발생한다.
-    pub fn umm_result(&mut self, result: Result<Installation, Box<Failure>>) -> Option<Effect> {
-        let u = &mut self.update;
+    /// 엔진 결과는 기존 읽기를 취소하고 교체한다.
+    pub fn umm_result(&mut self, result: Result<EngineResponse, Box<Failure>>) -> Option<Effect> {
+        // The snapshot always replaces the one on screen, even when nothing waits for it.
+        let result = result.map(|status| {
+            let game = Installation::from(status.clone());
+            self.replace(status);
+            game
+        });
+        let u = &mut self.umm;
         if u.waiting != Waiting::Execute {
             return None;
         }
@@ -455,9 +615,6 @@ impl Manager {
                     manual: reason,
                     inexact: !game.game_files_restored,
                 });
-                self.game = Some(game);
-                self.changes.cancel_status = true;
-                self.changes.reload_logs = true;
                 if u.quit_steam {
                     u.step = Some(Step::Relaunch)
                 }
@@ -482,30 +639,30 @@ impl Manager {
         if !success {
             self.launch.failed()
         }
-        if self.update.waiting != Waiting::Launch {
+        if self.umm.waiting != Waiting::Launch {
             return None;
         }
-        if !success && self.update.quit_steam {
+        if !success && self.umm.quit_steam {
             return Some(self.reopen_steam());
         }
         self.complete_umm();
         None
     }
     pub fn reopen_steam(&mut self) -> Effect {
-        let u = &mut self.update;
+        let u = &mut self.umm;
         u.steam_not_back = false;
         u.waiting = Waiting::Reopen;
         Effect::OpenSteam(u.path.clone())
     }
     pub fn steam_open_sent(&mut self, now: u64) {
-        if self.update.waiting != Waiting::Reopen {
+        if self.umm.waiting != Waiting::Reopen {
             return;
         }
-        self.update.return_deadline = Some(now + STEAM_RETURN_TIMEOUT_MS);
+        self.umm.return_deadline = Some(now + STEAM_RETURN_TIMEOUT_MS);
         self.complete_umm()
     }
     fn complete_umm(&mut self) {
-        let u = &mut self.update;
+        let u = &mut self.umm;
         u.waiting = Waiting::None;
         u.step = None;
         u.quit_steam = false;

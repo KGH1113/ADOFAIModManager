@@ -7,7 +7,7 @@ use crate::{
 use amm_domain::{
     engine::{EngineResponse, parse},
     game::action::Target,
-    installation::{Installation, STATUS_QUERY},
+    game::{installation::Installation, state::STATUS_QUERY},
 };
 use serde_json::Value;
 

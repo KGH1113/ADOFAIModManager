@@ -2,7 +2,6 @@ use crate::ui::{column, row};
 use crate::{
     pages::{self, Page},
     platform::{self, Instance, window::Constraints},
-    sidebar::Launch,
     ui::{self, theme::*},
     views,
 };
@@ -31,13 +30,11 @@ pub struct Shell {
     pub app: AppState,
     pub(crate) deps: Deps,
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
-    pub(crate) launch: Launch,
     pub busy: Option<&'static str>,
     pub onboarding_open: bool,
     pub page: Page,
     pub compact: bool,
     pub preview: bool,
-    pub installation: pages::installation::State,
     /// What only the window needs for the screens that moved to `views`.
     pub view: views::ViewState,
     /// The app updater, which the store runs the `app_update` effects on.
@@ -102,10 +99,8 @@ impl Shell {
             bounds: Constraints::default(),
             notice: None,
             notice_task: None,
-            installation: Default::default(),
             view: Default::default(),
             onboarding: Default::default(),
-            launch: Launch::default(),
         };
         shell.receive_actions(inbox, cx);
         shell.resize(window, cx);
@@ -162,11 +157,10 @@ impl Shell {
         self.app.app_update.migration_open
             || self.app.mods.modal()
             || self.app.ui.settings_open
-            || self.launch.confirm
-            || self.installation.modal()
+            || self.app.game.modal()
     }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
-        self.installation.navigating();
+        self.dispatch(Action::Game(game::Action::Navigated), cx);
         let before = self.page;
         self.page = page;
         if before == Page::Logs && page != before {
@@ -187,7 +181,7 @@ impl Shell {
         if page == Page::Catalog {
             self.dispatch(Action::Catalog(catalog::action::Action::Open), cx);
         }
-        self.launch.popover = false;
+        self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
         cx.notify();
     }
     pub fn notify_user(&mut self, title: &str, message: &str, cx: &mut Context<Self>) {
@@ -330,11 +324,16 @@ impl Shell {
             }
             if self.app.ui.settings_open {
                 self.dispatch(Action::Ui(ui_state::Action::CloseSettings), cx);
-            } else if self.launch.confirm
-                || (!self.installation.escape(self.busy.is_some())
-                    && !views::mods::escape(self, cx))
-            {
-                self.launch.dismiss();
+            } else if self.app.game.prompt.confirm {
+                self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
+            } else {
+                // Close the game's menu or dialog first, then the mods', then the launch note.
+                let handled = self.app.game.handles_escape();
+                let busy = self.busy.is_some();
+                self.dispatch(Action::Game(game::Action::Escape { busy }), cx);
+                if !handled && !views::mods::escape(self, cx) {
+                    self.dispatch(Action::Game(game::Action::DismissPrompt), cx);
+                }
             }
             cx.notify();
         } else if (m.platform || m.control) && !m.alt && !m.shift {
@@ -360,7 +359,7 @@ impl Shell {
 }
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.installation_tick(window, cx);
+        views::game::tick(self, window);
         views::mods::gate::sync(self, cx);
         views::app_update::sync_busy(self, cx);
         let mut root = div()
@@ -407,13 +406,13 @@ impl Render for Shell {
             root = root.child(pages::onboarding::render(self, window, cx));
         } else {
             let page = match self.page {
-                Page::Installation => pages::installation::render(self, window, cx),
+                Page::Installation => views::game::render(self, window, cx),
                 Page::Catalog => views::catalog::render(self, window, cx),
                 Page::Mods => views::mods::render(self, window, cx),
                 Page::Logs => views::logs::render(self, window, cx),
             };
             let status = if notice.is_none() {
-                pages::installation::status_bar(self, cx)
+                views::game::status_bar(self, cx)
                     .or_else(|| views::app_update::toast(self, cx))
                     .map(IntoElement::into_any_element)
                     .or_else(|| views::mods::workspace_status(self, cx))
@@ -457,7 +456,7 @@ impl Render for Shell {
             title = title.children(views::app_update::banner(self, cx));
         }
         root = root.child(title);
-        if self.launch.popover && self.option_warning() {
+        if self.app.game.prompt.popover && self.app.game.option_warning(self.locked()) {
             root = root.child(self.launch_note(cx));
         }
         if self.app.mods.modal() {
@@ -465,7 +464,7 @@ impl Render for Shell {
         } else if self.app.ui.settings_open {
             root = root.child(views::settings::render(self, window, cx));
         } else {
-            root = root.children(pages::installation::overlay(self, window, cx));
+            root = root.children(views::game::overlay(self, window, cx));
         }
         if let Some(notice) = notice {
             root = root.child(notice.absolute().bottom_0().left_0().right_0());

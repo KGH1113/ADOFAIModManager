@@ -103,8 +103,7 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
         .unwrap_or(1)
         .saturating_sub(1) as usize;
     s.onboarding_open = true;
-    s.installation.on_manual_continue =
-        (step == Step::Installation).then_some(continue_installation);
+    s.view.game.on_manual_continue = (step == Step::Installation).then_some(continue_installation);
     let mut data = json!({"ok":true,"detected":true,"bundledVersion":"0.34.2.0","mods":[],
         "status":{"appPath":"/Preview/ADanceOfFireAndIce.app","managerInstalled":true,"managerVersion":"0.34.2.0","doorstopInstalled":true,"injectionMethod":"none"},
         "launch":{"steamFound":true,"required":true,"state":"set","steamRunning":true,"option":"\"/Preview/run.sh\" %command%"}});
@@ -315,12 +314,8 @@ pub(super) fn show(s: &mut Shell, name: &str, cx: &mut Context<Shell>) {
     s.installation_status(amm_domain::engine::parse(data).unwrap());
     match scene {
         "accounts" | "quit" => s.start_umm(Source::Page, Kind::Install, false, cx),
-        "manual" => s
-            .installation
-            .manager
-            .update
-            .open_manual(Some("steam_option_conflict")),
-        "steam-return" => s.installation.manager.update.steam_not_back = true,
+        "manual" => s.app.game.umm.open_manual(Some("steam_option_conflict")),
+        "steam-return" => s.app.game.umm.steam_not_back = true,
         _ => {}
     }
     cx.notify();

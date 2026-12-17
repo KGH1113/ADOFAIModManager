@@ -1,51 +1,33 @@
-use super::{failure, flow::Answer};
+use super::{answer, close, dispatch, failure, locked};
 use crate::{
     shell::Shell,
     ui::{theme::*, *},
 };
 use amm_domain::{
     Platform,
-    installation::{
-        Action, SteamAccount, keeps_own_options, manual_reason_key,
-        umm::{Dialog, Kind, Source},
+    engine::SteamAccount,
+    game::{
+        self,
+        installation::{keeps_own_options, manual_reason_key},
+        umm::{Answer, Dialog, Job, Kind, Source},
     },
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use gpui::{prelude::*, *};
 use std::sync::Arc;
 
-impl Shell {
-    pub fn manual_guide(&mut self, cx: &mut Context<Self>) {
-        let m = &mut self.installation.manager;
-        let reason = m
-            .game
-            .as_ref()
-            .and_then(|g| g.launch.as_ref())
-            .and_then(|l| l.reason.as_deref());
-        m.update.open_manual(reason);
-        cx.notify();
-    }
-    fn close_installation(&mut self, cx: &mut Context<Self>) {
-        if self.busy.is_none() {
-            self.launch.dismiss();
-            self.installation.close();
-            cx.notify();
-        }
-    }
-}
-
 pub(crate) fn overlay(s: &Shell, window: &mut Window, cx: &mut Context<Shell>) -> Option<Div> {
-    let state = &s.installation;
-    if s.launch.confirm {
+    let state = &s.app.game;
+    if state.prompt.confirm {
         return Some(no_option(s, cx));
     }
     if let Some(action) = state.confirm {
         return Some(confirm(s, action, cx));
     }
-    if state.manager.update.details_open {
+    if state.umm.details_open {
         return failure::guide(s, window, cx);
     }
-    Some(match state.manager.update.dialog? {
+    Some(match state.umm.dialog? {
         Dialog::Account => accounts(s, cx),
         Dialog::Quit => quit(s, cx),
         Dialog::StillOpen => still_open(s, cx),
@@ -70,7 +52,7 @@ pub(super) fn cancel(s: &Shell, key: &str, cx: &mut Context<Shell>) -> impl Into
         None,
         s.t(key),
         s.busy.is_none(),
-        cx.listener(|s, _, _, cx| s.close_installation(cx)),
+        cx.listener(|s, _, _, cx| close(s, cx)),
     )
 }
 pub(super) fn numbered(i: usize, text: String) -> Div {
@@ -101,27 +83,24 @@ impl Panel {
         let compact = self.wide && s.compact;
         let locked = s.busy.is_some();
         // Growing the details region must not move the toggle under the pointer.
-        let top = s.installation.dialog_top.clone();
-        let anchored = s.installation.details && top.get() > px(0.);
+        let top = s.view.game.dialog_top.clone();
+        let anchored = s.app.game.details && top.get() > px(0.);
         let panel = column()
             .occlude()
             .relative()
             .w(u(if compact { 680. } else { 560. }))
             .max_h(relative(if anchored { 1.0 } else { 0.94 }))
-            .when(
-                s.installation.manager.update.details_open && !s.installation.details,
-                |e| {
-                    let top = top.clone();
-                    e.child(
-                        canvas(
-                            move |bounds, _, _| top.set(bounds.origin.y),
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0(),
+            .when(s.app.game.umm.details_open && !s.app.game.details, |e| {
+                let top = top.clone();
+                e.child(
+                    canvas(
+                        move |bounds, _, _| top.set(bounds.origin.y),
+                        |_, _, _, _| {},
                     )
-                },
-            )
+                    .absolute()
+                    .inset_0(),
+                )
+            })
             .gap(u(if compact { 14. } else { 21. }))
             .rounded(u(18.))
             .bg(rgb(POPOVER))
@@ -162,7 +141,7 @@ impl Panel {
                         "close",
                         s.t("common.close"),
                         true,
-                        cx.listener(|s, _, _, cx| s.close_installation(cx)),
+                        cx.listener(|s, _, _, cx| close(s, cx)),
                     )
                     .absolute()
                     .right(u(16.))
@@ -182,14 +161,14 @@ impl Panel {
                         .id("install-backdrop")
                         .absolute()
                         .inset_0()
-                        .on_click(cx.listener(|s, _, _, cx| s.close_installation(cx))),
+                        .on_click(cx.listener(|s, _, _, cx| close(s, cx))),
                 )
             })
             .child(panel)
     }
 }
-fn confirm(s: &Shell, action: Action, cx: &mut Context<Shell>) -> Div {
-    let restore = action == Action::Restore;
+fn confirm(s: &Shell, action: Job, cx: &mut Context<Shell>) -> Div {
+    let restore = action == Job::Restore;
     Panel {
         title: s.t(if restore {
             "install.restoreTitle"
@@ -212,14 +191,18 @@ fn confirm(s: &Shell, action: Action, cx: &mut Context<Shell>) -> Div {
                 } else {
                     "UMM 제거"
                 }),
-                !s.installation_locked() && !s.app.game.game_running(),
-                cx.listener(|s, _, _, cx| s.confirm_change(cx)),
+                !locked(s) && !s.app.game.game_running(),
+                cx.listener(|s, _, _, cx| {
+                    if !locked(s) {
+                        dispatch(s, game::Action::ConfirmChange, cx);
+                    }
+                }),
             )),
     }
     .render(s, cx)
 }
 fn no_option(s: &Shell, cx: &mut Context<Shell>) -> Div {
-    let (title, body) = if s.unknown() {
+    let (title, body) = if s.app.game.option_unverified(s.locked()) {
         (
             "launch.noOption.unknownTitle",
             "launch.noOption.unknownBody",
@@ -240,8 +223,11 @@ fn no_option(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t("launch.noOption.withoutMods"),
-                !s.installation_locked(),
-                cx.listener(|s, _, _, cx| s.start_launch(cx)),
+                !locked(s),
+                cx.listener(|s, _, _, cx| {
+                    let locked = s.locked();
+                    dispatch(s, game::Action::LaunchWithout { locked }, cx)
+                }),
             ))
             .child(button(
                 "setup-launch",
@@ -249,9 +235,9 @@ fn no_option(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t("launch.noOption.addAndLaunch"),
-                !s.installation_locked(),
+                !locked(s),
                 cx.listener(|s, _, _, cx| {
-                    s.launch.dismiss();
+                    dispatch(s, game::Action::DismissPrompt, cx);
                     s.start_umm(Source::Page, Kind::Option, true, cx);
                 }),
             )),
@@ -354,23 +340,24 @@ fn account_row(
             .text_size(u(10.))
             .when(a.most_recent, |e| e.text_color(rgb(BRAND_TEXT))),
         )
-        .on_click(cx.listener(move |s, _, _, cx| {
-            s.installation.account = Some(id.clone());
-            cx.notify();
-        }))
+        .on_click(
+            cx.listener(move |s, _, _, cx| {
+                dispatch(s, game::Action::SelectAccount(id.clone()), cx)
+            }),
+        )
 }
 fn accounts(s: &Shell, cx: &mut Context<Shell>) -> Div {
     let accounts = s
-        .installation
-        .manager
+        .app
         .game
+        .installation
         .as_ref()
         .and_then(|g| g.launch.as_ref())
         .map(|l| l.accounts.as_slice())
         .unwrap_or_default();
     let chosen = accounts
         .iter()
-        .find(|a| Some(&a.id) == s.installation.account.as_ref())
+        .find(|a| Some(&a.id) == s.app.game.account.as_ref())
         .or_else(|| accounts.iter().find(|a| a.most_recent))
         .or_else(|| accounts.first())
         .map(|a| a.id.clone());
@@ -390,7 +377,7 @@ fn accounts(s: &Shell, cx: &mut Context<Shell>) -> Div {
                         .id("paste-instead")
                         .text_color(rgb(BRAND_TEXT))
                         .cursor_pointer()
-                        .on_click(cx.listener(|s, _, _, cx| s.umm_answer(Answer::Paste, cx))),
+                        .on_click(cx.listener(|s, _, _, cx| answer(s, Answer::Paste, cx))),
                 ),
         );
     Panel {
@@ -407,10 +394,10 @@ fn accounts(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t("launch.account.confirm"),
-                chosen.is_some() && !s.installation_locked(),
+                chosen.is_some() && !locked(s),
                 cx.listener(move |s, _, _, cx| {
                     if let Some(id) = &chosen {
-                        s.umm_answer(Answer::Account(id.clone()), cx);
+                        answer(s, Answer::Account(id.clone()), cx);
                     }
                 }),
             )),
@@ -441,8 +428,8 @@ fn option_line(label: String, value: String) -> Div {
         )
 }
 fn quit(s: &Shell, cx: &mut Context<Shell>) -> Div {
-    let m = &s.installation.manager;
-    let launch = m.game.as_ref().and_then(|g| g.launch.as_ref());
+    let m = &s.app.game;
+    let launch = m.installation.as_ref().and_then(|g| g.launch.as_ref());
     let current = launch
         .and_then(|l| l.current.as_deref())
         .unwrap_or_default()
@@ -486,7 +473,7 @@ fn quit(s: &Shell, cx: &mut Context<Shell>) -> Div {
                     }),
             )
         });
-    let key = match m.update.kind {
+    let key = match m.umm.kind {
         Kind::Option => "launch.quit.confirm.option",
         Kind::Repair => "launch.quit.confirm.repair",
         Kind::Install => "launch.quit.confirm.install",
@@ -506,8 +493,8 @@ fn quit(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t(key),
-                !s.installation_locked() && !s.app.game.game_running(),
-                cx.listener(|s, _, _, cx| s.umm_answer(Answer::Quit, cx)),
+                !locked(s) && !s.app.game.game_running(),
+                cx.listener(|s, _, _, cx| answer(s, Answer::Quit, cx)),
             )),
     }
     .render(s, cx)
@@ -516,7 +503,7 @@ fn still_open(s: &Shell, cx: &mut Context<Shell>) -> Div {
     let flatpak = s
         .game_path()
         .is_some_and(|p| p.contains("/.var/app/com.valvesoftware.Steam/"));
-    let platform = if s.installation.platform() == Platform::Linux {
+    let platform = if s.platform() == Platform::Linux {
         "linux"
     } else {
         "macos"
@@ -546,8 +533,8 @@ fn still_open(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t("launch.stillOpen.paste"),
-                !s.installation_locked(),
-                cx.listener(|s, _, _, cx| s.umm_answer(Answer::Paste, cx)),
+                !locked(s),
+                cx.listener(|s, _, _, cx| answer(s, Answer::Paste, cx)),
             ))
             .child(button(
                 "retry-quit",
@@ -555,16 +542,16 @@ fn still_open(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 ButtonSize::Normal,
                 None,
                 s.t("umm.action.retry"),
-                !s.installation_locked(),
-                cx.listener(|s, _, _, cx| s.umm_answer(Answer::Retry, cx)),
+                !locked(s),
+                cx.listener(|s, _, _, cx| answer(s, Answer::Retry, cx)),
             )),
     }
     .render(s, cx)
 }
 fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
-    let m = &s.installation.manager;
-    let l = m.game.as_ref().and_then(|g| g.launch.as_ref());
-    let reason = m.update.manual_reason.as_deref();
+    let m = &s.app.game;
+    let l = m.installation.as_ref().and_then(|g| g.launch.as_ref());
+    let reason = m.umm.manual_reason.as_deref();
     let not_found = reason == Some("steam_not_found");
     let conflict = reason == Some("steam_option_conflict");
     let has_current = l
@@ -574,13 +561,18 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
     let desc = format!(
         "{} {}",
         s.t(manual_reason_key(reason)),
-        s.t(if m.game.as_ref().is_some_and(|g| g.assembly_patch_kept) {
-            "launch.manual.patchKept"
-        } else {
-            "launch.manual.installed"
-        })
+        s.t(
+            if m.installation
+                .as_ref()
+                .is_some_and(|g| g.assembly_patch_kept)
+            {
+                "launch.manual.patchKept"
+            } else {
+                "launch.manual.installed"
+            }
+        )
     );
-    let copied = s.installation.copied;
+    let copied = s.app.game.copied;
     let copy = row()
         .ml(u(20.))
         .my(u(7.))
@@ -609,11 +601,7 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 "launch.manual.copy"
             }),
             !option.is_empty(),
-            cx.listener(move |s, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(option.clone()));
-                s.installation.copied = true;
-                cx.notify();
-            }),
+            cx.listener(move |s, _, _, cx| dispatch(s, game::Action::Copy(option.clone()), cx)),
         ));
     let body = column()
         .when(not_found, |el| {
@@ -647,12 +635,12 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 s.t("launch.manual.chooseGame"),
                 true,
                 cx.listener(|s, _, _, cx| {
-                    s.close_installation(cx);
+                    close(s, cx);
                     s.choose_game(cx);
                 }),
             ))
         })
-        .when(s.installation.on_manual_continue.is_some(), |el| {
+        .when(s.view.game.on_manual_continue.is_some(), |el| {
             el.child(button(
                 "manual-close",
                 Variant::Secondary,
@@ -661,7 +649,7 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 s.t("common.close"),
                 true,
                 cx.listener(|s, _, _, cx| {
-                    s.close_installation(cx);
+                    close(s, cx);
                     s.refresh(cx);
                 }),
             ))
@@ -672,22 +660,22 @@ fn manual(s: &Shell, cx: &mut Context<Shell>) -> Div {
                 Variant::Primary,
                 ButtonSize::Normal,
                 None,
-                s.t(if s.installation.on_manual_continue.is_some() {
+                s.t(if s.view.game.on_manual_continue.is_some() {
                     "onboarding.continue"
                 } else {
                     "launch.manual.done"
                 }),
                 true,
                 cx.listener(|s, _, _, cx| {
-                    let next = s.installation.on_manual_continue;
-                    s.close_installation(cx);
+                    let next = s.view.game.on_manual_continue;
+                    close(s, cx);
                     s.refresh(cx);
                     if let Some(next) = next {
                         next(s, cx);
                     }
                 }),
             )
-            .when(s.installation.on_manual_continue.is_some(), |e| {
+            .when(s.view.game.on_manual_continue.is_some(), |e| {
                 e.child(icon("right", 18., PRIMARY_TEXT))
             }),
         );
