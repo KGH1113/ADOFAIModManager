@@ -419,11 +419,15 @@ impl<B: Board> KeyEditor<B> {
     }
 }
 impl KeyEditor<KeyBindings> {
-    pub fn save_request(&mut self, path: &str) -> Option<Value> {
+    /// The style and keys to write, if every slot has a key. Submitting clears the selection.
+    pub fn save_keys(&mut self) -> Option<(KeyViewerStyle, Vec<u32>)> {
         self.submit();
         let style = self.draft.style;
         let keys = &self.draft.layouts[style];
-        complete(style, keys).then(|| {
+        complete(style, keys).then(|| (style, keys.to_vec()))
+    }
+    pub fn save_request(&mut self, path: &str) -> Option<Value> {
+        self.save_keys().map(|(style, keys)| {
             json!({
                 "action": "savejrpkeys",
                 "gamePath": path,

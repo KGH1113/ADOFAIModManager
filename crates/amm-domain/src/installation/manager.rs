@@ -13,7 +13,7 @@ pub enum Command {
 }
 /// A copy of the game snapshot and the lock, for the mods and onboarding code that runs a command
 /// on them. changes는 매 전이 뒤 take_changes로 한 번 소비한다.
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Manager {
     pub selected_path: Option<String>,
     pub game: Option<Installation>,

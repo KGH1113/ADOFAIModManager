@@ -1,5 +1,6 @@
 pub mod logs;
 pub mod mods;
+pub mod onboarding;
 pub mod status;
 pub mod umm;
 

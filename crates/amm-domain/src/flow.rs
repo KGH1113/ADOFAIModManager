@@ -4,7 +4,7 @@ use crate::{
     app::{Action, AppState, Effect},
     app_update,
     env::Env,
-    game, logs, mods, settings, ui,
+    game, logs, mods, onboarding, settings, ui,
 };
 
 /// 기능의 `update`가 끝난 뒤 불린다. `action`은 방금 처리한 Action이다.
@@ -79,6 +79,8 @@ pub fn after(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
 
     effects.extend(catalog(state, action, env));
     effects.extend(mods(state, action, env));
+    // The welcome guide reads what the rules above left, so its rules run last.
+    effects.extend(onboarding(state, action, env));
 
     effects
 }
@@ -156,4 +158,99 @@ fn mods(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
 fn run(state: &mut AppState, action: mods::Action, env: &Env) -> Vec<Effect> {
     let started = mods::update(&mut state.mods, action, env);
     started.into_iter().map(Effect::Mods).collect()
+}
+
+// ── onboarding ──
+
+/// The rules between the welcome guide and the rest.
+fn onboarding(state: &mut AppState, action: &Action, env: &Env) -> Vec<Effect> {
+    use crate::onboarding::{Step, action::Action as Guide, state as guide};
+    let mut effects = vec![];
+    let guide_run = |state: &mut AppState, action: Guide| -> Vec<Effect> {
+        let done = onboarding::update::update(&mut state.onboarding, action, env);
+        done.into_iter().map(Effect::Onboarding).collect()
+    };
+    // Onboarding(Started): a first run (neither seen nor finished) opens the guide, once, and
+    // the settings remember that it was seen. A preview scene opens its own.
+    if matches!(action, Action::Onboarding(Guide::Started))
+        && !env.preview
+        && onboarding::first_run(&state.settings.prefs)
+    {
+        effects.extend(guide_run(state, Guide::Open));
+        let seen = settings::update::update(&mut state.settings, settings::Action::SeeWelcome, env);
+        effects.extend(seen.into_iter().map(Effect::Settings));
+    }
+    // Settings(Replay): the guide starts again from its first page.
+    if matches!(action, Action::Settings(settings::Action::Replay)) {
+        effects.extend(guide_run(state, Guide::Replay));
+    }
+
+    // What the guide left for other features.
+    let out = std::mem::take(&mut state.onboarding.outbox);
+    // The install reported the mods it put in the game: the game status takes the list.
+    if let Some(mods) = out.mods {
+        state.game.set_mods(mods);
+        state.game.touch();
+    }
+    // Onboarding(Finish): the settings remember that the guide is done.
+    if out.completed {
+        let done =
+            settings::update::update(&mut state.settings, settings::Action::CompleteGuide, env);
+        effects.extend(done.into_iter().map(Effect::Settings));
+    }
+
+    // Any action: the game and what holds the window, as the guide needs them.
+    let path = state
+        .game
+        .app_path()
+        .or(state.settings.prefs.game_path.as_deref());
+    let known = &state.onboarding.game;
+    if known.installation != state.game.installation || known.path.as_deref() != path {
+        let game = guide::Game {
+            installation: state.game.installation.clone(),
+            path: path.map(str::to_owned),
+        };
+        effects.extend(guide_run(state, Guide::GameChanged(Box::new(game))));
+    }
+    let blocking = state.app_update.blocking();
+    let gate = guide::Gate {
+        held: state.game.hold().is_some() || state.mods.locked() || blocking,
+        modal: blocking
+            || state.app_update.migration_open
+            || state.mods.modal()
+            || state.ui.settings_open
+            || state.game.modal(),
+    };
+    if gate != state.onboarding.gate {
+        effects.extend(guide_run(state, Guide::Gate(gate)));
+    }
+    // The manual guide of the launch option was opened during the install step. Continuing is
+    // offered even if the person closes it without the "continue" button.
+    let manual = state.game.umm.dialog == Some(crate::game::umm::Dialog::Manual);
+    let ob = &state.onboarding;
+    if ob.open && ob.flow.step == Step::Installation && !ob.manual_seen && manual {
+        effects.extend(guide_run(state, Guide::ManualSeen));
+    }
+
+    // Onboarding(...): read the game status again, for the beta guide's watch (unless a read is
+    // running or something holds the window) or after an install.
+    let check = out.check_game && !env.preview && !state.onboarding.locked() && !state.game.loading;
+    if check || out.refresh_game && !env.preview {
+        let target = game::action::Target {
+            game_path: state.settings.prefs.game_path.clone(),
+            account: state.settings.prefs.account.clone(),
+        };
+        let read = game::update(&mut state.game, game::Action::RefreshStatus(target), env);
+        effects.extend(read.into_iter().map(Effect::Game));
+    }
+
+    // A timer the guide asked for (the beta watch) is scheduled here, because a feature's
+    // effects cannot name the top-level `Action`.
+    for (delay_ms, timer) in state.onboarding.take_timers() {
+        effects.push(Effect::After {
+            delay_ms,
+            then: Box::new(Action::Onboarding(timer)),
+        });
+    }
+    effects
 }

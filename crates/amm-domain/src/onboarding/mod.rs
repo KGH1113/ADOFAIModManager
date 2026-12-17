@@ -2,15 +2,30 @@
 // `Action`/`State` already name older types here, so the new ones are reached through their modules.
 pub mod action;
 pub mod alpha;
+pub mod editor;
 pub mod effect;
 pub mod element;
 pub mod hand;
+pub mod install;
 pub mod intro;
 pub mod keys;
 pub mod recommendations;
 pub mod state;
 pub mod update;
+use crate::{installation::Installation, settings::Settings};
 use serde::{Deserialize, Serialize};
+
+/// The guide opens by itself once: when the person has neither seen it nor finished it.
+pub fn first_run(prefs: &Settings) -> bool {
+    !prefs.welcome_seen && !prefs.completed
+}
+
+/// The recommended mod is installed (enabled or not).
+pub fn present(game: &Installation, key: Recommendation) -> bool {
+    game.mods
+        .iter()
+        .any(|m| m.installed && m.id.eq_ignore_ascii_case(key.info().installed_id))
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Step {
