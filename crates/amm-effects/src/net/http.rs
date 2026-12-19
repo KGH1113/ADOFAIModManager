@@ -20,7 +20,7 @@ pub fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(120))
-        .user_agent("ADOFAIModManager/0.3.2")
+        .user_agent(concat!("ADOFAIModManager/", env!("CARGO_PKG_VERSION")))
         .redirect(reqwest::redirect::Policy::limited(5))
         .build()
         .map_err(|e| e.to_string())
