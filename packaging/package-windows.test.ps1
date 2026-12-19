@@ -20,6 +20,47 @@ $nsis = @(
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (!$nsis) { throw "NSIS 3 is required" }
 
+# WScript.Shell shortcuts reject paths outside the ANSI code page, so the
+# Korean fixture paths fail on English runners. IShellLinkW is Unicode.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+public static class TestShortcut {
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLink {}
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+    interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder f, int c, IntPtr d, int fl);
+        void GetIDList(out IntPtr p);
+        void SetIDList(IntPtr p);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder n, int c);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string n);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder d, int c);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string d);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder a, int c);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string a);
+        void GetHotkey(out short h);
+        void SetHotkey(short h);
+        void GetShowCmd(out int s);
+        void SetShowCmd(int s);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder p, int c, out int i);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string p, int i);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string p, int r);
+        void Resolve(IntPtr h, int f);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string f);
+    }
+    public static void Create(string link, string target) {
+        var shell = (IShellLinkW)new ShellLink();
+        shell.SetPath(target);
+        ((IPersistFile)shell).Save(link, true);
+    }
+}
+'@
+
+function New-TestShortcut($link, $target) {
+    [TestShortcut]::Create($link, $target)
+}
+
 function Assert-Equal($actual, $expected, $label) {
     if ($actual -ne $expected) { throw "$label expected [$expected], got [$actual]" }
 }
@@ -127,7 +168,6 @@ class Fixture {
 
     # Tauri takeover, a fresh handler, and a later user change. Never use
     # the real .zip or UserChoice keys, including when running on ROY.
-    $shell = New-Object -ComObject WScript.Shell
     foreach ($case in 'self', 'other', 'changed', 'fresh') {
         Reset-Product
         $dest = "$root\$korean $case"
@@ -141,17 +181,13 @@ class Fixture {
             $backup = if ($case -eq 'self') { $progId } else { 'OtherZip' }
             Set-ItemProperty $zip 'UMM Mod Archive_backup' $backup
         }
-        $desktop = $shell.CreateShortcut("$root\Desktop.lnk")
-        $desktop.TargetPath = "$dest\$exe"
-        $desktop.Save()
+        New-TestShortcut "$root\Desktop.lnk" "$dest\$exe"
         Invoke-Setup $installer "/S /UPDATE /D=$dest"
         Assert-Equal (Get-Item $zip).GetValue('') $progId 'association'
         if ($case -eq 'changed') {
             Set-Item -Path $zip -Value 'NewZip'
             foreach ($name in 'Desktop', 'Menu') {
-                $link = $shell.CreateShortcut("$root\$name.lnk")
-                $link.TargetPath = "$env:WINDIR\System32\notepad.exe"
-                $link.Save()
+                New-TestShortcut "$root\$name.lnk" "$env:WINDIR\System32\notepad.exe"
             }
         }
         Invoke-Uninstall $dest
