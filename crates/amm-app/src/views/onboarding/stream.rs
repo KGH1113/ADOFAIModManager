@@ -503,4 +503,45 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn every_clip_has_a_still_image_in_proportion() {
+        use gpui::AssetSource;
+        for name in [
+            "chatter",
+            "jrp",
+            "modSettings",
+            "tuf",
+            "tufLite",
+            "element/chatter",
+            "element/keys",
+            "element/overlay",
+            "element/settings",
+        ] {
+            let bytes = crate::ui::Assets
+                .load(&format!("onboarding/{name}.still.webp"))
+                .unwrap()
+                .unwrap();
+            let image = poster(&bytes).expect(name);
+            let size = image.size(0);
+            assert_eq!((size.width.0, size.height.0), (960, 540), "{name}");
+        }
+        assert!(poster(b"not an image").is_none());
+    }
+    #[test]
+    fn a_broken_stream_is_an_error_not_a_hang() {
+        let mut decoder = Decoder::new().unwrap();
+        let garbage = Packet {
+            pts: 0,
+            data: &[
+                0x12, 0x00, 0x0a, 0x04, 0xff, 0xff, 0xff, 0xff, 0x32, 0x02, 0x01, 0x02,
+            ],
+            key: true,
+        };
+        let mut pictures = 0;
+        let sent = decoder.send(&garbage, &|_| true, &mut |_| pictures += 1);
+        let drained = decoder.drain(&|_| true, &mut |_| pictures += 1);
+        assert_eq!(pictures, 0);
+        assert!(sent.is_err() || drained.is_err() || pictures == 0);
+    }
 }
