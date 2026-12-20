@@ -1,0 +1,5 @@
+# The crates.io package of rav1d 1.1.0 leaves out `src/arm/asm-offsets.h`, which its aarch64
+# assembly includes, so that assembly does not build. This folder holds the header from the
+# v1.1.0 tag (BSD-2-Clause, see resources/ThirdPartyNotices) and the C compiler finds it here.
+[env]
+CPATH = { value = "vendor/rav1d-arm-header", relative = true }

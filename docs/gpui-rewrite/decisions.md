@@ -28,6 +28,16 @@ GPUI는 crates.io의 `gpui = "=0.2.2"`, 업데이트는 `gpui-updater = "=0.4.4"
 
 수정판으로 옮길 때는 루트의 GPUI 패치 줄과 `vendor/gpui/`를 제거하고 잠금 파일을 갱신한다. `cargo tree -i gpui`로 버전이 하나인지 확인하고 X11 닫기·첫 화면·2배 드롭, Wayland 가상 키보드 분리, macOS 오프스크린 캡처를 다시 확인한다. 업데이터 본문 읽기 제한 패치는 별도로 관리한다.
 
+## 온보딩 영상
+
+안내의 영상은 v0.3.2의 60 fps H.264 원본에서 다시 인코딩한 AV1(IVF)이다. 8 fps WebP로는 끊겨 보였다. 인코딩 명령은 `packaging/encode-onboarding-clips.sh`(ffmpeg `libsvtav1`, 1280×720, 60 fps, CRF 25, preset 4)이고 `<이름>.ivf`와 `<이름>.still.webp`(대체 정지 이미지)를 `assets/onboarding/`에 쓴다.
+
+- **디코더**: `rav1d = "=1.1.0"`(BSD-2-Clause, dav1d의 Rust 포트)과 YUV→BGRA 변환용 `yuv`(BSD-3-Clause OR Apache-2.0). 위의 "MIT 또는 Apache-2.0을 고를 수 있는 패키지" 규칙의 예외는 rav1d(BSD-2-Clause)와 그 의존성 `to_method`(CC0-1.0)이다. 라이선스 전문은 `resources/ThirdPartyNotices/`에 있다. crates.io의 rav1d 1.1.0 패키지는 `*.h`를 빼서 aarch64 어셈블리가 포함하는 `src/arm/asm-offsets.h`가 없다. v1.1.0 태그의 그 파일을 `vendor/rav1d-arm-header/`에 두고 `.cargo/config.toml`의 `[env] CPATH`로 C 컴파일러가 찾게 했다. 그 결과 Apple Silicon에서 720p60 한 프레임이 Rust 구현 약 6.6 ms에서 NEON 어셈블리 1.6 ms(코어 하나)로 줄었다. x86_64는 같은 크레이트의 x86 어셈블리를 쓰며 `nasm`이 필요하고 CI가 설치한다.
+- **재생**: `views/onboarding/stream.rs`가 배경 스레드에서 프레임을 하나씩 풀어 작은 채널로 넘긴다. 메모리에는 화면의 프레임, 다음 프레임, 대기 중인 몇 장만 있다. `modSettings`는 루프 지점(2.4 s)에 키프레임을 두고 거기서 디코딩을 시작한다.
+- **프레임 속도 단계**: 인코더가 6단계 계층 예측 구조(`pred-struct=2:hierarchical-levels=5`)를 쓰므로 둘 중 하나씩의 프레임은 어디서도 참조하지 않는다. `av1::Thinner`가 프레임 헤더에서 `refresh_frame_flags == 0`인 보이는 인터 프레임을 읽어 그 OBU를 빼고 디코더에 넘기면 30 fps로 재생된다. 테스트가 세 가지를 확인한다: 건너뛴 프레임이 정말 참조되지 않았는지(나머지 프레임의 픽셀이 전체 디코딩과 같다), 대략 절반만 남는지, 건너뛴 뒤에도 디코딩이 이어지는지. `governor.rs`가 프레임당 비용(디코딩+변환+업로드)을 보고 60 → 30 fps → 정지 이미지로 내린다. 단계를 올리는 데는 3초 이상 여유가 필요하고 되풀이하면 올리지 않는다.
+- **정지 이미지**: 디코딩 실패, 가장 낮은 단계도 못 따라갈 때, 동작 줄이기 설정일 때 보인다. 창이 가려지면 GPUI가 그리지 않으므로 디코딩이 채널에서 멈춘다(렌더 중에만 다음 프레임 요청과 깨우기를 건다).
+- **측정과 시험**: `--features clip-stats`는 단계, 프레임당 디코딩·업로드 시간, 표시된 fps를 2초마다 stderr에 쓴다. `AMM_CLIP_LEVEL=full|half`로 단계를 고정하고 `AMM_CLIP_SLEEP_MS=n`으로 느린 디코더를 흉내 내며 `AMM_CLIP_LIVE=1`이면 오프라인 미리보기에서도 재생한다. 기능을 끄면 이 코드는 아무것도 하지 않는다. 오프라인 미리보기와 캡처는 영상 0.3초 지점(`modSettings`는 2.7초)의 한 프레임을 바로 디코딩해 보여 항상 같다.
+
 ## 데이터와 운영체제 경계
 
 `amm-effects`는 UI에서 독립적으로 테스트할 수 있게 엔진 실행, TUF API, 모드 다운로드, Element Note, 설정 파일, 링크 정책과 앱 업데이트 설치를 담당하고, `amm-domain`은 설정 값, 번역과 창 크기 계산 같은 순수 규칙을 담당한다. `amm-app`은 네이티브 창, 파일 대화상자, 파일 열기 이벤트, 렌더링과 사용자 동작을 담당한다. Tokio는 프로세스 및 네트워크 I/O에 사용하며 GPUI의 엔티티 변경은 주 스레드에서 처리한다.
