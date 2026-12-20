@@ -113,10 +113,8 @@ try {
     foreach ($item in 'UMMPayload\payload.dll','ThirdPartyNotices\notice.txt','UMMInstallerEngine.exe') {
         [IO.File]::WriteAllText("$files\$item", 'new')
     }
-    Add-Type -AssemblyName System.Drawing
-    $icon = [Drawing.Icon]::ExtractAssociatedIcon("$env:WINDIR\System32\notepad.exe")
-    $stream = [IO.File]::Create("$files\AMM.ico")
-    try { $icon.Save($stream) } finally { $stream.Dispose(); $icon.Dispose() }
+    # The shipped icon, so makensis is checked against its PNG 256 px entry.
+    Copy-Item (Join-Path $PSScriptRoot '..\resources\AppIcon.ico') "$files\AMM.ico"
     # A harmless stand-in lets us verify /R and /ARGS without launching AMM.
     [IO.File]::WriteAllText("$root\fixture.cs", @'
 using System;
