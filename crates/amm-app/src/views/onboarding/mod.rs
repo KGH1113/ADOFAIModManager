@@ -4,15 +4,18 @@
 //! first-run path writes to a game until a player explicitly requests installation or saves a
 //! binding.
 mod alpha;
+mod av1;
 mod install;
 mod keys;
 pub mod orbital;
 mod scenes;
 pub(crate) use keys::modifiers;
 mod batch;
+mod governor;
 mod media;
 mod motion;
 mod recommendations;
+mod stream;
 mod tour;
 mod tuf;
 mod view_state;

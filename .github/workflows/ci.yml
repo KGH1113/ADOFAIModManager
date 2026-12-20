@@ -27,6 +27,17 @@ jobs:
             libfontconfig1-dev libfreetype6-dev libx11-dev libx11-xcb-dev libxcb1-dev libxcb-xkb-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libasound2-dev libudev-dev libdbus-1-dev libzstd-dev
+      - name: Install nasm for the AV1 decoder's x86_64 assembly
+        shell: bash
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) sudo apt-get install -y nasm ;;
+            macOS-X64) brew install nasm ;;
+            Windows-X64)
+              choco install nasm -y --no-progress
+              echo "C:\\Program Files\\NASM" >> "$GITHUB_PATH"
+              ;;
+          esac
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.3.11

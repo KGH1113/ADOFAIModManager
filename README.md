@@ -19,6 +19,7 @@ ADOFAI용 Unity Mod Manager 설치 및 모드 관리 앱입니다. macOS·Window
 
 - Bun 1.3.11, Rust stable 1.98 이상, .NET 10 SDK, 엔진 검사와 캡처용 Python 3.9 이상을 사용합니다. 의존성 버전은 루트 `Cargo.lock`으로 관리합니다.
 - macOS는 Xcode와 Metal을 사용합니다. Apple Silicon 빌드는 macOS 14 이상, Intel 빌드는 12 이상을 대상으로 합니다. Windows x64에서는 Visual Studio의 C++ 데스크톱 빌드 도구와 Windows SDK를 준비하세요.
+- x86_64에서는 온보딩 영상을 푸는 AV1 디코더(rav1d)의 어셈블리를 빌드하므로 `nasm`이 PATH에 있어야 합니다(macOS는 `brew install nasm`, Ubuntu는 `apt-get install nasm`, Windows는 `choco install nasm`). Apple Silicon은 필요 없습니다.
 - Ubuntu 22.04 x64에서 GPUI와 Native AOT에 사용하는 패키지는 다음과 같습니다. GPUI 0.2.2와 `xattr` 호환성을 위해 `libc` 0.2.189 잠금을 유지합니다.
 
 ```sh
@@ -31,7 +32,7 @@ sudo apt-get install -y build-essential clang cmake pkg-config zlib1g-dev libssl
 
 ### Development
 
-Install Bun 1.3.11, Rust 1.98 or newer with rustfmt and Clippy, the .NET 10 SDK and Python 3.9 or newer. Use Xcode with Metal on macOS, Visual Studio C++ desktop tools on Windows, or the Ubuntu packages above on Linux. Run the following commands from the repository root. Bun prepares the Native AOT sidecar and payload before Cargo starts the GPUI app. Subsequent Rust-only runs can use `cargo run --locked -p adofai-mod-manager`.
+Install Bun 1.3.11, Rust 1.98 or newer with rustfmt and Clippy, the .NET 10 SDK and Python 3.9 or newer. Use Xcode with Metal on macOS, Visual Studio C++ desktop tools on Windows, or the Ubuntu packages above on Linux. x86_64 builds also need `nasm` on the PATH for the assembly of rav1d, the AV1 decoder behind the guide's clips. Run the following commands from the repository root. Bun prepares the Native AOT sidecar and payload before Cargo starts the GPUI app. Subsequent Rust-only runs can use `cargo run --locked -p adofai-mod-manager`.
 
 ```sh
 bun run dev

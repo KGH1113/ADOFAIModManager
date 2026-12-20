@@ -7,6 +7,8 @@ build = "build.rs"
 
 [features]
 test-updates = ["amm-effects/test-updates"]
+# Prints how the guide's clips play and reads AMM_CLIP_LEVEL, AMM_CLIP_SLEEP_MS and AMM_CLIP_LIVE.
+clip-stats = []
 
 [dependencies]
 amm-effects = { path = "../amm-effects" }
@@ -14,6 +16,8 @@ amm-domain = { path = "../amm-domain" }
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+libc = "0.2"
+yuv = "0.8"
 pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1"
 unicode-segmentation = "1"
@@ -27,6 +31,14 @@ url = "2"
 anyhow = "1"
 rust-embed = { version = "8", features = ["debug-embed"] }
 tempfile = "3"
+
+# AV1 decoder for the guide's clips. The crates.io package of rav1d 1.1.0 leaves out the header
+# its aarch64 assembly includes, so Arm builds use the Rust code (about 6 ms for a 720p60 frame
+# on one core of an M-series Mac). x86_64 builds the assembly, which needs nasm on the PATH.
+[target.'cfg(not(target_arch = "x86_64"))'.dependencies]
+rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8"] }
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8", "asm"] }
 
 [target."cfg(target_os = \"macos\")".dependencies]
 objc2 = "0.6"

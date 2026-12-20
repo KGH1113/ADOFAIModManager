@@ -18,6 +18,14 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 [profile.dev]
 debug = 0
 
+# The welcome guide decodes 60 fps video while it plays. Unoptimized, that cannot keep up.
+[profile.dev.package.rav1d]
+opt-level = 3
+debug-assertions = false
+overflow-checks = false
+[profile.dev.package.yuv]
+opt-level = 3
+
 [profile.release]
 strip = true
 
