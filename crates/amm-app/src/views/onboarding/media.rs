@@ -59,7 +59,8 @@ struct Live {
     governor: Governor,
     /// The level is fixed from outside, for measurements.
     pinned: bool,
-    born: Instant,
+    /// When the first frame went on screen; the governor's clock starts there.
+    born: Option<Instant>,
     /// What the paint reports about the newest frame.
     upload: Arc<Upload>,
     /// Stands in for the first frame, so that nothing is blank or spinning while it decodes.
@@ -181,7 +182,7 @@ impl Clock {
                 control,
                 governor: Governor::new(level),
                 pinned: stats::forced().is_some(),
-                born: Instant::now(),
+                born: None,
                 upload: Arc::default(),
                 poster: still_poster(name, cx),
                 shown: None,
@@ -274,8 +275,11 @@ impl Live {
         if self.pinned {
             return;
         }
-        let late = behind > LATE_FRAMES * level.interval();
-        let at = now.duration_since(self.born).as_secs_f64();
+        // A gap longer than `LATE` is not a slow decoder: the window was not being drawn (it
+        // was still opening, minimized or covered) and the clock has just been moved on.
+        let late = behind > LATE_FRAMES * level.interval() && behind <= LATE;
+        let born = *self.born.get_or_insert(now);
+        let at = now.duration_since(born).as_secs_f64();
         match self.governor.observe(at, item.cost + upload, late) {
             Verdict::Hold => {}
             Verdict::Down | Verdict::Up => {
