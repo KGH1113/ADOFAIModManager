@@ -2,7 +2,7 @@
 //! while selecting a slot also changes joint rotations. Both can retarget.
 use super::*;
 use model::{hand, keys::Hand};
-use std::rc::Rc;
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 #[derive(Clone, Copy, Default)]
 struct Tween {
@@ -53,12 +53,15 @@ impl Tween {
         value as f64
     }
 }
-type Pose = ([f64; 5], [f64; 6], Rc<Vec<hand::Face>>);
+/// Press and glow values plus the pixel size the image was drawn at.
+type Key = ([f64; 5], [f64; 6], (u32, u32));
 #[derive(Default)]
 struct HandPose {
     fingers: [Tween; 5],
     glow: [Tween; 6],
-    cached: Option<Pose>,
+    cached: Option<(Key, Arc<RenderImage>)>,
+    /// Replaced frames leave the sprite atlas on the next paint.
+    stale: Rc<RefCell<Vec<Arc<RenderImage>>>>,
 }
 impl HandPose {
     fn draw(
@@ -66,6 +69,7 @@ impl HandPose {
         side: Hand,
         finger: Option<usize>,
         hover: Option<usize>,
+        size: (f32, f32),
         reduced: bool,
         w: &Window,
     ) -> AnyElement {
@@ -73,49 +77,43 @@ impl HandPose {
             std::array::from_fn(|i| self.fingers[i].sample(finger == Some(i), false, reduced, w));
         let highlight =
             std::array::from_fn(|i| self.glow[i].sample(hover == Some(i), true, reduced, w));
-        if press == [0.; 5] && highlight == [0.; 6] {
-            let file = if side == Hand::Left {
-                "hand/left-1.svg"
-            } else {
-                "hand/right-1.svg"
-            };
-            return img(file)
-                .size_full()
-                .object_fit(ObjectFit::Contain)
-                .into_any_element();
-        }
-        let faces = if let Some((p, h, faces)) = &self.cached
-            && *p == press
-            && *h == highlight
-        {
-            faces.clone()
-        } else {
-            let faces = Rc::new(hand::pose(&press, &highlight, hand::ACCENT).faces);
-            self.cached = Some((press, highlight, faces.clone()));
-            faces
+        let scale = w.scale_factor();
+        let pixels = (
+            (size.0 * scale).round().max(1.) as u32,
+            (size.1 * scale).round().max(1.) as u32,
+        );
+        let key = (press, highlight, pixels);
+        let image = match &self.cached {
+            Some((k, image)) if *k == key => image.clone(),
+            _ => {
+                let mut data = hand::raster(
+                    &press,
+                    &highlight,
+                    hand::ACCENT,
+                    pixels.0 as usize,
+                    pixels.1 as usize,
+                    side == Hand::Right,
+                );
+                for pixel in data.as_chunks_mut::<4>().0 {
+                    pixel.swap(0, 2);
+                }
+                let buffer =
+                    image::RgbaImage::from_raw(pixels.0, pixels.1, data).expect("hand raster size");
+                let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+                if let Some((_, old)) = self.cached.replace((key, image.clone())) {
+                    self.stale.borrow_mut().push(old);
+                }
+                image
+            }
         };
+        let stale = self.stale.clone();
         canvas(
             |_, _, _| (),
             move |bounds, _, w, _| {
-                for f in faces.iter() {
-                    let [a, b, c] = f.points.map(|pt| {
-                        let x = if side == Hand::Left {
-                            pt.x
-                        } else {
-                            250. - pt.x
-                        };
-                        bounds.origin
-                            + point(
-                                bounds.size.width * (x / 250.) as f32,
-                                bounds.size.height * (pt.y / 280.) as f32,
-                            )
-                    });
-                    let mut triangle = Path::new(a);
-                    triangle.line_to(b);
-                    triangle.line_to(c);
-                    let [r, g, b] = f.fill;
-                    w.paint_path(triangle, rgb(u32::from_be_bytes([0, r, g, b])));
+                for old in stale.borrow_mut().drain(..) {
+                    let _ = w.drop_image(old);
                 }
+                let _ = w.paint_image(bounds, Corners::default(), image, 0, false);
             },
         )
         .size_full()
@@ -144,6 +142,7 @@ pub(super) fn render(
             side,
             finger,
             highlight,
+            (height * 250. / 280., height),
             s.view.onboarding.reduced,
             w,
         );

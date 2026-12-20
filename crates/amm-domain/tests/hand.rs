@@ -143,3 +143,65 @@ fn projects_relaxed_and_pressed_skin_inside_the_camera_clipping_planes() {
         }
     }
 }
+
+#[test]
+fn raster_mirrors_exactly_and_covers_the_hand_without_touching_the_frame() {
+    let (w, h) = (125, 140);
+    let left = raster(&press(2, 0.6), &[], ACCENT, w, h, false);
+    let right = raster(&press(2, 0.6), &[], ACCENT, w, h, true);
+    assert_eq!(left.len(), w * h * 4);
+    let px = |img: &[u8], x: usize, y: usize| img[(y * w + x) * 4..][..4].to_vec();
+    for y in 0..h {
+        for x in 0..w {
+            assert_eq!(px(&left, x, y), px(&right, w - 1 - x, y));
+        }
+    }
+    let opaque = left
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] == 255)
+        .count();
+    let partial = left
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] > 0 && p[3] < 255)
+        .count();
+    assert!(opaque > w * h / 5, "hand covers the view: {opaque}");
+    assert!(partial > 0, "edges are antialiased");
+    // The palm is lit like the 0.3.2 shader: bright, never darker than 65%.
+    let lit: Vec<_> = left
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| p[3] == 255)
+        .collect();
+    assert!(lit.iter().all(|p| p[0] as f64 >= 248. * 0.65 - 1.));
+}
+
+#[test]
+fn raster_hover_tints_without_moving_the_silhouette() {
+    let (w, h) = (100, 112);
+    let idle = raster(&[], &[], ACCENT, w, h, false);
+    let glow = raster(&[], &[0., 0., 1.], ACCENT, w, h, false);
+    let alpha = |img: &[u8]| {
+        img.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|p| p[3])
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(alpha(&idle), alpha(&glow));
+    assert_ne!(idle, glow);
+}
+
+#[test]
+#[ignore = "timing"]
+fn raster_is_fast_enough_for_animation() {
+    let t = std::time::Instant::now();
+    for i in 0..20 {
+        raster(&press(1, i as f64 / 20.), &[], ACCENT, 350, 392, false);
+    }
+    eprintln!("raster 350x392: {:?} per frame", t.elapsed() / 20);
+}

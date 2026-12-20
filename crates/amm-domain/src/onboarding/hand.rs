@@ -387,3 +387,105 @@ pub fn pose(values: &[f64], highlights: &[f64], accent: Vector) -> Pose {
     faces.sort_by(|a, b| a.depth.total_cmp(&b.depth));
     Pose { skin, faces }
 }
+
+/// Samples per pixel along each axis, like the 4x MSAA of the WebGL canvas.
+pub const SUPERSAMPLE: usize = 2;
+/// Renders the posed hand into `width` x `height` RGBA pixels with straight
+/// alpha. It ports the 0.3.2 WebGL shader: perspective-correct normals and
+/// colours per sample, a depth test and the same light.
+pub fn raster(
+    values: &[f64],
+    highlights: &[f64],
+    accent: Vector,
+    width: usize,
+    height: usize,
+    mirror: bool,
+) -> Vec<u8> {
+    let mut out = vec![0u8; width * height * 4];
+    if width == 0 || height == 0 {
+        return out;
+    }
+    let skin = deform(values);
+    let colours = colours(highlights, accent);
+    let light = unit([-0.35, -0.45, -0.82]);
+    let (sw, sh) = (width * SUPERSAMPLE, height * SUPERSAMPLE);
+    let (kx, ky) = (sw as f64 / VIEW.width, sh as f64 / VIEW.height);
+    let points: Vec<_> = skin
+        .positions
+        .iter()
+        .map(|&p| {
+            let q = project(p);
+            let x = if mirror { VIEW.width - q.x } else { q.x };
+            [x * kx, q.y * ky, q.camera_distance]
+        })
+        .collect();
+    let mut depth = vec![f64::INFINITY; sw * sh];
+    let mut colour = vec![[0f32; 3]; sw * sh];
+    for tri in RIG.indices.as_chunks::<3>().0 {
+        let [a, b, c] = tri.map(|i| points[i]);
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        if area.abs() < 1e-12 {
+            continue;
+        }
+        let min_x = a[0].min(b[0]).min(c[0]).floor().max(0.) as usize;
+        let max_x = (a[0].max(b[0]).max(c[0]).ceil() as usize).min(sw);
+        let min_y = a[1].min(b[1]).min(c[1]).floor().max(0.) as usize;
+        let max_y = (a[1].max(b[1]).max(c[1]).ceil() as usize).min(sh);
+        let inv = [1. / a[2], 1. / b[2], 1. / c[2]];
+        let [na, nb, nc] = tri.map(|i| skin.normals[i]);
+        let [ca, cb, cc] = tri.map(|i| colours[i]);
+        for y in min_y..max_y {
+            let py = y as f64 + 0.5;
+            for x in min_x..max_x {
+                let px = x as f64 + 0.5;
+                let edge = |p: [f64; 3], q: [f64; 3]| {
+                    ((q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0])) / area
+                };
+                let (w0, w1, w2) = (edge(b, c), edge(c, a), edge(a, b));
+                if w0 < 0. || w1 < 0. || w2 < 0. {
+                    continue;
+                }
+                let (p0, p1, p2) = (w0 * inv[0], w1 * inv[1], w2 * inv[2]);
+                let sum = p0 + p1 + p2;
+                let distance = 1. / sum;
+                let i = y * sw + x;
+                if distance >= depth[i] {
+                    continue;
+                }
+                depth[i] = distance;
+                let mix = |u: Vector, v: Vector, t: Vector| {
+                    add(add(scale(u, p0), scale(v, p1)), scale(t, p2)).map(|e| e / sum)
+                };
+                let normal = unit(mix(na, nb, nc));
+                let shade = 0.65 + 0.35 * smooth((dot(normal, light) + 0.1) / 0.6);
+                let rgb = mix(ca, cb, cc);
+                colour[i] = rgb.map(|e| (e * shade) as f32);
+            }
+        }
+    }
+    let n = (SUPERSAMPLE * SUPERSAMPLE) as f32;
+    for y in 0..height {
+        for x in 0..width {
+            let (mut sum, mut covered) = ([0f32; 3], 0f32);
+            for sy in 0..SUPERSAMPLE {
+                for sx in 0..SUPERSAMPLE {
+                    let i = (y * SUPERSAMPLE + sy) * sw + x * SUPERSAMPLE + sx;
+                    if depth[i].is_finite() {
+                        covered += 1.;
+                        for (s, c) in sum.iter_mut().zip(colour[i]) {
+                            *s += c;
+                        }
+                    }
+                }
+            }
+            if covered > 0. {
+                let o = (y * width + x) * 4;
+                for k in 0..3 {
+                    out[o + k] = (sum[k] / covered).round().clamp(0., 255.) as u8;
+                }
+                out[o + 3] = (255. * covered / n).round() as u8;
+            }
+        }
+    }
+    out
+}
