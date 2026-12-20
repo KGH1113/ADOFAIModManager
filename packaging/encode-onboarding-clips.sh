@@ -13,6 +13,8 @@
 #   PRESET  SVT-AV1 preset 0-13, lower is slower and smaller (default 4)
 #   OUT     output folder (default: the assets folder)
 #   SRC     folder holding <name>.mp4; by default the files come from the v0.3.2 tag
+#   INPUT   one video file to encode as the single clip named on the command line, from any
+#           source: INPUT=~/new-keys.mp4 packaging/encode-onboarding-clips.sh element/keys
 #
 # The clips are coded with a hierarchical prediction structure (32 frame groups, six temporal
 # layers) in which every second frame is a non-reference frame, so a player can
@@ -44,7 +46,10 @@ trap 'rm -rf "$WORK"' EXIT
 
 for name in "${CLIPS[@]}"; do
   src="$WORK/$(echo "$name" | tr / _).mp4"
-  if [ -n "${SRC:-}" ]; then
+  if [ -n "${INPUT:-}" ]; then
+    [ ${#CLIPS[@]} -eq 1 ] || { echo "INPUT needs exactly one clip name" >&2; exit 1; }
+    cp "$INPUT" "$src"
+  elif [ -n "${SRC:-}" ]; then
     cp "$SRC/$name.mp4" "$src"
   else
     git -C "$ROOT" show "$TAG:frontend/src/assets/onboarding/$name.mp4" > "$src"
