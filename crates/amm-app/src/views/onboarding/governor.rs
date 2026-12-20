@@ -50,6 +50,14 @@ const CALM: f64 = 3.;
 /// step up, so that a machine at the edge settles instead of switching back and forth.
 const SETTLE: f64 = 10.;
 const BACKOFF_MAX: f64 = 8.;
+/// Frames in the first second of a clip are not judged: the decoder is starting up, the first
+/// frame is a keyframe, and the page has just been laid out.
+const WARMUP: f64 = 1.;
+/// Trouble has to last this long before it moves the level down (seconds). A window that is
+/// being dragged or a busy moment of the system passes sooner.
+const PERSIST: f64 = 0.5;
+/// ...and this long before it gives up on the video altogether.
+const PERSIST_STOP: f64 = 3.;
 /// After this many quick step-backs it stays at the lower level for good.
 const BOUNCES: u32 = 3;
 
@@ -60,6 +68,8 @@ pub(super) struct Governor {
     late: VecDeque<bool>,
     /// Since when the cost has been low enough to step up.
     calm: Option<f64>,
+    /// Since when the frames have cost too much or arrived late.
+    trouble: Option<f64>,
     /// When it last stepped up.
     raised: Option<f64>,
     backoff: f64,
@@ -74,6 +84,7 @@ impl Governor {
             costs: VecDeque::new(),
             late: VecDeque::new(),
             calm: None,
+            trouble: None,
             raised: None,
             backoff: 1.,
             bounces: 0,
@@ -87,6 +98,9 @@ impl Governor {
     /// Takes the cost in milliseconds of the frame that just went on screen, whether it was
     /// late, and the time in seconds, and says what to do.
     pub fn observe(&mut self, now: f64, cost: f64, late: bool) -> Verdict {
+        if now < WARMUP {
+            return Verdict::Hold;
+        }
         self.costs.push_back(cost);
         self.late.push_back(late);
         if self.costs.len() > WINDOW {
@@ -100,6 +114,16 @@ impl Governor {
         let budget = self.level.interval() * 1000.;
         let lates = self.late.iter().filter(|late| **late).count();
         if average > budget * DOWN || lates >= LATE {
+            let since = *self.trouble.get_or_insert(now);
+            let patience = if self.level == Level::Full {
+                PERSIST
+            } else {
+                PERSIST_STOP
+            };
+            if now - since < patience {
+                self.calm = None;
+                return Verdict::Hold;
+            }
             self.restart();
             if self.raised.is_some_and(|at| now - at < SETTLE) {
                 self.backoff = (self.backoff * 2.).min(BACKOFF_MAX);
@@ -113,6 +137,7 @@ impl Governor {
                 Level::Half => Verdict::Stop,
             };
         }
+        self.trouble = None;
         if self.level == Level::Half
             && self.bounces < BOUNCES
             && average < budget * UP
@@ -140,6 +165,7 @@ impl Governor {
         self.costs.clear();
         self.late.clear();
         self.calm = None;
+        self.trouble = None;
     }
 }
 
@@ -147,112 +173,110 @@ impl Governor {
 mod tests {
     use super::*;
 
-    /// Feeds frames of a steady cost at the pace of the level, returning the time after them
-    /// and the verdicts that were not `Hold`.
-    fn run(governor: &mut Governor, from: f64, seconds: f64, cost: impl Fn(Level) -> f64) -> f64 {
+    /// Plays frames at the pace of the governor's level for `seconds`, from the time `from`, and
+    /// returns the time reached and each verdict that was not `Hold` with its time. The cost and
+    /// lateness may depend on the time and the level.
+    fn play(
+        governor: &mut Governor,
+        from: f64,
+        seconds: f64,
+        frame: impl Fn(f64, Level) -> (f64, bool),
+    ) -> (f64, Vec<(f64, Verdict)>) {
         let mut now = from;
+        let mut verdicts = Vec::new();
         while now < from + seconds {
             let level = governor.level();
-            let verdict = governor.observe(now, cost(level), false);
+            let (cost, late) = frame(now, level);
+            let verdict = governor.observe(now, cost, late);
             now += level.interval();
             if verdict != Verdict::Hold {
-                break;
-            }
-        }
-        now
-    }
-
-    #[test]
-    fn waits_for_a_full_window_before_deciding() {
-        let mut governor = Governor::new(Level::Full);
-        for i in 0..WINDOW - 1 {
-            assert_eq!(
-                governor.observe(i as f64 * 0.017, 40., false),
-                Verdict::Hold
-            );
-        }
-        assert_eq!(governor.observe(0.2, 40., false), Verdict::Down);
-    }
-
-    #[test]
-    fn steps_down_when_frames_cost_too_much() {
-        let mut governor = Governor::new(Level::Full);
-        // 70% of 16.7 ms is 11.7 ms.
-        for i in 0..WINDOW {
-            assert_eq!(governor.observe(i as f64 / 60., 11., false), Verdict::Hold);
-        }
-        let mut governor = Governor::new(Level::Full);
-        let verdicts: Vec<_> = (0..WINDOW)
-            .map(|i| governor.observe(i as f64 / 60., 12., false))
-            .collect();
-        assert_eq!(verdicts.last(), Some(&Verdict::Down));
-        assert_eq!(governor.level(), Level::Half);
-    }
-
-    #[test]
-    fn one_slow_frame_is_not_enough() {
-        let mut governor = Governor::new(Level::Full);
-        for i in 0..100 {
-            let cost = if i % 20 == 5 { 60. } else { 4. };
-            assert_eq!(
-                governor.observe(i as f64 / 60., cost, false),
-                Verdict::Hold,
-                "{i}"
-            );
-        }
-    }
-
-    #[test]
-    fn steps_down_on_repeated_late_frames_and_then_stops() {
-        let mut governor = Governor::new(Level::Full);
-        let mut verdict = Verdict::Hold;
-        for i in 0..WINDOW {
-            // Cheap frames that still arrive late, say because the machine is busy.
-            verdict = governor.observe(i as f64 / 60., 2., i % 3 == 0);
-        }
-        assert_eq!(verdict, Verdict::Down);
-        // At the lowest level the same trouble means the still image.
-        let now = 1.;
-        for i in 0..WINDOW {
-            verdict = governor.observe(now + i as f64 / 30., 2., i % 3 == 0);
-        }
-        assert_eq!(verdict, Verdict::Stop);
-    }
-
-    #[test]
-    fn a_machine_that_cannot_do_thirty_shows_the_still() {
-        let mut governor = Governor::new(Level::Full);
-        let mut verdicts = Vec::new();
-        let mut now = 0.;
-        for _ in 0..200 {
-            let verdict = governor.observe(now, 40., false);
-            now += governor.level().interval();
-            if verdict != Verdict::Hold {
-                verdicts.push(verdict);
+                verdicts.push((now, verdict));
             }
             if verdict == Verdict::Stop {
                 break;
             }
         }
-        assert_eq!(verdicts, [Verdict::Down, Verdict::Stop]);
+        (now, verdicts)
+    }
+    fn costing(ms: f64) -> impl Fn(f64, Level) -> (f64, bool) {
+        move |_, _| (ms, false)
+    }
+
+    #[test]
+    fn the_first_second_is_not_judged() {
+        let mut governor = Governor::new(Level::Full);
+        let (end, verdicts) = play(&mut governor, 0., 1., costing(80.));
+        assert!(end >= 1.);
+        assert!(verdicts.is_empty());
+        assert_eq!(governor.level(), Level::Full);
+    }
+
+    #[test]
+    fn steps_down_when_frames_keep_costing_too_much() {
+        // 70% of 16.7 ms is 11.7 ms: 11 ms is fine, 12 ms is not.
+        let mut governor = Governor::new(Level::Full);
+        let (_, verdicts) = play(&mut governor, 0., 20., costing(11.));
+        assert!(verdicts.is_empty());
+        let mut governor = Governor::new(Level::Full);
+        let (_, verdicts) = play(&mut governor, 0., 20., costing(12.));
+        let (at, verdict) = verdicts[0];
+        assert_eq!(verdict, Verdict::Down);
+        // After the warm-up, a window of frames and the patience.
+        assert!((1.5..2.5).contains(&at), "{at}");
+        assert_eq!(governor.level(), Level::Half);
+    }
+
+    #[test]
+    fn a_short_stall_does_not_move_the_level() {
+        // A window being dragged: a third of a second of slow and late frames every few
+        // seconds.
+        let mut governor = Governor::new(Level::Full);
+        let stall = |now: f64, _| {
+            if now % 4. < 0.3 {
+                (60., true)
+            } else {
+                (4., false)
+            }
+        };
+        let (_, verdicts) = play(&mut governor, 0., 120., stall);
+        assert!(verdicts.is_empty(), "{verdicts:?}");
+        assert_eq!(governor.level(), Level::Full);
+    }
+
+    #[test]
+    fn steps_down_on_repeated_late_frames_and_stops_only_after_a_long_time() {
+        let mut governor = Governor::new(Level::Full);
+        // Cheap frames that still arrive late, say because the machine is busy.
+        let late = |now: f64, _| (2., ((now * 60.) as u64).is_multiple_of(3));
+        let (_, verdicts) = play(&mut governor, 0., 30., late);
+        assert_eq!(verdicts.len(), 2, "{verdicts:?}");
+        assert_eq!(verdicts[0].1, Verdict::Down);
+        assert_eq!(verdicts[1].1, Verdict::Stop);
+        // The video is only given up on after three seconds of trouble at the lowest level.
+        assert!(
+            verdicts[1].0 - verdicts[0].0 >= PERSIST_STOP,
+            "{verdicts:?}"
+        );
+    }
+
+    #[test]
+    fn a_machine_that_cannot_do_thirty_shows_the_still() {
+        let mut governor = Governor::new(Level::Full);
+        let (_, verdicts) = play(&mut governor, 0., 60., costing(40.));
+        let kinds: Vec<_> = verdicts.iter().map(|(_, verdict)| *verdict).collect();
+        assert_eq!(kinds, [Verdict::Down, Verdict::Stop]);
     }
 
     #[test]
     fn steps_up_only_after_three_calm_seconds() {
-        let mut governor = Governor::new(Level::Half);
         // 35% of 33.3 ms is 11.7 ms; 10 ms is below it.
-        let mut now = 0.;
-        let mut verdicts = Vec::new();
-        while now < 5. {
-            let verdict = governor.observe(now, 10., false);
-            now += Level::Half.interval();
-            if verdict == Verdict::Up {
-                verdicts.push(now);
-            }
-        }
-        assert_eq!(verdicts.len(), 1);
-        // The count starts once the window of twelve frames is full.
-        assert!((3. ..3.6).contains(&verdicts[0]), "{verdicts:?}");
+        let mut governor = Governor::new(Level::Half);
+        let (_, verdicts) = play(&mut governor, 0., 8., costing(10.));
+        assert_eq!(verdicts.len(), 1, "{verdicts:?}");
+        let (at, verdict) = verdicts[0];
+        assert_eq!(verdict, Verdict::Up);
+        // The warm-up, a window of frames and the three seconds.
+        assert!((4. ..4.6).contains(&at), "{at}");
         assert_eq!(governor.level(), Level::Full);
     }
 
@@ -260,30 +284,20 @@ mod tests {
     fn between_the_thresholds_nothing_changes() {
         // 15 ms is above 35% of a 30 fps frame and below 70% of it, and so on at 60 fps.
         let mut half = Governor::new(Level::Half);
-        let mut now = 0.;
-        for _ in 0..2000 {
-            assert_eq!(half.observe(now, 15., false), Verdict::Hold);
-            now += Level::Half.interval();
-        }
+        let (_, verdicts) = play(&mut half, 0., 120., costing(15.));
+        assert!(verdicts.is_empty());
         let mut full = Governor::new(Level::Full);
-        for _ in 0..2000 {
-            assert_eq!(full.observe(now, 9., false), Verdict::Hold);
-            now += Level::Full.interval();
-        }
+        let (_, verdicts) = play(&mut full, 0., 120., costing(9.));
+        assert!(verdicts.is_empty());
     }
 
     #[test]
     fn a_calm_spell_that_breaks_starts_over() {
         let mut governor = Governor::new(Level::Half);
-        let mut now = 0.;
-        let mut ups = 0;
-        for i in 0..400 {
-            // A burst of work every two seconds keeps the average above the calm line.
-            let cost = if i % 60 < 14 { 14. } else { 4. };
-            ups += usize::from(governor.observe(now, cost, false) == Verdict::Up);
-            now += Level::Half.interval();
-        }
-        assert_eq!(ups, 0);
+        // A burst of work every two seconds keeps the average above the calm line.
+        let burst = |now: f64, _| (if now % 2. < 0.45 { 14. } else { 4. }, false);
+        let (_, verdicts) = play(&mut governor, 0., 60., burst);
+        assert!(verdicts.is_empty(), "{verdicts:?}");
     }
 
     #[test]
@@ -293,29 +307,27 @@ mod tests {
         for half in [
             4., 8., 10., 11., 12., 13., 14., 16., 18., 20., 24., 30., 40.,
         ] {
-            let cost = |level: Level| match level {
-                Level::Half => half,
-                Level::Full => half * 0.7,
+            let cost = move |_, level| match level {
+                Level::Half => (half, false),
+                Level::Full => (half * 0.7, false),
             };
             let mut governor = Governor::new(Level::Full);
             let mut now = 0.;
             let mut changes = 0;
-            let mut last = governor.level();
             while now < 600. {
-                let verdict = governor.observe(now, cost(governor.level()), false);
-                now += governor.level().interval();
-                if verdict == Verdict::Stop {
+                let before = governor.level();
+                let (end, verdicts) = play(&mut governor, now, 10., cost);
+                now = end;
+                changes += usize::from(governor.level() != before);
+                if verdicts
+                    .iter()
+                    .any(|(_, verdict)| *verdict == Verdict::Stop)
+                {
                     break;
                 }
-                if governor.level() != last {
-                    changes += 1;
-                    last = governor.level();
-                }
             }
-            // At most a few changes in ten minutes, and none late.
+            // At most a few changes in ten minutes.
             assert!(changes <= 5, "{half} ms: {changes} changes");
-            let settled = run(&mut governor, now, 0., cost);
-            assert!(settled >= now);
         }
     }
 
@@ -324,21 +336,17 @@ mod tests {
         // The other way round: the full-rate stream costs more per frame than the half-rate
         // one, so each step up looks fine until it is taken.
         for half in [9., 10., 11.] {
-            let cost = |level: Level| match level {
-                Level::Half => half,
-                Level::Full => half * 1.4,
+            let cost = move |_, level| match level {
+                Level::Half => (half, false),
+                Level::Full => (half * 1.4, false),
             };
             let mut governor = Governor::new(Level::Full);
             let mut now = 0.;
             let mut changes = 0;
-            let mut last = governor.level();
             while now < 900. {
-                governor.observe(now, cost(governor.level()), false);
-                now += governor.level().interval();
-                if governor.level() != last {
-                    changes += 1;
-                    last = governor.level();
-                }
+                let before = governor.level();
+                now = play(&mut governor, now, 10., cost).0;
+                changes += usize::from(governor.level() != before);
             }
             assert!(changes <= 8, "{half} ms: {changes} changes");
             assert_eq!(governor.level(), Level::Half, "{half} ms");
@@ -348,11 +356,8 @@ mod tests {
     #[test]
     fn a_machine_that_keeps_up_stays_at_full_rate() {
         let mut governor = Governor::new(Level::Full);
-        let mut now = 0.;
-        for _ in 0..3600 {
-            assert_eq!(governor.observe(now, 5., false), Verdict::Hold);
-            now += Level::Full.interval();
-        }
+        let (_, verdicts) = play(&mut governor, 0., 120., costing(5.));
+        assert!(verdicts.is_empty());
         assert_eq!(governor.level(), Level::Full);
     }
 }
