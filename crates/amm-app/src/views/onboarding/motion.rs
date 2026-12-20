@@ -55,15 +55,24 @@ pub(super) struct Hover {
     from: f32,
 }
 impl Hover {
+    /// Render-time value; keeps the animation running while it moves.
     pub fn amount(&self, ms: f32, ease_out: bool, reduced: bool, window: &Window) -> f32 {
+        if self
+            .start
+            .is_some_and(|start| !reduced && progress(start, ms) < 1.)
+        {
+            window.request_animation_frame();
+        }
+        self.value(ms, ease_out, reduced)
+    }
+    /// Event-time value. `request_animation_frame` needs a view being rendered
+    /// and panics inside a hover listener, which aborts the app on macOS.
+    fn value(&self, ms: f32, ease_out: bool, reduced: bool) -> f32 {
         let target = if self.inside { 1. } else { 0. };
         let Some(start) = self.start.filter(|_| !reduced) else {
             return target;
         };
         let t = progress(start, ms);
-        if t < 1. {
-            window.request_animation_frame();
-        }
         let v = if ease_out {
             ease(t)
         } else {
@@ -77,11 +86,11 @@ pub(super) fn track(
     ms: f32,
     cx: &Context<Store>,
 ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
-    cx.listener(move |s, entered: &bool, window, cx| {
+    cx.listener(move |s, entered: &bool, _, cx| {
         let reduced = s.view.onboarding.reduced;
         let hover = &mut s.view.onboarding.hover[index];
         if hover.inside != *entered {
-            hover.from = hover.amount(ms, false, reduced, window);
+            hover.from = hover.value(ms, false, reduced);
             hover.inside = *entered;
             hover.start = Some(Instant::now());
             cx.notify()
