@@ -7,7 +7,7 @@ build = "build.rs"
 
 [features]
 test-updates = ["amm-effects/test-updates"]
-# Prints how the guide's clips play and reads AMM_CLIP_LEVEL, AMM_CLIP_SLEEP_MS and AMM_CLIP_LIVE.
+# Prints how the guide's clips play and reads AMM_CLIP_LEVEL, AMM_CLIP_SLEEP_MS, AMM_CLIP_REDUCED and AMM_CLIP_LIVE.
 clip-stats = []
 
 [dependencies]

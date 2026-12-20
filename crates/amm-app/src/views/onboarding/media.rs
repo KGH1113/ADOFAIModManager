@@ -320,7 +320,7 @@ pub(super) fn clip(
     cx: &mut Context<Store>,
 ) -> (Div, f64) {
     let offline = s.offline();
-    let reduced = s.view.onboarding.reduced;
+    let reduced = s.view.onboarding.reduced || stats::reduced();
     let unavailable = s.t(if name == "modSettings" {
         "onboarding.modSettings.open"
     } else {
@@ -434,6 +434,10 @@ mod stats {
         let ms = std::env::var("AMM_CLIP_SLEEP_MS").ok();
         Duration::from_millis(ms.and_then(|ms| ms.parse().ok()).unwrap_or(0))
     }
+    /// `AMM_CLIP_REDUCED=1` behaves as if the system asked for less motion.
+    pub fn reduced() -> bool {
+        std::env::var_os("AMM_CLIP_REDUCED").is_some()
+    }
     /// `AMM_CLIP_LIVE=1` plays clips in an offline preview too.
     pub fn live_preview() -> bool {
         std::env::var_os("AMM_CLIP_LIVE").is_some()
@@ -479,6 +483,9 @@ mod stats {
         Duration::ZERO
     }
     pub fn live_preview() -> bool {
+        false
+    }
+    pub fn reduced() -> bool {
         false
     }
     pub fn presented() {}
