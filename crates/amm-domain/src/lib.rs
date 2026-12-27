@@ -11,6 +11,7 @@ pub mod logs;
 pub mod mods;
 pub mod onboarding;
 pub mod operations;
+pub mod presets;
 mod schema;
 pub mod settings;
 mod trace;

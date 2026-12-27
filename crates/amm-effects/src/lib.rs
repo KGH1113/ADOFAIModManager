@@ -36,6 +36,11 @@ pub async fn run(effect: amm_domain::Effect, deps: &Deps, sink: Sink) {
         Effect::Mods(e) => route::mods::run(e, deps, sink).await,
         Effect::Catalog(e) => route::catalog::run(e, deps, sink).await,
         Effect::Logs(e) => route::logs::run(e, deps, sink).await,
+        Effect::Presets(e) => {
+            if let Some(action) = route::presets::run(e).await {
+                sink(amm_domain::Action::Presets(action));
+            }
+        }
         Effect::Onboarding(e) => route::onboarding::run(e, deps, sink).await,
         Effect::AppUpdate(e) => route::app_update::run(e, deps, sink).await,
         // Timers, links and quitting need the window, so the store runs them.

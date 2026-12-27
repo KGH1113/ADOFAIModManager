@@ -1,5 +1,7 @@
 //! 앱 전체의 상태, Action, Effect와 최상위 `update`.
-use crate::{app_update, catalog, env::Env, flow, game, logs, mods, onboarding, settings, ui};
+use crate::{
+    app_update, catalog, env::Env, flow, game, logs, mods, onboarding, presets, settings, ui,
+};
 
 #[derive(Debug, Default, Clone)]
 pub struct AppState {
@@ -9,6 +11,7 @@ pub struct AppState {
     pub mods: mods::state::State,
     pub catalog: catalog::state::State,
     pub logs: logs::State,
+    pub presets: presets::State,
     pub onboarding: onboarding::state::State,
     pub app_update: app_update::state::State,
 }
@@ -43,6 +46,7 @@ pub enum Action {
     Mods(mods::action::Action),
     Catalog(catalog::action::Action),
     Logs(logs::Action),
+    Presets(presets::Action),
     Onboarding(onboarding::action::Action),
     AppUpdate(app_update::action::Action),
 }
@@ -56,6 +60,7 @@ pub enum Effect {
     Mods(mods::effect::Effect),
     Catalog(catalog::effect::Effect),
     Logs(logs::Effect),
+    Presets(presets::Effect),
     Onboarding(onboarding::effect::Effect),
     AppUpdate(app_update::effect::Effect),
     /// 시간이 지난 뒤 Action을 보낸다. 스토어가 타이머로 처리한다.
@@ -77,6 +82,7 @@ impl Action {
             Self::Mods(a) => a.name(),
             Self::Catalog(a) => a.name(),
             Self::Logs(a) => a.name(),
+            Self::Presets(a) => a.name(),
             Self::Onboarding(a) => a.name(),
             Self::AppUpdate(a) => a.name(),
         }
@@ -91,6 +97,7 @@ impl Effect {
             Self::Mods(e) => e.name(),
             Self::Catalog(e) => e.name(),
             Self::Logs(e) => e.name(),
+            Self::Presets(e) => e.name(),
             Self::Onboarding(e) => e.name(),
             Self::AppUpdate(e) => e.name(),
             Self::After { .. } => "After",
@@ -115,6 +122,7 @@ pub fn update(state: &mut AppState, action: Action, env: &Env) -> Vec<Effect> {
             Effect::Catalog,
         ),
         Action::Logs(a) => lift(logs::update(&mut state.logs, a, env), Effect::Logs),
+        Action::Presets(a) => lift(presets::update(&mut state.presets, a), Effect::Presets),
         Action::Onboarding(a) => lift(
             onboarding::update::update(&mut state.onboarding, a, env),
             Effect::Onboarding,

@@ -14,10 +14,11 @@ fn dispatch(s: &mut Store, action: game::Action, cx: &mut Context<Store>) {
 }
 
 /// The sidebar's pages, in order: the label (a Korean i18n key) and the icon.
-pub(crate) const PAGES: [(Page, &str, &str); 4] = [
+pub(crate) const PAGES: [(Page, &str, &str); 5] = [
     (Page::Install, "설치", "package"),
     (Page::Catalog, "모드 찾기", "search"),
     (Page::Mods, "모드", "puzzle"),
+    (Page::Presets, "프리셋", "copy"),
     (Page::Logs, "로그", "file"),
 ];
 

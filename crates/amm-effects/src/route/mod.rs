@@ -6,5 +6,6 @@ pub mod game;
 pub mod logs;
 pub mod mods;
 pub mod onboarding;
+pub mod presets;
 pub mod settings;
 pub mod ui;

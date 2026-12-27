@@ -23,6 +23,8 @@ gpui-updater.workspace = true
 crc32c = "0.6"
 integer-encoding = "4"
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+tar = "0.4"
+zstd = "0.13"
 
 [[example]]
 name = "update-fixture"
