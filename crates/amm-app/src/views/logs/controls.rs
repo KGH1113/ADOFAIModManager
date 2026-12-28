@@ -11,61 +11,48 @@ fn actions(s: &Store, cx: &Context<Store>) -> Div {
     let copied = state.copied;
     let count = state.rows.lines.len();
     let action =
-        |id: &'static str, glyph: &str, label: &str, enabled: bool, action: logs::Action| {
-            button(
+        |id: &'static str, glyph: &str, hint: String, enabled: bool, action: logs::Action| {
+            icon_button(
                 id,
-                Variant::Secondary,
-                ButtonSize::Small,
-                Some(glyph),
-                s.t(label),
+                glyph,
+                hint,
                 enabled,
                 cx.listener(move |s, _, _, cx| dispatch(s, action.clone(), cx)),
             )
+            .size(u(32.))
             .rounded(u(7.))
-            .border_color(rgba(0))
-            .gap(u(6.))
-            .px(u(10.))
         };
+    let copy_hint = if copied {
+        s.t("setup.copied")
+    } else if count > 0 {
+        s.app
+            .settings
+            .locale
+            .format("logs.copyHint", &[("count", &count.to_string())])
+    } else {
+        s.t("launch.manual.copy")
+    };
     row()
-        .p(u(1.))
-        .rounded(u(CONTROL_RADIUS))
-        .border_1()
-        .border_color(rgba(INPUT))
-        .bg(rgb(CARD))
+        .flex_shrink_0()
+        .gap(u(2.))
         .child(action(
             "refresh-log",
             if state.loading { "loading" } else { "refresh" },
-            "common.refresh",
+            s.t("common.refresh"),
             !state.loading && state.game_path.is_some(),
             logs::Action::Refresh,
         ))
-        .child(divider())
-        .child(
-            action(
-                "copy-log",
-                if copied { "check" } else { "copy" },
-                "launch.manual.copy",
-                count > 0,
-                logs::Action::Copy,
-            )
-            .when(copied, |e| {
-                e.text_color(rgb(BRAND_TEXT))
-                    .tooltip(tooltip(s.t("setup.copied")))
-            })
-            .when(!copied && count > 0, |e| {
-                e.tooltip(tooltip(
-                    s.app
-                        .settings
-                        .locale
-                        .format("logs.copyHint", &[("count", &count.to_string())]),
-                ))
-            }),
-        )
-        .child(divider())
+        .child(action(
+            "copy-log",
+            if copied { "check" } else { "copy" },
+            copy_hint,
+            count > 0,
+            logs::Action::Copy,
+        ))
         .child(action(
             "reveal-log",
             "folder",
-            "common.showFolder",
+            s.t("common.showFolder"),
             state
                 .log()
                 .and_then(|l| l.path.as_deref())
@@ -149,12 +136,7 @@ pub(super) fn header(s: &Store, cx: &Context<Store>) -> Div {
     column()
         .flex_shrink_0()
         .mb(u(if compact { 12. } else { 18. }))
-        .child(
-            row()
-                .justify_between()
-                .child(heading(s.t("로그"), 26.))
-                .child(actions(s, cx)),
-        )
+        .child(heading(s.t("로그"), 26.))
         .child(source)
 }
 
@@ -244,6 +226,9 @@ pub(super) fn toolbar(s: &Store, w: &Window, cx: &Context<Store>) -> Div {
     .when_else(
         s.app.logs.filter().query.is_empty(),
         |e| {
+            if s.app.ui.compact || s.app.logs.rows.total == 0 {
+                return e;
+            }
             e.child(
                 div()
                     .px(u(4.))
@@ -283,9 +268,19 @@ pub(super) fn toolbar(s: &Store, w: &Window, cx: &Context<Store>) -> Div {
         .border_b_1()
         .border_color(rgba(BORDER))
         .py(u(if s.app.ui.compact { 8. } else { 11. }))
-        .px(u(14.))
+        .pl(u(14.))
+        .pr(u(10.))
+        .gap(u(10.))
         .child(filters(s, cx))
-        .child(row().w(relative(0.38)).max_w(u(276.)).child(search))
+        .child(
+            row()
+                .min_w_0()
+                .flex_1()
+                .justify_end()
+                .child(search.max_w(u(276.))),
+        )
+        .child(divider())
+        .child(actions(s, cx))
 }
 
 pub(super) fn footer(s: &Store, cx: &Context<Store>) -> Div {

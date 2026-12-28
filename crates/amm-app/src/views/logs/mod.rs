@@ -113,7 +113,7 @@ pub fn render(s: &mut Store, w: &mut Window, cx: &mut Context<Store>) -> AnyElem
         .border_1()
         .border_color(rgba(BORDER))
         .bg(rgb(CARD))
-        .when(has_log, |e| e.child(controls::toolbar(s, w, cx)))
+        .child(controls::toolbar(s, w, cx))
         .child(
             column()
                 .flex_1()
