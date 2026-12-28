@@ -183,9 +183,9 @@ internal sealed class EngineRequestHandler(
                 return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null,
                     appModsMove: appModsMove);
             case "logtail":
-                return BuildLogTail(Path.Combine(layout.ManagerPath, "Log.txt"), 400);
+                return BuildLogTail(Path.Combine(layout.ManagerPath, "Log.txt"));
             case "gamelog":
-                return BuildLogTail(GameLogLocator.PlayerLog(layout), 30);
+                return BuildLogTail(GameLogLocator.PlayerLog(layout));
             case "onboardingsetup":
                 new OnboardingSetupService().Apply(modService.List(layout), presetKind ?? "");
                 return BuildResponse(layout, installer.ReadStatus(layout), bundled, modService.List(layout), detected: true, error: null);
@@ -350,17 +350,32 @@ internal sealed class EngineRequestHandler(
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    private static string BuildLogTail(string logPath, int lineCount)
+    private static string BuildLogTail(string logPath)
     {
+        // Startup errors can be thousands of lines behind the last Unity messages.
+        // Bound both the input size and the number of rows the viewer has to index.
+        const int maxBytes = 1024 * 1024;
+        const int maxLines = 10_000;
         var exists = File.Exists(logPath);
         var text = "";
         if (exists)
         {
             using var stream = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            stream.Seek(Math.Max(0, stream.Length - 1024 * 1024), SeekOrigin.Begin);
+            var offset = stream.Length - maxBytes;
+            // Include the preceding newline when the window starts on a line boundary.
+            if (offset > 0) stream.Seek(offset - 1, SeekOrigin.Begin);
             using var reader = new StreamReader(stream);
-            if (stream.Position > 0) reader.ReadLine();
-            text = string.Join("\n", reader.ReadToEnd().TrimEnd('\r', '\n').Split('\n').TakeLast(lineCount));
+            if (offset > 0) reader.ReadLine();
+            text = reader.ReadToEnd().TrimEnd('\r', '\n');
+            var remaining = maxLines;
+            for (var i = text.Length - 1; i >= 0; i--)
+            {
+                if (text[i] == '\n' && --remaining == 0)
+                {
+                    text = text[(i + 1)..];
+                    break;
+                }
+            }
         }
 
         var buffer = new ArrayBufferWriter<byte>();

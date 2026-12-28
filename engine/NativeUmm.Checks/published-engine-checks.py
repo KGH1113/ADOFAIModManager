@@ -58,6 +58,21 @@ with tempfile.TemporaryDirectory(prefix="amm-aot-settings-", dir="/private/tmp")
     def settings(identifier, filename="Settings.json"):
         return json.loads((mods / identifier / filename).read_text())
 
+    log = managed / "UnityModManager/Log.txt"
+    log.parent.mkdir(exist_ok=True)
+    check(not request("logtail")["logExists"], "missing UMM log")
+    history = "[Mod] [Error] 오류\n  at Mod.Init ()\n" + "tick\n" * 3000
+    log.write_text(history)
+    check(request("logtail")["logText"] == history.rstrip("\n"), "retain startup trace")
+    log.write_text("discard\nfirst\n" + "tick\n" * 9999)
+    check(request("logtail")["logText"].splitlines() == ["first"] + ["tick"] * 9999,
+          "limit short lines")
+    boundary = b"first\n" + b"x" * (1024 * 1024 - 6)
+    log.write_bytes(b"old\n" + boundary)
+    check(request("logtail")["logText"] == boundary.decode(), "keep first complete line at byte limit")
+    log.write_bytes(b"old\n" + b"x" * (1024 * 1024) + b"\nlast\n")
+    check(request("logtail")["logText"] == "last", "skip a partial first line")
+
     check(request("onboardingsetup", presetKind="jrp-defaults")["ok"], "AOT JRP defaults")
     check(request("onboardingsetup", presetKind="chatter-defaults")["ok"], "AOT chatter defaults")
     chatter_info = mods / "KeyboardChatterBlocker/Info.json"
@@ -102,4 +117,4 @@ with tempfile.TemporaryDirectory(prefix="amm-aot-settings-", dir="/private/tmp")
     check(settings("EnhancedCountdown", "UpdateSettings.json")["ReceiveBetaUpdates"], "AOT beta update preference")
     check((mods / "JipperResourcePack/Settings.json.amm-backup").is_file(), "AOT settings backup")
 
-print(f"{checks} published macOS AOT settings protocol checks passed.")
+print(f"{checks} published macOS AOT protocol checks passed.")

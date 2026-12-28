@@ -1,4 +1,5 @@
 mod motion;
+pub(crate) mod search_input;
 mod sliding_text;
 pub(crate) use motion::{bezier, reduce_motion};
 pub use sliding_text::sliding_text;

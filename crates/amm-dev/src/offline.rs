@@ -11,7 +11,7 @@ use amm_domain::{
         self,
         umm::{Job, WriteOption},
     },
-    mods,
+    logs, mods,
     onboarding::{self, Recommendation as Mod, action::Action as Guide},
 };
 use gpui::Context;
@@ -82,8 +82,21 @@ impl Responder for Offline {
     }
 
     fn answer(&self, s: &mut Store, effect: amm_domain::Effect, cx: &mut Context<Store>) {
-        if let amm_domain::Effect::Game(effect) = effect {
-            mock(s, effect, cx);
+        match effect {
+            amm_domain::Effect::Game(effect) => mock(s, effect, cx),
+            amm_domain::Effect::Logs(logs::Effect::Load {
+                source, game_path, ..
+            }) => {
+                s.dispatch(
+                    Action::Logs(logs::Action::Loaded {
+                        source,
+                        game_path,
+                        result: Ok(crate::scenes::logs::sample(source)),
+                    }),
+                    cx,
+                );
+            }
+            _ => {}
         }
     }
 }

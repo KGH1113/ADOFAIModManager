@@ -37,16 +37,52 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
                 && state.game_path.as_deref() == Some(game_path.as_str());
             if current {
                 state.loading = false;
-                state.copied = false;
+                state.updated_ms = Some(env.now_ms);
+                // A refreshed tail can shift underneath a previously focused line.
+                state.context = None;
                 state.result = Some(result);
+                state.index = state
+                    .log()
+                    .map(|log| super::viewer::Index::parse(&log.text))
+                    .unwrap_or_default();
+                state.rebuild();
             }
+            vec![]
+        }
+        Action::Filter(filter) => {
+            state.filters[state.source as usize] = filter;
+            state.context = None;
+            state.rebuild();
+            vec![]
+        }
+        Action::Context(number) => {
+            if number.is_some_and(|n| {
+                !state.filter().active() || !state.rows.lines.iter().any(|line| line.number == n)
+            }) {
+                return vec![];
+            }
+            state.context = number;
+            state.rebuild();
             vec![]
         }
         Action::Copy => {
             let Some(log) = state.log() else {
                 return vec![];
             };
-            let text = log.text.clone();
+            if state.rows.lines.is_empty() {
+                return vec![];
+            }
+            let text = if state.filter().active() {
+                state
+                    .rows
+                    .lines
+                    .iter()
+                    .map(|line| &log.text[line.text.clone()])
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else {
+                log.text.clone()
+            };
             state.copied = true;
             state.copy_seq = state.copy_seq.wrapping_add(1);
             vec![Effect::Copy(text)]

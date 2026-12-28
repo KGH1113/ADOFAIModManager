@@ -29,6 +29,14 @@ impl Store {
             cx.stop_propagation();
             return;
         }
+        if self.app.ui.page == Page::Logs
+            && !self.app.onboarding.open
+            && !self.modal_open()
+            && views::logs::key_down(self, event, window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" {
             // Match the visible overlay, never dismiss the one behind it.
             if self.app.mods.modal() {
