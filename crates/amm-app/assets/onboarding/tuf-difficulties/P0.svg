@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 800 800">
+  <defs>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="139" y1="139" x2="662" y2="662">
+      <stop offset="0%" stop-color="#ccc"/>
+      <stop offset="6.25%" stop-color="#c1c1c1"/>
+      <stop offset="25%" stop-color="#b7b7b7"/>
+      <stop offset="50%" stop-color="#adadad"/>
+      <stop offset="75%" stop-color="#a5a5a5"/>
+      <stop offset="100%" stop-color="#999"/>
+    </linearGradient>
+  </defs>
+  <circle cx="400.47" cy="400.47" r="370.4" fill="none" stroke="url(#rim)" stroke-width="31.08"/>
+  <path fill="#fff" fill-rule="evenodd" d="M345.9 124.8H407C443 124.8 465.3 145.7 465.3 177.8C465.3 213 437.6 231.3 403.8 231.3H379.4V276.5H345.9ZM379.4 155V200.8H406C422.6 200.8 431.7 191 431.7 177.8C431.7 163 421.6 155 405.3 155Z"/>
+  <path fill="#fff" fill-rule="evenodd" d="M399.8 356.1C463.8 356.1 508.4 410.2 508.4 482.45S463.8 608.8 399.8 608.8S291.2 554.7 291.2 482.45S335.8 356.1 399.8 356.1ZM399.8 404.75C432.1 404.75 453.55 436.7 453.55 482.45S432.1 560.15 399.8 560.15S346.05 528.2 346.05 482.45S367.5 404.75 399.8 404.75Z"/>
+</svg>

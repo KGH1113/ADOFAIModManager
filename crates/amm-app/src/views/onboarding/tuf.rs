@@ -270,13 +270,13 @@ fn community(s: &Store, cx: &Context<Store>) -> Div {
         (
             "discord",
             "ADOFAI Community Server",
-            "adofai-community",
+            "adofai-community.png",
             Link::Community,
         ),
         (
             "resources",
             "TUF Resource Page",
-            "tuf-icon",
+            "tuf-icon.svg",
             Link::Resources,
         ),
     ];
@@ -305,7 +305,7 @@ fn community(s: &Store, cx: &Context<Store>) -> Div {
                     })
                     .when(i == 0, |el| el.pr(u(24.)))
                     .child(
-                        img(format!("onboarding/{file}.png"))
+                        img(format!("onboarding/{file}"))
                             .size(u(if s.app.ui.compact { 60. } else { 80. }))
                             .object_fit(ObjectFit::Contain),
                     )
@@ -414,8 +414,11 @@ pub(super) fn render(s: &Store, a: Area, w: &Window, cx: &Context<Store>) -> Any
 fn dt(s: &Store, key: &str) -> String {
     t(s, &format!("difficulty.{key}"))
 }
+fn emblem_path(name: &str) -> String {
+    format!("onboarding/tuf-difficulties/{name}.svg")
+}
 fn emblem(name: &str, size: f32) -> impl IntoElement {
-    img(format!("onboarding/tuf-difficulties/{name}.png"))
+    img(emblem_path(name))
         .size(u(size))
         .object_fit(ObjectFit::Contain)
 }
@@ -735,10 +738,10 @@ fn difficulty(
 
 #[cfg(test)]
 mod tests {
-    use super::{Control, Difficulty, Mode, Special, rating};
+    use super::{Control, Difficulty, Mode, Special, emblem_path, rating};
     use gpui::AssetSource;
     fn assert_emblem(d: &Difficulty) {
-        let file = format!("onboarding/tuf-difficulties/{}.png", d.icon());
+        let file = emblem_path(&d.icon());
         assert!(crate::ui::Assets.load(&file).unwrap().is_some(), "{file}");
     }
     #[test]
