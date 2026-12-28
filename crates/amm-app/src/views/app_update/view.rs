@@ -1,6 +1,4 @@
 use super::act;
-#[cfg(target_os = "macos")]
-use crate::platform;
 use crate::{
     PRODUCT,
     store::Store,
@@ -141,7 +139,7 @@ pub(crate) fn blocking(s: &Store, window: &Window, cx: &mut Context<Store>) -> D
         .items_center()
         .justify_center()
         .gap(u(14.));
-    let body = if d.phase == Phase::Ready {
+    if d.phase == Phase::Ready {
         let weak = cx.weak_entity();
         body.child(
             dialog(
@@ -184,20 +182,7 @@ pub(crate) fn blocking(s: &Store, window: &Window, cx: &mut Context<Store>) -> D
             .child(heading(PRODUCT, 24.))
             .child(muted(message(s, d.status, d.version.as_deref())))
             .when(d.phase != Phase::Installing, |e| e.child(later(s, cx)))
-    };
-    #[cfg(target_os = "macos")]
-    let body = body.child(
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .right_0()
-            .h(u(28.))
-            .on_mouse_down(MouseButton::Left, |_, w, _| {
-                platform::window::move_window(w)
-            }),
-    );
-    body
+    }
 }
 
 pub(crate) fn banner(s: &Store, cx: &Context<Store>) -> Option<Stateful<Div>> {

@@ -11,6 +11,7 @@ pub mod onboarding;
 pub mod root;
 pub mod settings;
 mod sidebar;
+mod title_bar;
 
 /// What a tool may set in `ViewState` before the first frame: the window facts that no rule
 /// decides, such as the platform a window pretends to run on. `Default` is a normal run.

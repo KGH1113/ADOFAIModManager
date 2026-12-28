@@ -22,6 +22,7 @@ mod view_state;
 pub use view_state::ViewState;
 
 use crate::{
+    platform::window::WINDOWS_TITLEBAR,
     store::Store,
     ui::{theme::*, *},
 };
@@ -182,7 +183,8 @@ fn description(s: &Store, label: &str) -> Div {
         .line_height(u(if s.app.ui.compact { 22. } else { 24. }))
         .mt(u(if s.app.ui.compact { 8. } else { 16. }))
 }
-fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
+pub(super) fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
+    let height = if WINDOWS_TITLEBAR { 28. } else { 36. };
     let trigger = icon_button(
         "welcome-lang",
         "globe",
@@ -190,8 +192,9 @@ fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
         true,
         cx.listener(|s, _, _, cx| s.dispatch(Action::Onboarding(Guide::ToggleLanguage), cx)),
     )
+    .h(u(height))
     .relative();
-    let mut group = div().relative().size(u(36.)).child(trigger);
+    let mut group = div().relative().w(u(36.)).h(u(height)).child(trigger);
     if ob(s).language {
         let labels = [
             s.t("settings.system"),
@@ -231,7 +234,7 @@ fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
             div()
                 .absolute()
                 .top_0()
-                .pt(u(40.))
+                .pt(u(height + 4.))
                 .on_mouse_down_out(cx.listener(|s, _, _, cx| {
                     s.dispatch(Action::Onboarding(Guide::CloseLanguage), cx)
                 }))
@@ -454,8 +457,9 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
             row()
                 .justify_end()
                 .flex_shrink_0()
-                .pb(u(if s.app.ui.compact { 0. } else { 20. }))
-                .child(language(s, cx)),
+                .h(u(if s.app.ui.compact { 36. } else { 56. }))
+                .items_start()
+                .when(!WINDOWS_TITLEBAR, |e| e.child(language(s, cx))),
         )
         .child(stage.child(incoming.child(body)))
         .child(footer(s, &g, cx))
