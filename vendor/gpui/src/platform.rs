@@ -791,6 +791,25 @@ impl<T> ops::Index<usize> for AtlasTextureList<T> {
 }
 
 impl<T> AtlasTextureList<T> {
+    /// Reclaim a tile even when other images still share the texture. Return the
+    /// texture to the backend for destruction only after its last tile is gone.
+    fn deallocate(
+        &mut self,
+        tile: AtlasTile,
+        allocator: impl FnOnce(&mut T) -> &mut etagere::BucketedAtlasAllocator,
+    ) -> Option<T> {
+        let index = tile.texture_id.index as usize;
+        let slot = self.textures.get_mut(index)?;
+        let allocator = allocator(slot.as_mut()?);
+        allocator.deallocate(tile.tile_id.into());
+        if allocator.is_empty() {
+            self.free_list.push(index);
+            slot.take()
+        } else {
+            None
+        }
+    }
+
     #[allow(unused)]
     fn drain(&mut self) -> std::vec::Drain<'_, Option<T>> {
         self.free_list.clear();

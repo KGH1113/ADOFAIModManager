@@ -30,7 +30,6 @@ struct DirectXAtlasTexture {
     allocator: BucketedAtlasAllocator,
     texture: ID3D11Texture2D,
     view: [Option<ID3D11ShaderResourceView>; 1],
-    live_atlas_keys: u32,
 }
 
 impl DirectXAtlas {
@@ -94,29 +93,14 @@ impl PlatformAtlas for DirectXAtlas {
 
     fn remove(&self, key: &AtlasKey) {
         let mut lock = self.0.lock();
-
-        let Some(id) = lock.tiles_by_key.remove(key).map(|tile| tile.texture_id) else {
+        let Some(tile) = lock.tiles_by_key.remove(key) else {
             return;
         };
-
-        let textures = match id.kind {
+        let textures = match tile.texture_id.kind {
             AtlasTextureKind::Monochrome => &mut lock.monochrome_textures,
             AtlasTextureKind::Polychrome => &mut lock.polychrome_textures,
         };
-
-        let Some(texture_slot) = textures.textures.get_mut(id.index as usize) else {
-            return;
-        };
-
-        if let Some(mut texture) = texture_slot.take() {
-            texture.decrement_ref_count();
-            if texture.is_unreferenced() {
-                textures.free_list.push(texture.id.index as usize);
-                lock.tiles_by_key.remove(key);
-            } else {
-                *texture_slot = Some(texture);
-            }
-        }
+        textures.deallocate(tile, |t| &mut t.allocator);
     }
 }
 
@@ -222,7 +206,6 @@ impl DirectXAtlasState {
             allocator: etagere::BucketedAtlasAllocator::new(size.into()),
             texture,
             view,
-            live_atlas_keys: 0,
         };
         if let Some(ix) = index {
             texture_list.textures[ix] = Some(atlas_texture);
@@ -254,7 +237,6 @@ impl DirectXAtlasTexture {
             },
             padding: 0,
         };
-        self.live_atlas_keys += 1;
         Some(tile)
     }
 
@@ -281,14 +263,6 @@ impl DirectXAtlasTexture {
                 0,
             );
         }
-    }
-
-    fn decrement_ref_count(&mut self) {
-        self.live_atlas_keys -= 1;
-    }
-
-    fn is_unreferenced(&mut self) -> bool {
-        self.live_atlas_keys == 0
     }
 }
 
