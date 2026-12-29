@@ -8,6 +8,7 @@ pub mod game;
 pub mod logs;
 pub mod mods;
 pub mod onboarding;
+pub mod presets;
 pub mod root;
 pub mod settings;
 mod sidebar;
@@ -36,6 +37,7 @@ pub struct ViewState {
     pub game: game::ViewState,
     pub logs: logs::ViewState,
     pub onboarding: onboarding::ViewState,
+    pub presets: presets::ViewState,
     pub settings: settings::ViewState,
     pub app_update: app_update::ViewState,
 }

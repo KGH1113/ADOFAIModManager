@@ -124,6 +124,7 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
             Page::Install => views::game::render(s, window, cx),
             Page::Catalog => views::catalog::render(s, window, cx),
             Page::Mods => views::mods::render(s, window, cx),
+            Page::Presets => views::presets::render(s, window, cx),
             Page::Logs => views::logs::render(s, window, cx),
         };
         let status = if notice.is_none() {
@@ -176,6 +177,8 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
     }
     if s.app.mods.modal() {
         root = root.children(views::mods::overlay(s, window, cx));
+    } else if s.app.presets.renaming_id.is_some() {
+        root = root.children(views::presets::overlay(s, window, cx));
     } else if s.app.ui.settings_open {
         root = root.child(views::settings::render(s, window, cx));
     } else {

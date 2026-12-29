@@ -9,6 +9,7 @@ pub enum Page {
     Install,
     Catalog,
     Mods,
+    Presets,
     Logs,
 }
 

@@ -183,7 +183,31 @@ impl Store {
         if paths.is_empty() {
             return;
         }
-        let files = paths.iter().map(|p| p.to_string_lossy().into_owned());
+        let mut mod_files = Vec::new();
+        let mut preset_files = Vec::new();
+        for p in paths {
+            let is_preset = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| e.eq_ignore_ascii_case("ammpreset"));
+            if is_preset {
+                preset_files.push(p);
+            } else {
+                mod_files.push(p);
+            }
+        }
+        for p in preset_files {
+            let src_path = p.to_string_lossy().into_owned();
+            self.dispatch(
+                Action::Presets(amm_domain::presets::Action::Import { src_path }),
+                cx,
+            );
+            self.dispatch(Action::Ui(ui::Action::Navigate(Page::Presets)), cx);
+        }
+        if mod_files.is_empty() {
+            return;
+        }
+        let files = mod_files.iter().map(|p| p.to_string_lossy().into_owned());
         self.dispatch(Action::Mods(mods::Action::Import(files.collect())), cx);
         if self.modal_open() {
             cx.notify();
@@ -325,6 +349,7 @@ impl Store {
                     self.notify("operation.failed", "operation.retry", cx)
                 }
             }
+            Effect::Presets(amm_domain::presets::Effect::RefreshMods) => self.refresh(cx),
 
             Effect::Mods(mods::Effect::ChooseArchive) => self.pick_archive(cx),
             Effect::Mods(mods::Effect::NavigateInstall) => {

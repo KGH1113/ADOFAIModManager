@@ -8,10 +8,65 @@ use std::process::{Command, Stdio};
 pub fn archives(paths: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
     paths
         .into_iter()
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) && p.is_file())
+        .filter(|p| {
+            p.extension().is_some_and(|e| {
+                e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("ammpreset")
+            }) && p.is_file()
+        })
         .filter_map(|p| std::path::absolute(p).ok())
         .collect()
 }
+
+/// Register `.ammpreset` under `HKCU\Software\Classes` on Windows so double-clicking
+/// opens the file with the current executable (no admin privileges required).
+#[cfg(target_os = "windows")]
+pub fn register_ammpreset_association() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let exe_str = exe.to_string_lossy();
+    let cmd = format!("\"{exe_str}\" \"%1\"");
+    let icon = format!("\"{exe_str}\",0");
+    let entries = [
+        (
+            r"HKCU\Software\Classes\.ammpreset",
+            "",
+            "ADOFAIModManager.Preset",
+        ),
+        (
+            r"HKCU\Software\Classes\ADOFAIModManager.Preset",
+            "",
+            "ADOFAI Mod Preset",
+        ),
+        (
+            r"HKCU\Software\Classes\ADOFAIModManager.Preset\DefaultIcon",
+            "",
+            icon.as_str(),
+        ),
+        (
+            r"HKCU\Software\Classes\ADOFAIModManager.Preset\shell\open\command",
+            "",
+            cmd.as_str(),
+        ),
+    ];
+    for (key, value_name, data) in entries {
+        let mut reg = Command::new("reg");
+        reg.args(["add", key]);
+        if value_name.is_empty() {
+            reg.arg("/ve");
+        } else {
+            reg.args(["/v", value_name]);
+        }
+        let _ = reg
+            .args(["/t", "REG_SZ", "/d", data, "/f"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn register_ammpreset_association() {}
 pub fn opened_urls(urls: Vec<String>) -> Vec<PathBuf> {
     archives(
         urls.into_iter()

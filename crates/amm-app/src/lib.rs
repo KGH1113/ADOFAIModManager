@@ -122,6 +122,7 @@ pub fn run(options: RunOptions) -> anyhow::Result<()> {
         cx.open_window(window_options, move |window, cx| {
             let root = cx.new(|cx| {
                 let mut store = Store::new(path, prefs, locale, handle, window, cx, options);
+                platform::register_ammpreset_association();
                 store.enqueue(files, cx);
                 store.receive_open_events(instance, rx, window, cx);
                 store

@@ -4,7 +4,7 @@ use super::*;
 use std::ops::Range;
 use unicode_segmentation::UnicodeSegmentation;
 
-pub(super) struct Input {
+pub(crate) struct Input {
     focus: FocusHandle,
     value: String,
     anchor: usize,
@@ -56,6 +56,32 @@ fn from_utf16(s: &str, idx: usize) -> usize {
 }
 
 impl Input {
+    pub(crate) fn new(value: String, cx: &mut Context<Self>) -> Self {
+        let len = value.len();
+        Self {
+            focus: cx.focus_handle(),
+            anchor: len,
+            caret: len,
+            value,
+            marked: None,
+            layout: None,
+        }
+    }
+    pub(crate) fn value(&self) -> &str {
+        &self.value
+    }
+    pub(crate) fn set_value(&mut self, value: String, cx: &mut Context<Self>) {
+        let len = value.len();
+        self.value = value;
+        self.anchor = len;
+        self.caret = len;
+        self.marked = None;
+        self.layout = None;
+        cx.notify();
+    }
+    pub(crate) fn focus_handle(&self) -> &FocusHandle {
+        &self.focus
+    }
     fn selection(&self) -> Range<usize> {
         self.anchor.min(self.caret)..self.anchor.max(self.caret)
     }
@@ -337,6 +363,101 @@ pub(super) fn render(s: &Store, w: &Window, cx: &Context<Store>) -> Stateful<Div
                 )
                 .size(u(20.)),
             )
+        })
+}
+
+/// Reusable single-line native IME text field backed by [Input].
+pub(crate) fn render_field(
+    id: impl Into<ElementId>,
+    input: Entity<Input>,
+    placeholder: String,
+    w: &Window,
+    cx: &Context<Store>,
+) -> Stateful<Div> {
+    let focus = input.read(cx).focus.clone();
+    let focused = focus.is_focused(w);
+    let click = input.clone();
+    let key = input.clone();
+    let field = div().h(u(21.)).flex_1().min_w_0().overflow_hidden().child(
+        canvas(
+            |_, _, _| (),
+            move |b, _, w, cx| {
+                let editor = input.read(cx);
+                let display: SharedString = if editor.value.is_empty() {
+                    placeholder.clone().into()
+                } else {
+                    editor.value.clone().into()
+                };
+                let style = w.text_style();
+                let mut run = style.to_run(display.len());
+                if editor.value.is_empty() {
+                    run.color = rgb(MUTED).into();
+                }
+                let line = w.text_system().shape_line(
+                    display,
+                    style.font_size.to_pixels(w.rem_size()),
+                    &[run],
+                    None,
+                );
+                let mut origin = b.origin;
+                let caret = line.x_for_index(editor.caret);
+                origin.x -= (caret - b.size.width + px(2.)).max(px(0.));
+                if focused {
+                    w.handle_input(
+                        &editor.focus,
+                        ElementInputHandler::new(b, input.clone()),
+                        cx,
+                    );
+                    let sel = editor.selection();
+                    let left = origin.x + line.x_for_index(sel.start);
+                    let right = origin.x + line.x_for_index(sel.end);
+                    w.paint_quad(fill(
+                        Bounds::new(
+                            point(left, origin.y),
+                            size((right - left).max(px(1.)), b.size.height),
+                        ),
+                        if sel.is_empty() {
+                            rgba(0xffffffff)
+                        } else {
+                            rgba(0x7ccf0055)
+                        },
+                    ));
+                }
+                let _ = line.paint(origin, b.size.height, w, cx);
+                input.update(cx, |i, _| i.layout = Some((line, origin)));
+            },
+        )
+        .size_full(),
+    );
+    row()
+        .id(id)
+        .track_focus(&focus)
+        .cursor_text()
+        .h(u(40.))
+        .min_w_0()
+        .flex_1()
+        .px(u(12.))
+        .bg(rgb(SIDEBAR))
+        .border_1()
+        .border_color(if focused { rgb(RING) } else { rgba(INPUT) })
+        .rounded(u(10.))
+        .text_size(u(13.5))
+        .child(field)
+        .on_mouse_down(MouseButton::Left, move |event, w, cx| {
+            w.focus(&focus);
+            click.update(cx, |i, cx| {
+                i.caret = i.index(event.position.x);
+                i.anchor = i.caret;
+                if event.click_count > 1 {
+                    i.select_all()
+                }
+                cx.notify()
+            });
+            w.refresh();
+        })
+        .on_key_down(move |event, w, cx| {
+            key.update(cx, |i, cx| i.key(event, w, cx));
+            w.refresh();
         })
 }
 

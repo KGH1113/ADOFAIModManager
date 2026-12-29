@@ -7,7 +7,7 @@ mod detail;
 mod download;
 mod list;
 mod markdown;
-mod search;
+pub(crate) mod search;
 mod view_state;
 
 use crate::{
