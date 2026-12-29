@@ -853,6 +853,22 @@ pub(crate) enum AtlasTextureKind {
     Polychrome = 1,
 }
 
+impl AtlasTextureKind {
+    fn texture_size(self, min_size: Size<DevicePixels>) -> Size<DevicePixels> {
+        const EDGE: i32 = 1024;
+        // Two tiles this large can't share a default atlas. Avoid padding each
+        // video frame to a full atlas on the shorter axis.
+        if self == Self::Polychrome && min_size.width.0 > EDGE / 2 && min_size.height.0 > EDGE / 2 {
+            min_size
+        } else {
+            min_size.max(&Size {
+                width: DevicePixels(EDGE),
+                height: DevicePixels(EDGE),
+            })
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(C)]
 pub(crate) struct TileId(pub(crate) u32);
