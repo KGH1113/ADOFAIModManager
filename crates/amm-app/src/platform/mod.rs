@@ -5,6 +5,34 @@ pub use instance::Instance;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// Optimizes every heap in the process and decommits what it can (the LFH caches of our
+/// own and of system DLLs alike). Cheap, one-shot, and only called at the one transition
+/// where a burst of short-lived allocations ends: the guide closing. It cannot reclaim
+/// segments that live allocations still pin, so it is a tidy-up, not the retention cure.
+#[cfg(windows)]
+pub fn trim_heap() {
+    use windows_sys::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
+    /// The `HEAP_OPTIMIZE_RESOURCES_INFORMATION` the `HeapOptimizeResources` class needs:
+    /// version 1, no flags. A null heap handle optimizes every heap in the process.
+    #[repr(C)]
+    struct Information {
+        version: u32,
+        flags: u32,
+    }
+    let info = Information { version: 1, flags: 0 };
+    unsafe {
+        HeapSetInformation(
+            std::ptr::null_mut(),
+            HeapOptimizeResources,
+            &info as *const Information as *const std::ffi::c_void,
+            std::mem::size_of::<Information>(),
+        );
+    }
+}
+
+#[cfg(not(windows))]
+pub fn trim_heap() {}
+
 pub fn archives(paths: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
     paths
         .into_iter()

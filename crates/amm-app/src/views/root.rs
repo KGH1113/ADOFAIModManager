@@ -120,6 +120,13 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
     if s.app.onboarding.open {
         root = root.child(views::onboarding::render(s, window, cx));
     } else {
+        // The guide no longer renders, so nothing else stops its last clip: the decoder
+        // thread, its frame pool and the painted frames would stay in memory for good.
+        views::onboarding::release_clips(s, window);
+        // Same for the catalog's decoded pictures: its sync only runs on its own page.
+        if s.app.ui.page != Page::Catalog {
+            views::catalog::release_images(s, window);
+        }
         let page = match s.app.ui.page {
             Page::Install => views::game::render(s, window, cx),
             Page::Catalog => views::catalog::render(s, window, cx),

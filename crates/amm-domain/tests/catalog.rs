@@ -788,6 +788,38 @@ mod scenarios {
     }
 
     #[test]
+    fn a_forgotten_picture_is_asked_for_again_and_a_loading_one_is_left_alone() {
+        let mut app = loaded(3);
+        let (a, b) = (format!("{ART}0"), format!("{ART}1"));
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkLoaded {
+                url: a.clone(),
+                result: Ok(Arc::from(vec![1u8])),
+            },
+        );
+        catalog(
+            &mut app,
+            T0,
+            Catalog::ArtworkDecoded {
+                url: a.clone(),
+                ok: true,
+            },
+        );
+        assert!(matches!(app.catalog.images[&a], Artwork::Shown));
+        // `b` is only Loading so far. Forgetting both asks for `a` again in the same pass.
+        let effects = catalog(
+            &mut app,
+            T0,
+            Catalog::ForgetArtworks(vec![a.clone(), b.clone()]),
+        );
+        assert_eq!(fetched_urls(&effects), [a.as_str()]);
+        assert!(matches!(app.catalog.images[&a], Artwork::Loading));
+        assert!(matches!(app.catalog.images[&b], Artwork::Loading));
+    }
+
+    #[test]
     fn failed_pictures_are_asked_for_again_only_after_the_list_is_read_again() {
         let mut app = loaded(3);
         let a = format!("{ART}0");

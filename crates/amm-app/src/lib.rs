@@ -79,8 +79,14 @@ pub fn run(options: RunOptions) -> anyhow::Result<()> {
         return Ok(());
     };
 
-    // Must precede GPUI, including any startup update check or prompt.
-    let runtime = tokio::runtime::Runtime::new()?;
+    // Must precede GPUI, including any startup update check or prompt. The effects are
+    // IO-bound (HTTP, subprocesses), so a few workers are plenty: `Runtime::new` would
+    // spawn one worker thread per logical core for no benefit.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(4)
+        .max_blocking_threads(8)
+        .enable_all()
+        .build()?;
     let prefs = settings_file::load_or_import(&path, || {
         if options.effects == EffectsMode::Offline {
             return true;
