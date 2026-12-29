@@ -73,7 +73,7 @@ pub(super) fn button_for(
     } else {
         "catalog.download"
     };
-    let item = m.clone();
+    let (slug, release_version, url) = (m.id.clone(), m.version.clone(), m.url.clone());
     button(
         "download",
         if current {
@@ -92,9 +92,9 @@ pub(super) fn button_for(
         cx.listener(move |s, _, _, cx| {
             s.dispatch(
                 amm_domain::Action::Mods(mods::action::Action::DownloadFromCatalog {
-                    slug: item.id.clone(),
-                    version: item.version.clone(),
-                    url: item.url.clone(),
+                    slug: slug.clone(),
+                    version: release_version.clone(),
+                    url: url.clone(),
                 }),
                 cx,
             )

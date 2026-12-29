@@ -9,7 +9,7 @@ const SORTS: [(Sort, &str); 5] = [
     (Sort::Name, "catalog.sort.name"),
 ];
 
-fn toolbar(s: &Store, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Store>) -> Div {
+fn toolbar(s: &Store, w: &mut Window, cx: &mut Context<Store>) -> Div {
     let filter = s.app.catalog.browser.filter();
     let idx = SORTS
         .iter()
@@ -28,7 +28,7 @@ fn toolbar(s: &Store, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Sto
         },
     )
     .into_any_element();
-    let tags = catalog::tags(items);
+    let tags = &s.view.catalog.tags;
     let ids: Vec<_> = std::iter::once(None)
         .chain(tags.iter().map(|t| Some(t.id)))
         .collect();
@@ -221,37 +221,19 @@ fn card_view(
         )
 }
 
-pub(super) fn render(
-    s: &Store,
-    matches: &HashMap<&str, &InstalledMod>,
-    w: &mut Window,
-    cx: &mut Context<Store>,
-) -> AnyElement {
+const COLUMNS: usize = 3;
+
+// Item zero scrolls with the cards as before. Each subsequent list item is a
+// three-column grid so the tallest card (wrapped tags, warnings) sizes its row.
+fn filters(s: &Store, w: &mut Window, cx: &mut Context<Store>) -> Div {
     let state = &s.app.catalog;
-    let items = state.items();
-    let visible = state.browser.filter().items(items);
-    let total = visible.len();
-    let header = page_header(
-        "TUF MODS",
-        s.t("모드 찾기"),
-        s.t("manager.discover.subtitle"),
-        s.app.ui.compact,
-    )
-    .child(button(
-        "catalog-refresh",
-        Variant::Secondary,
-        ButtonSize::Small,
-        Some("refresh"),
-        s.t("목록 새로 고침"),
-        state.list.loading.is_none(),
-        cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
-    ));
+    let total = state.filtered().len();
     let mut body = column()
+        .w_full()
         .px(u(28.))
         .pt(u(24.))
-        .pb(u(32.))
         .gap(u(14.))
-        .child(toolbar(s, items, w, cx));
+        .child(toolbar(s, w, cx));
     if !state.list.failed && state.list.data.is_some() {
         let f = state.browser.filter();
         body = body.child(
@@ -274,10 +256,8 @@ pub(super) fn render(
                 }),
         );
     }
-    let grid = div().grid().grid_cols(3).gap(u(14.)).w_full();
-    let narrow =
-        w.viewport_size().width <= w.rem_size() * ((SIDEBAR_WIDTH + 84. + 3. * 210.) / 16.);
-    body = if state.list.failed || (state.list.data.is_some() && total == 0) {
+    let grid = div().grid().grid_cols(COLUMNS as u16).gap(u(14.)).w_full();
+    if state.list.failed || (state.list.data.is_some() && total == 0) {
         let error = state.list.failed;
         body.child(
             column()
@@ -316,34 +296,117 @@ pub(super) fn render(
                 .border_color(rgba(BORDER))
         })))
     } else {
-        body.child(
-            grid.children(
-                visible
-                    .into_iter()
-                    .take(state.browser.limit())
-                    .map(|m| card_view(s, m, matches.get(m.id.as_str()).copied(), narrow, cx)),
-            ),
-        )
+        body
+    }
+}
+
+fn grid_row(s: &mut Store, row: usize, w: &mut Window, cx: &mut Context<Store>) -> AnyElement {
+    if row == 0 {
+        return filters(s, w, cx).into_any_element();
+    }
+    let state = &s.app.catalog;
+    let first = (row - 1) * COLUMNS;
+    let shown = state.filtered().len().min(state.browser.limit());
+    let indices = &state.filtered()[first..(first + COLUMNS).min(shown)];
+    let items = || indices.iter().map(|&i| &state.items()[i]);
+    summarize(&mut s.view.catalog.summaries, items());
+    let narrow =
+        w.viewport_size().width <= w.rem_size() * ((SIDEBAR_WIDTH + 84. + 3. * 210.) / 16.);
+    div()
+        .grid()
+        .grid_cols(COLUMNS as u16)
+        .w_full()
+        .gap(u(14.))
+        .px(u(28.))
+        .pt(u(14.))
+        .when(first + COLUMNS >= shown, |e| e.pb(u(32.)))
+        .children(items().map(|m| card_view(s, m, installed(s, m), narrow, cx)))
+        .into_any_element()
+}
+
+/// Read measured row bounds after layout, when the list is no longer borrowed.
+/// A resize can change the visible range even without a scroll event.
+fn viewport(s: &mut Store, _: &mut Window, cx: &mut Context<Store>) {
+    let state = &s.app.catalog;
+    let Some(scroll) = &s.view.catalog.scroll else {
+        return;
     };
-    let scroll = scroll_area("catalog-list")
-        .track_scroll(&s.view.catalog.scroll)
-        .flex_1()
-        .child(body)
-        .when(total > state.browser.limit(), |e| {
-            e.on_scroll_wheel(cx.listener(move |_, _, w, cx| {
-                cx.on_next_frame(w, move |s, _, cx| {
-                    let h = &s.view.catalog.scroll;
-                    if h.max_offset().height + h.offset().y <= px(400.) {
-                        dispatch(s, Action::ShowMore, cx);
-                    }
-                });
-            }))
-        });
+    if !state.open || state.browser.selected_id.is_some() || state.list.failed {
+        return;
+    }
+    let first = scroll.logical_scroll_top().item_ix.max(1);
+    let bottom = scroll.viewport_bounds().bottom();
+    let rows = (first..scroll.item_count())
+        .take_while(|&row| {
+            scroll
+                .bounds_for_item(row)
+                .is_some_and(|b| b.top() < bottom)
+        })
+        .count();
+    let start = (first - 1) * COLUMNS;
+    let visible = start..(start + rows * COLUMNS).min(state.filtered().len());
+    let more =
+        state.browser.limit() < state.filtered().len() && first + rows + 1 >= scroll.item_count();
+    if visible != state.visible_cards {
+        dispatch(s, Action::VisibleCards(visible), cx);
+        let state = &s.app.catalog;
+        s.view
+            .catalog
+            .summaries
+            .retain(|slug, _| state.nearby().iter().any(|&i| &state.items()[i].id == slug));
+    }
+    if more {
+        dispatch(s, Action::ShowMore, cx);
+    }
+}
+
+pub(super) fn render(s: &mut Store, w: &mut Window, cx: &mut Context<Store>) -> AnyElement {
+    let state = &s.app.catalog;
+    let header = page_header(
+        "TUF MODS",
+        s.t("모드 찾기"),
+        s.t("manager.discover.subtitle"),
+        s.app.ui.compact,
+    )
+    .child(button(
+        "catalog-refresh",
+        Variant::Secondary,
+        ButtonSize::Small,
+        Some("refresh"),
+        s.t("목록 새로 고침"),
+        state.list.loading.is_none(),
+        cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
+    ));
+    let shown = if state.list.failed {
+        0
+    } else {
+        state.filtered().len().min(state.browser.limit())
+    };
+    let count = 1 + shown.div_ceil(COLUMNS);
+    let scroll = s
+        .view
+        .catalog
+        .scroll
+        .get_or_insert_with(|| ListState::new(count, ListAlignment::Top, px(500.)));
+    let old_count = scroll.item_count();
+    if count > old_count {
+        scroll.splice(old_count..old_count, count - old_count);
+    } else if count < old_count {
+        scroll.reset(count);
+    }
+    if shown > 0 {
+        cx.defer_in(w, viewport);
+    }
     column()
         .flex_1()
         .min_h_0()
         .w_full()
         .child(header)
-        .child(scroll)
+        .child(
+            gpui::list(scroll.clone(), cx.processor(grid_row))
+                .flex_1()
+                .w_full()
+                .min_h_0(),
+        )
         .into_any_element()
 }

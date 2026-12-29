@@ -1,6 +1,12 @@
 use super::*;
+use catalog::state::Artwork;
 use std::{io::Cursor, sync::Arc};
+use tokio::sync::Semaphore;
 use tokio_util::task::AbortOnDropHandle;
+
+// A 4096² original can cost 64 MiB before resizing. Hold the permit inside
+// the blocking task so cancellation cannot release it mid-decode.
+static DECODERS: Semaphore = Semaphore::const_new(2);
 
 /// Make a downloaded picture drawable (the store's answer to `DecodeArtwork`). Decoding is work
 /// for another thread: the picture is shown when it is done, and the state is told whether it
@@ -8,23 +14,34 @@ use tokio_util::task::AbortOnDropHandle;
 pub(crate) fn decode_artwork(
     s: &mut Store,
     url: String,
+    request: u32,
     bytes: Arc<[u8]>,
     cx: &mut Context<Store>,
-) {
+) -> tokio::task::AbortHandle {
     let work = AbortOnDropHandle::new(s.io.spawn(async move {
-        tokio::task::spawn_blocking(move || decode(&bytes))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())
+        let permit = DECODERS.acquire().await.map_err(|e| e.to_string())?;
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            decode(&bytes)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
     }));
+    let job = work.abort_handle();
     cx.spawn(async move |this, cx| {
         let result = work
             .await
             .unwrap_or_else(|e| Err(format!("task_failed: {e}")));
         let _ = this.update(cx, |s, cx| {
+            if s.app.catalog.images.get(&url) != Some(&Artwork::Decoding(request)) {
+                return;
+            }
             let ok = match result {
                 Ok(image) => {
-                    s.view.catalog.images.insert(url.clone(), image);
+                    if let Some(old) = s.view.catalog.images.insert(url.clone(), image) {
+                        cx.drop_image(old, None);
+                    }
                     true
                 }
                 Err(error) => {
@@ -32,10 +49,22 @@ pub(crate) fn decode_artwork(
                     false
                 }
             };
-            dispatch(s, Action::ArtworkDecoded { url, ok }, cx);
+            dispatch(s, Action::ArtworkDecoded { url, request, ok }, cx);
         });
     })
     .detach();
+    job
+}
+
+/// Prune on every root render, including the first one after leaving the page.
+pub(crate) fn release_unused(s: &mut Store, window: &mut Window) {
+    s.view.catalog.images.retain(|url, image| {
+        let keep = s.app.catalog.images.get(url) == Some(&Artwork::Shown);
+        if !keep {
+            let _ = window.drop_image(image.clone());
+        }
+        keep
+    });
 }
 
 fn decode(bytes: &[u8]) -> anyhow::Result<Arc<RenderImage>> {

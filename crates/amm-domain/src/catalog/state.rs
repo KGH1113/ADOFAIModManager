@@ -1,5 +1,5 @@
-use super::{Browser, CatalogMod, Detail, QUERY};
-use std::{collections::HashMap, fmt, sync::Arc};
+use super::{BATCH_SIZE, Browser, CatalogMod, Detail, QUERY};
+use std::{collections::HashMap, ops::Range};
 
 /// One answer from the TUF API, with the request it waits for.
 #[derive(Debug, Clone)]
@@ -40,31 +40,26 @@ impl<T> Query<T> {
     }
 }
 
-/// Where one picture is. The bytes wait only until the view has decoded them.
-#[derive(Clone)]
+/// A URL can leave the viewport and come back before its previous request finishes.
+/// Only the matching request can advance to the next stage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Artwork {
-    Loading,
-    /// Downloaded, not decoded yet. Decoding is the view's work.
-    Fetched(Arc<[u8]>),
+    Loading(u32),
+    /// The decode task owns the compressed bytes.
+    Decoding(u32),
     /// Decoded and on screen. The view keeps the picture.
     Shown,
     Failed,
-}
-impl fmt::Debug for Artwork {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Loading => f.write_str("Loading"),
-            Self::Fetched(bytes) => write!(f, "Fetched({} bytes)", bytes.len()),
-            Self::Shown => f.write_str("Shown"),
-            Self::Failed => f.write_str("Failed"),
-        }
-    }
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct State {
     pub browser: Browser,
     pub list: Query<Vec<CatalogMod>>,
+    /// Indices into the current list, shared by the grid and its artwork requests.
+    pub(super) filtered: Vec<usize>,
+    /// Positions in the filtered list, excluding rows drawn ahead of the viewport.
+    pub visible_cards: Range<usize>,
     /// Details by slug.
     pub details: HashMap<String, Query<Detail>>,
     pub images: HashMap<String, Artwork>,
@@ -81,6 +76,23 @@ pub struct State {
 }
 
 impl State {
+    pub fn filtered(&self) -> &[usize] {
+        &self.filtered
+    }
+
+    /// One batch around the visible rows, including a few cards above for
+    /// reverse scrolling. A very tall window may need more than a batch.
+    pub fn nearby(&self) -> &[usize] {
+        let shown = self.filtered.len().min(self.browser.limit());
+        let start = self
+            .visible_cards
+            .start
+            .saturating_sub(BATCH_SIZE / 3)
+            .min(shown);
+        let end = (start + BATCH_SIZE).max(self.visible_cards.end).min(shown);
+        &self.filtered[start..end]
+    }
+
     pub fn items(&self) -> &[CatalogMod] {
         self.list.data.as_deref().unwrap_or_default()
     }

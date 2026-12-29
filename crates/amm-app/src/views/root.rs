@@ -106,6 +106,7 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
             s.enqueue(platform::archives(files.paths().to_vec()), cx)
         }));
     let blocking = views::app_update::holds_window(s);
+    views::catalog::release_unused(s, window);
     if blocking || !s.app.onboarding.open {
         views::onboarding::release_media(s, window);
     }

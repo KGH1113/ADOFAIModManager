@@ -10,11 +10,9 @@
 //! pickers, links, timers) runs here; the rest goes to amm-effects on tokio and comes back as an
 //! action through the inbox. Views only read `app` and `view`, and only call `dispatch`.
 //!
-//! Cancellation is not here yet, because no feature needs it: a result that nobody waits for any
-//! more (a log read of a game that is no longer selected, a status read that an install
-//! replaced) is dropped by `update`. The first feature that must stop work adds a task table
-//! keyed by string next to `deps`, and an `Effect::<Feature>(Cancel { key })` arm to `run` that
-//! aborts the entry. An offline store never reaches `amm_effects::run`.
+//! Most stale results are simply dropped by `update`. Artwork can also queue up
+//! behind a slow network or decoder, so cancel work that left the viewport.
+//! An offline store never reaches `amm_effects::run`.
 use crate::{
     EffectsMode, Responder, RunOptions,
     platform::{self, Instance, window::Constraints},
@@ -22,6 +20,7 @@ use crate::{
 };
 use amm_domain::{
     Action, AppState, Effect, Env, Page, Platform, catalog,
+    catalog::state::Artwork,
     game::{self, action::Target},
     i18n::Locale,
     logs, mods, onboarding, settings,
@@ -33,12 +32,13 @@ use amm_effects::{
 };
 use gpui::{ClipboardItem, Context, Entity, FocusHandle, Timer, Window};
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{Arc, LazyLock, mpsc},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{runtime::Handle, sync::mpsc as inbox_channel};
+use tokio::{runtime::Handle, sync::mpsc as inbox_channel, task::AbortHandle};
 
 /// The actions that effects send back from tokio threads, waiting for the main thread.
 pub(crate) type Inbox = inbox_channel::UnboundedReceiver<Action>;
@@ -56,6 +56,7 @@ pub struct Store {
     /// State of the features that moved to the one-way flow. Change it with `dispatch`.
     pub app: AppState,
     pub(crate) deps: Deps,
+    artwork_jobs: HashMap<String, (Artwork, AbortHandle)>,
     pub(crate) outbox: tokio::sync::mpsc::UnboundedSender<amm_domain::Action>,
     /// Whether effects run. An offline store runs none that leaves the app.
     pub effects: EffectsMode,
@@ -111,6 +112,7 @@ impl Store {
             backend,
             app,
             deps,
+            artwork_jobs: HashMap::new(),
             outbox,
             effects: options.effects,
             responder: options.responder,
@@ -256,6 +258,13 @@ impl Store {
         let navigated = matches!(action, Action::Ui(ui::Action::Navigate(_)));
         let env = self.env();
         let effects = amm_domain::update(&mut self.app, action, &env);
+        self.artwork_jobs.retain(|url, (stage, job)| {
+            let keep = self.app.catalog.images.get(url) == Some(stage);
+            if !keep {
+                job.abort();
+            }
+            keep
+        });
         if *TRACE && navigated {
             for applied in &self.app.ui.applied {
                 eprintln!("  flow {applied}");
@@ -350,8 +359,14 @@ impl Store {
             Effect::Mods(mods::Effect::OpenUrl(url)) => {
                 let _ = platform::open_external(cx, &url);
             }
-            Effect::Catalog(catalog::effect::Effect::DecodeArtwork { url, bytes }) => {
-                crate::views::catalog::decode_artwork(self, url, bytes, cx)
+            Effect::Catalog(catalog::effect::Effect::DecodeArtwork {
+                url,
+                request,
+                bytes,
+            }) => {
+                let job = views::catalog::decode_artwork(self, url.clone(), request, bytes, cx);
+                self.artwork_jobs
+                    .insert(url, (Artwork::Decoding(request), job));
             }
             Effect::Settings(settings::Effect::SaveFailed) => {
                 self.notify("operation.failed", "operation.retry", cx)
@@ -375,6 +390,15 @@ impl Store {
             // network would.
             effect if self.offline() => self.answer(effect, cx),
 
+            Effect::Catalog(catalog::effect::Effect::FetchArtwork { url, request }) => {
+                let job = self.send(Effect::Catalog(catalog::effect::Effect::FetchArtwork {
+                    url: url.clone(),
+                    request,
+                }));
+                self.artwork_jobs
+                    .insert(url, (Artwork::Loading(request), job));
+            }
+
             // The updater entity lives in GPUI: it runs these and answers through the inbox.
             Effect::AppUpdate(effect) => {
                 let updater = self.updater.clone();
@@ -383,7 +407,9 @@ impl Store {
 
             // Everything else is the outside world: amm-effects runs it on tokio and sends
             // the resulting actions back through the inbox.
-            effect => self.send(effect),
+            effect => {
+                self.send(effect);
+            }
         }
     }
 
@@ -395,14 +421,15 @@ impl Store {
     }
 
     /// Hand an effect to amm-effects, which runs it on tokio.
-    fn send(&self, effect: Effect) {
+    fn send(&self, effect: Effect) -> AbortHandle {
         let deps = self.deps.clone();
         let outbox = self.outbox.clone();
         let sink: Sink = Arc::new(move |action| {
             let _ = outbox.send(action);
         });
         self.io
-            .spawn(async move { amm_effects::run(effect, &deps, sink).await });
+            .spawn(async move { amm_effects::run(effect, &deps, sink).await })
+            .abort_handle()
     }
 
     /// The part of the game's effects that needs the window, the settings or the toasts. Returns
