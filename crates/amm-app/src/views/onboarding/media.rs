@@ -95,7 +95,13 @@ fn trim(name: &str) -> f64 {
 }
 
 impl Clips {
-    pub fn retain(&mut self, step: Step, topic: usize, window: &mut Window, _cx: &mut App) {
+    pub fn clear(&mut self, window: &mut Window) {
+        for (_, mut clock) in self.0.drain() {
+            clock.release(window);
+        }
+    }
+
+    pub fn retain(&mut self, step: Step, topic: usize, window: &mut Window) {
         self.0.retain(|name, clock| {
             let keep = match step {
                 Step::ModSettings => *name == "modSettings",

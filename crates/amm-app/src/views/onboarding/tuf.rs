@@ -399,6 +399,7 @@ pub(super) fn render(s: &Store, a: Area, w: &Window, cx: &Context<Store>) -> Any
                         .rounded(u(CARD_RADIUS))
                         .child(
                             div()
+                                .image_cache(retain_all(("tuf-slide", slide as usize)))
                                 .relative()
                                 .size_full()
                                 .opacity(opacity)

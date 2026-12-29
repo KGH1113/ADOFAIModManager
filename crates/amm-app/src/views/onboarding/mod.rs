@@ -373,7 +373,23 @@ fn moved(s: &mut Store) {
     }
 }
 
+/// The last step no longer renders when the guide closes or an update takes over.
+/// Dropping the feeds also wakes any decoder blocked on a full frame queue.
+pub(super) fn release_media(s: &mut Store, window: &mut Window) {
+    let view = &mut s.view.onboarding;
+    view.clips.clear(window);
+    view.keys.release_images(window);
+    #[cfg(windows)]
+    if std::mem::take(&mut view.was_visible) {
+        s.io.spawn_blocking(crate::platform::trim_guide_heap);
+    }
+}
+
 pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
+    #[cfg(windows)]
+    {
+        s.view.onboarding.was_visible = true;
+    }
     let size = window.viewport_size();
     let area = Area::new(
         size.width / window.rem_size() * 16.,
@@ -386,7 +402,12 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
         s.view.onboarding.reduced = reduce_motion();
     }
     let pad = if s.app.ui.compact { 8. } else { 12. };
+    // Keep the same cache as a step moves from incoming to outgoing. GPUI returns
+    // the step's still images to the atlas when the fade finishes.
+    let moves = s.app.onboarding.moves;
     let mut incoming = column()
+        .image_cache(retain_all(("guide-images", step as usize)))
+        .id(("guide-step", moves))
         .relative()
         .flex_1()
         .min_h_0()
@@ -422,7 +443,8 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
         view.shown = None;
         stage = stage.child(
             column()
-                .id("outgoing")
+                .image_cache(retain_all(("guide-images", old.flow.step as usize)))
+                .id(("guide-step", moves.wrapping_sub(1)))
                 .absolute()
                 .size_full()
                 .py(u(pad))
@@ -440,7 +462,10 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
     }
     if fade.is_none() {
         let topic = s.app.onboarding.tour.active;
-        s.view.onboarding.clips.retain(step, topic, window, cx);
+        s.view.onboarding.clips.retain(step, topic, window);
+        if !matches!(step, Step::ElementKeys | Step::KeyBindings) {
+            s.view.onboarding.keys.release_images(window);
+        }
     }
     let body = scene(s, &g, area, window, cx);
     column()

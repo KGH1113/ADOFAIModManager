@@ -122,6 +122,18 @@ impl HandPose {
 }
 #[derive(Default)]
 pub(super) struct Motion([HandPose; 2]);
+
+impl Motion {
+    pub(super) fn release(&mut self, window: &mut Window) {
+        for pose in &mut self.0 {
+            let cached = pose.cached.take().map(|(_, image)| image);
+            for image in cached.into_iter().chain(pose.stale.borrow_mut().drain(..)) {
+                let _ = window.drop_image(image);
+            }
+        }
+    }
+}
+
 pub(super) fn render(
     s: &mut Store,
     area: f32,

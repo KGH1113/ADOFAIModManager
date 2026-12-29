@@ -7,6 +7,8 @@ use std::time::Instant;
 /// here is decided by rules or saved.
 #[derive(Default)]
 pub struct ViewState {
+    #[cfg(windows)]
+    pub(super) was_visible: bool,
     /// The system asks for less motion.
     pub(super) reduced: bool,
     pub(super) hover: [motion::Hover; 2],

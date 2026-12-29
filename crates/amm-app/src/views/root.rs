@@ -105,7 +105,11 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
         .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
             s.enqueue(platform::archives(files.paths().to_vec()), cx)
         }));
-    if views::app_update::holds_window(s) {
+    let blocking = views::app_update::holds_window(s);
+    if blocking || !s.app.onboarding.open {
+        views::onboarding::release_media(s, window);
+    }
+    if blocking {
         return root
             .child(views::app_update::blocking(s, window, cx))
             .child(views::title_bar::render(s, cx));
