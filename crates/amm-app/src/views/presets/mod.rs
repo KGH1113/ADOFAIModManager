@@ -127,10 +127,7 @@ pub fn render(s: &mut Store, _: &mut Window, cx: &mut Context<Store>) -> AnyElem
             .justify_center()
             .gap(u(8.))
             .child(muted("아직 저장된 프리셋이 없습니다.").text_size(u(14.)))
-            .child(
-                muted("우측 상단의 '새 프리셋'으로 프리셋을 만들어 보세요.")
-                    .text_size(u(12.5)),
-            )
+            .child(muted("우측 상단의 '새 프리셋'으로 프리셋을 만들어 보세요.").text_size(u(12.5)))
             .into_any_element()
     } else {
         scroll_area("preset-list")
@@ -163,10 +160,22 @@ pub fn render(s: &mut Store, _: &mut Window, cx: &mut Context<Store>) -> AnyElem
         )
     } else if let Some(n) = notice {
         let (title, msg) = match n {
-            Notice::Saved(name) => ("프리셋 저장 완료", format!("'{name}' 프리셋으로 백업했습니다.")),
-            Notice::Applied(name) => ("프리셋 적용 완료", format!("'{name}' 프리셋을 적용했습니다.")),
-            Notice::Renamed(name) => ("이름 변경 완료", format!("이름을 '{name}'(으)로 변경했습니다.")),
-            Notice::Deleted(name) => ("프리셋 삭제 완료", format!("'{name}' 프리셋을 삭제했습니다.")),
+            Notice::Saved(name) => (
+                "프리셋 저장 완료",
+                format!("'{name}' 프리셋으로 백업했습니다."),
+            ),
+            Notice::Applied(name) => (
+                "프리셋 적용 완료",
+                format!("'{name}' 프리셋을 적용했습니다."),
+            ),
+            Notice::Renamed(name) => (
+                "이름 변경 완료",
+                format!("이름을 '{name}'(으)로 변경했습니다."),
+            ),
+            Notice::Deleted(name) => (
+                "프리셋 삭제 완료",
+                format!("'{name}' 프리셋을 삭제했습니다."),
+            ),
             Notice::Exported(path) => ("내보내기 완료", path),
             Notice::Imported(name) => ("가져오기 완료", format!("'{name}' 프리셋을 가져왔습니다.")),
         };

@@ -28,10 +28,26 @@ pub fn register_ammpreset_association() {
     let cmd = format!("\"{exe_str}\" \"%1\"");
     let icon = format!("\"{exe_str}\",0");
     let entries = [
-        (r"HKCU\Software\Classes\.ammpreset", "", "ADOFAIModManager.Preset"),
-        (r"HKCU\Software\Classes\ADOFAIModManager.Preset", "", "ADOFAI Mod Preset"),
-        (r"HKCU\Software\Classes\ADOFAIModManager.Preset\DefaultIcon", "", icon.as_str()),
-        (r"HKCU\Software\Classes\ADOFAIModManager.Preset\shell\open\command", "", cmd.as_str()),
+        (
+            r"HKCU\Software\Classes\.ammpreset",
+            "",
+            "ADOFAIModManager.Preset",
+        ),
+        (
+            r"HKCU\Software\Classes\ADOFAIModManager.Preset",
+            "",
+            "ADOFAI Mod Preset",
+        ),
+        (
+            r"HKCU\Software\Classes\ADOFAIModManager.Preset\DefaultIcon",
+            "",
+            icon.as_str(),
+        ),
+        (
+            r"HKCU\Software\Classes\ADOFAIModManager.Preset\shell\open\command",
+            "",
+            cmd.as_str(),
+        ),
     ];
     for (key, value_name, data) in entries {
         let mut reg = Command::new("reg");

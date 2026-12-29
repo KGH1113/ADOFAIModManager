@@ -157,9 +157,12 @@ fn write_archive(dest: &Path, meta: &PresetMeta, mods_path: &Path) -> Result<(),
 /// Reject any tar entry path that escapes the extraction root.
 fn is_safe_path(path: &Path) -> bool {
     !path.is_absolute()
-        && path
-            .components()
-            .all(|c| !matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
+        && path.components().all(|c| {
+            !matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
 }
 
 /// Safely switch to preset `id`:
@@ -357,8 +360,7 @@ fn read_and_validate_manifest(archive: &Path) -> Result<PresetMeta, String> {
                 .read_to_end(&mut buf)
                 .map_err(|e| format!("read_manifest_failed: {e}"))?;
             manifest = Some(
-                serde_json::from_slice(&buf)
-                    .map_err(|e| format!("parse_manifest_failed: {e}"))?,
+                serde_json::from_slice(&buf).map_err(|e| format!("parse_manifest_failed: {e}"))?,
             );
         }
     }

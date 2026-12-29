@@ -198,7 +198,10 @@ impl Store {
         }
         for p in preset_files {
             let src_path = p.to_string_lossy().into_owned();
-            self.dispatch(Action::Presets(amm_domain::presets::Action::Import { src_path }), cx);
+            self.dispatch(
+                Action::Presets(amm_domain::presets::Action::Import { src_path }),
+                cx,
+            );
             self.dispatch(Action::Ui(ui::Action::Navigate(Page::Presets)), cx);
         }
         if mod_files.is_empty() {

@@ -71,7 +71,15 @@ pub fn overlay(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> O
             sidebar_item(
                 "preset-tab-general",
                 tab == Tab::General,
-                icon("sliders", 18., if tab == Tab::General { PRIMARY_TEXT } else { MUTED }),
+                icon(
+                    "sliders",
+                    18.,
+                    if tab == Tab::General {
+                        PRIMARY_TEXT
+                    } else {
+                        MUTED
+                    },
+                ),
                 "일반",
             )
             .on_click(cx.listener(|s, _, _, cx| {
@@ -83,7 +91,15 @@ pub fn overlay(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> O
             sidebar_item(
                 "preset-tab-mods",
                 tab == Tab::Mods,
-                icon("puzzle", 18., if tab == Tab::Mods { PRIMARY_TEXT } else { MUTED }),
+                icon(
+                    "puzzle",
+                    18.,
+                    if tab == Tab::Mods {
+                        PRIMARY_TEXT
+                    } else {
+                        MUTED
+                    },
+                ),
                 "모드",
             )
             .on_click(cx.listener(|s, _, _, cx| {
@@ -188,9 +204,11 @@ pub fn overlay(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> O
                                 .gap(u(2.))
                                 .child(heading("프리셋 내보내기", 14.))
                                 .child(
-                                    muted("이 프리셋을 .ammpreset 파일로 내보내 공유하거나 보관합니다.")
-                                        .text_size(u(12.5)),
-                                ),
+                                muted(
+                                    "이 프리셋을 .ammpreset 파일로 내보내 공유하거나 보관합니다.",
+                                )
+                                .text_size(u(12.5)),
+                            ),
                         )
                         .child(button(
                             "preset-modal-export",
@@ -237,8 +255,7 @@ pub fn overlay(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> O
                     .justify_between()
                     .items_center()
                     .child(
-                        muted(format!("현재 설치된 모드 {}개", installed.len()))
-                            .text_size(u(12.5)),
+                        muted(format!("현재 설치된 모드 {}개", installed.len())).text_size(u(12.5)),
                     )
                     .child(button(
                         "preset-modal-add-mod",
@@ -261,42 +278,40 @@ pub fn overlay(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> O
                         .child(muted("설치된 모드가 없습니다.").text_size(u(13.))),
                 );
             } else {
-                list = list.child(
-                    scroll_area("preset-modal-mods")
-                        .flex_1()
-                        .children(installed.into_iter().enumerate().map(|(i, m)| {
-                            let to_remove = m.clone();
-                            row()
-                                .items_center()
-                                .justify_between()
-                                .py(u(10.))
-                                .border_b_1()
-                                .border_color(rgba(BORDER))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .text_size(u(13.5))
-                                        .text_color(rgb(FOREGROUND))
-                                        .child(m.name),
-                                )
-                                .child(button(
-                                    ("preset-modal-rm-mod", i),
-                                    Variant::Ghost,
-                                    ButtonSize::Small,
-                                    Some("trash"),
-                                    "",
-                                    !busy,
-                                    cx.listener(move |s, _, _, cx| {
-                                        s.dispatch(
-                                            Action::Mods(amm_domain::mods::Action::AskRemove(
-                                                Box::new(to_remove.clone()),
-                                            )),
-                                            cx,
-                                        );
-                                    }),
-                                ))
-                        })),
-                );
+                list = list.child(scroll_area("preset-modal-mods").flex_1().children(
+                    installed.into_iter().enumerate().map(|(i, m)| {
+                        let to_remove = m.clone();
+                        row()
+                            .items_center()
+                            .justify_between()
+                            .py(u(10.))
+                            .border_b_1()
+                            .border_color(rgba(BORDER))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(u(13.5))
+                                    .text_color(rgb(FOREGROUND))
+                                    .child(m.name),
+                            )
+                            .child(button(
+                                ("preset-modal-rm-mod", i),
+                                Variant::Ghost,
+                                ButtonSize::Small,
+                                Some("trash"),
+                                "",
+                                !busy,
+                                cx.listener(move |s, _, _, cx| {
+                                    s.dispatch(
+                                        Action::Mods(amm_domain::mods::Action::AskRemove(
+                                            Box::new(to_remove.clone()),
+                                        )),
+                                        cx,
+                                    );
+                                }),
+                            ))
+                    }),
+                ));
             }
             list.into_any_element()
         }
@@ -310,9 +325,7 @@ pub fn overlay(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> O
         .border_1()
         .border_color(rgba(BORDER))
         .shadow_lg()
-        .drag_over::<ExternalPaths>(|style, _, _, _| {
-            style.border_2().border_color(rgb(PRIMARY))
-        })
+        .drag_over::<ExternalPaths>(|style, _, _, _| style.border_2().border_color(rgb(PRIMARY)))
         .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
             s.enqueue(crate::platform::archives(files.paths().to_vec()), cx)
         }))
