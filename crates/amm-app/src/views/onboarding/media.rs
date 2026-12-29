@@ -1,5 +1,5 @@
 //! The clip player. Each clip streams from its AV1 file (`stream.rs`) and keeps only the frame
-//! on screen, the next one and a few queued ones. The shortcut preview loops from frame 144 of
+//! on screen, the next one and one with the decoder. The shortcut preview loops from frame 144 of
 //! its 60 Hz source, and shares this clock with the keycaps.
 //!
 //! A clip that cannot be decoded in time plays at half its frame rate, and when even that is
@@ -67,9 +67,9 @@ struct Live {
     poster: Option<Arc<RenderImage>>,
     shown: Option<Item>,
     next: Option<Item>,
-    /// The frame shown before `shown`. The atlas keeps it one more frame, so that the new
-    /// frame never lands on the tile the last painted frame may still be read from.
-    retired: Option<Arc<RenderImage>>,
+    /// Keep the previous atlas tile for one more frame while the GPU may still
+    /// read it. The ID suffices to release the tile without retaining its pixels.
+    retired: Option<ImageId>,
     /// The decoder stopped. A clip is never over, so this is a failure.
     failed: bool,
     /// Not even the lowest level keeps up.
@@ -125,7 +125,10 @@ impl Clock {
             Play::Live(live) => {
                 let live = *live;
                 let painted = live.shown.into_iter().map(|item| item.image);
-                for image in painted.chain(live.retired).chain(live.poster) {
+                if let Some(id) = live.retired {
+                    window.drop_image_frame(id, 0);
+                }
+                for image in painted.chain(live.poster) {
                     let _ = window.drop_image(image);
                 }
             }
@@ -242,7 +245,7 @@ impl Live {
         while !self.failed && !self.stopped {
             let item = match self.next.take() {
                 Some(item) => item,
-                None => match stream::poll(&mut self.feed) {
+                None => match stream::poll(&self.feed) {
                     Ok(Some(item)) => item,
                     Ok(None) => break,
                     Err(()) => {
@@ -266,9 +269,9 @@ impl Live {
                 let _ = window.drop_image(poster);
             }
             if let Some(old) = self.shown.replace(item)
-                && let Some(older) = self.retired.replace(old.image)
+                && let Some(older) = self.retired.replace(old.image.id)
             {
-                let _ = window.drop_image(older);
+                window.drop_image_frame(older, 0);
             }
         }
         elapsed(started)
@@ -301,7 +304,8 @@ fn frame(image: Arc<RenderImage>, upload: Option<Arc<Upload>>) -> impl IntoEleme
         |_, _, _| (),
         move |bounds, _, w, _| {
             let target = ObjectFit::Contain.get_bounds(bounds, image.size(0));
-            let id = Arc::as_ptr(&image) as usize;
+            // The allocator can reuse a previous frame's address. Reserve zero for "unseen".
+            let id = image.id.0.wrapping_add(1);
             let fresh = upload
                 .as_ref()
                 .is_some_and(|upload| upload.seen.swap(id, Ordering::Relaxed) != id);
