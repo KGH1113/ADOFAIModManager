@@ -1,5 +1,11 @@
 # Contributing
 
+## 라이선스 / License
+
+이 프로젝트에 기여물을 제출하면 해당 기여물을 [MIT 라이선스](LICENSE)로 제공하는 데 동의한 것으로 봅니다.
+
+By submitting a contribution to this project, you agree to license it under the [MIT License](LICENSE).
+
 ## 개발 환경
 
 [README](README.md#개발)의 플랫폼별 도구를 준비한 뒤 저장소 루트에서 `bun run dev`를 실행합니다. 화면은 `crates/amm-app/src/pages/<page>/`에, UI와 독립적인 규칙은 `amm-domain`에, 엔진·네트워크·파일 같은 바깥 일은 `amm-effects`에 둡니다. 문구는 `crates/amm-domain/locales/`의 네 언어 파일에서 읽습니다. [화면 개발 가이드](docs/gpui-rewrite/architecture.md)에 상태, 비동기 요청, 취소와 오류 안내 방식을 정리했습니다.

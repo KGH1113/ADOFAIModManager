@@ -90,6 +90,10 @@ UMM을 설치하고 모드 메뉴(Ctrl+F10)를 안내한 뒤, 추천 모드를 �
 
 엔진의 프리셋 읽기와 저장은 ADOFAI Tweaks 2.9.3과 Jipper Key Viewer 1.7.2를 지원합니다. Jipper Key Viewer 프리셋은 게임에서 생성한 기존 프로필을 사용합니다.
 
-이 프로젝트는 Unity Mod Manager 및 7th Beat Games의 공식 제품이 아닌 커뮤니티 도구입니다. 제3자 라이선스는 앱의 `ThirdPartyNotices`에 포함됩니다.
+이 프로젝트는 Unity Mod Manager 및 7th Beat Games의 공식 제품이 아닌 커뮤니티 도구입니다.
 
 Linux 앱 데이터는 `$XDG_DATA_HOME/ADOFAIModManager` 또는 `~/.local/share/ADOFAIModManager`에 저장됩니다. 모든 플랫폼에서 `ADOFAI_MOD_MANAGER_DATA`로 엔진 데이터 경로를 지정할 수 있습니다.
+
+## 라이선스
+
+ADOFAIModManager의 자체 코드에는 [MIT 라이선스](LICENSE)가 적용됩니다. 제3자 코드와 리소스에는 각각의 라이선스가 적용됩니다. 자세한 내용은 각 파일에 포함된 고지와 앱의 `ThirdPartyNotices`를 참고하세요.
