@@ -69,6 +69,29 @@ pub struct Store {
     bounds: Constraints,
 }
 
+/// Always run the poll and its effects. Starting a check and arming the toast
+/// timers are invisible, and an unchanged reply should leave the window idle.
+/// While launching, Steam progress and timeouts can change the sidebar too.
+fn apply_action(app: &mut AppState, action: Action, env: &Env) -> (Vec<Effect>, bool) {
+    let idle_poll = matches!(
+        action,
+        Action::Game(game::Action::StatusTick | game::Action::RunningChecked(_))
+    ) && !app.game.launch_pending();
+    let visible = |game: &game::State| {
+        (
+            game.game_running(),
+            game.launch().map(|launch| launch.steam_running),
+            game.launch.failed,
+            game.prompt.popover,
+            game.prompt.confirm,
+        )
+    };
+    let before = idle_poll.then(|| visible(&app.game));
+    let effects = amm_domain::update(app, action, env);
+    let redraw = before.is_none_or(|old| old != visible(&app.game));
+    (effects, redraw)
+}
+
 impl Store {
     pub fn new(
         settings_file: PathBuf,
@@ -257,7 +280,7 @@ impl Store {
         }
         let navigated = matches!(action, Action::Ui(ui::Action::Navigate(_)));
         let env = self.env();
-        let effects = amm_domain::update(&mut self.app, action, &env);
+        let (effects, redraw) = apply_action(&mut self.app, action, &env);
         self.artwork_jobs.retain(|url, (stage, job)| {
             let keep = self.app.catalog.images.get(url) == Some(stage);
             if !keep {
@@ -273,7 +296,9 @@ impl Store {
         for effect in effects {
             self.run(effect, cx);
         }
-        cx.notify();
+        if redraw {
+            cx.notify();
+        }
     }
 
     /// Show the dismissible toast.
@@ -556,5 +581,71 @@ impl Store {
         }
         let target = self.status_target(None);
         self.dispatch(Action::Game(game::Action::RefreshStatus(target)), cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use amm_domain::game::Action::{RunningChecked, StatusTick};
+    use serde_json::json;
+
+    const ENV: Env = Env {
+        now_ms: 1,
+        platform: Platform::Macos,
+        preview: false,
+    };
+
+    fn detected() -> AppState {
+        let mut app = AppState::default();
+        let status = amm_domain::engine::parse(json!({
+            "ok": true, "detected": true, "status": {"appPath": "/game"},
+            "launch": {"required": true, "steamRunning": true}
+        }))
+        .unwrap();
+        app.game.replace(status);
+        app
+    }
+
+    #[test]
+    fn idle_checks_keep_polling_without_redrawing() {
+        let mut app = detected();
+        for answer in [Ok((false, true, None)), Err("timeout".into())] {
+            let (effects, redraw) = apply_action(&mut app, Action::Game(StatusTick), &ENV);
+            assert!(!redraw);
+            assert!(
+                effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::Game(game::Effect::PollRunning(_))))
+            );
+            assert!(app.game.polling);
+            let (_, redraw) = apply_action(&mut app, Action::Game(RunningChecked(answer)), &ENV);
+            assert!(!redraw);
+            assert!(!app.game.polling);
+        }
+    }
+
+    #[test]
+    fn a_running_check_repaints_changes_and_launch_progress() {
+        let mut app = detected();
+        let check = |app: &mut AppState, game, steam| {
+            apply_action(
+                app,
+                Action::Game(RunningChecked(Ok((game, steam, None)))),
+                &ENV,
+            )
+            .1
+        };
+        assert!(check(&mut app, false, false));
+        assert!(!check(&mut app, false, false));
+        app.game.launch.start(None, Some(false), 0);
+        assert!(check(&mut app, false, false));
+        assert!(check(&mut app, true, true));
+        assert!(!app.game.launch_pending());
+        app.game.prompt.popover = true;
+        assert!(check(&mut app, true, true));
+        assert!(!app.game.prompt.popover);
+        assert!(!check(&mut app, true, true));
+        assert!(check(&mut app, false, true));
     }
 }
