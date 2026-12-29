@@ -41,6 +41,9 @@ pub enum Action {
         url: String,
         ok: bool,
     },
+    /// The view no longer holds these shown pictures (scrolled out of its cache):
+    /// forget them, so they are asked for again if they come back on screen.
+    ForgetArtworks(Vec<String>),
 }
 names!(
     "Catalog",
@@ -60,5 +63,6 @@ names!(
     ListLoaded,
     DetailLoaded,
     ArtworkLoaded,
-    ArtworkDecoded
+    ArtworkDecoded,
+    ForgetArtworks
 );

@@ -111,6 +111,17 @@ impl Clips {
             keep
         });
     }
+
+    /// Stops every clip and gives its painted frames back to the atlas. Called once the guide
+    /// closes: its render no longer runs, so `retain` would never see the last step's clips.
+    /// Whether anything was playing, so the caller knows the heap is worth trimming.
+    pub fn release_all(&mut self, window: &mut Window) -> bool {
+        let playing = !self.0.is_empty();
+        for (_, mut clock) in self.0.drain() {
+            clock.release(window);
+        }
+        playing
+    }
 }
 impl Clock {
     /// Gives the frames that were painted back to the atlas and stops decoding.

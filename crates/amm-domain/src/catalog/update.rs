@@ -22,6 +22,10 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
         }
         Action::Close => {
             state.open = false;
+            // Pictures are the page's biggest cache, and they only ever accumulate:
+            // leaving the page drops every one (fetched bytes included), so a long
+            // session cannot hoard them. Coming back asks for the shown cards again.
+            state.images.clear();
             vec![]
         }
         Action::Refresh => refresh(state),
@@ -131,6 +135,17 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
             }
             return vec![];
         }
+        Action::ForgetArtworks(urls) => {
+            // Only a shown picture is forgotten: one still loading, or holding its
+            // bytes, is already on its way back to the view. Forgotten pictures that
+            // are shown again are asked for by `fetch_artwork` below, this same pass.
+            for url in &urls {
+                if matches!(state.images.get(url), Some(Artwork::Shown)) {
+                    state.images.remove(url);
+                }
+            }
+            vec![]
+        }
     };
     effects.extend(fetch_artwork(state));
     effects
@@ -180,6 +195,14 @@ fn fetch_artwork(state: &mut State) -> Vec<Effect> {
         return vec![];
     }
     let items = state.items();
+    let shown: Vec<String> = state
+        .browser
+        .filter()
+        .items(items)
+        .into_iter()
+        .take(state.browser.limit())
+        .filter_map(|m| m.image_url.clone())
+        .collect();
     let urls: Vec<String> = if let Some(summary) = state.browser.selected(items) {
         let item = state
             .details
@@ -188,15 +211,19 @@ fn fetch_artwork(state: &mut State) -> Vec<Effect> {
             .map_or(summary, |d| &d.item);
         item.image_url.iter().cloned().collect()
     } else {
-        state
-            .browser
-            .filter()
-            .items(items)
-            .into_iter()
-            .take(state.browser.limit())
-            .filter_map(|m| m.image_url.clone())
-            .collect()
+        shown.clone()
     };
+    // Only the shown cards' pictures (and the opened mod's) stay: pictures from a
+    // search or sort that has since moved on are dropped instead of accumulating
+    // for the whole session. A failed picture is kept either way: it is asked for
+    // again only after the list is read again (see the `ListLoaded` retain).
+    {
+        use std::collections::HashSet;
+        let keep: HashSet<&str> = shown.iter().chain(&urls).map(String::as_str).collect();
+        state
+            .images
+            .retain(|url, art| matches!(art, Artwork::Failed) || keep.contains(url.as_str()));
+    }
     let mut effects = vec![];
     for url in urls {
         if artwork::allowed(&url) && !state.images.contains_key(&url) {

@@ -38,6 +38,16 @@ use amm_domain::{
 use gpui::{prelude::*, *};
 use std::time::{Duration, Instant};
 
+/// Stops the guide's clips for good. The root calls this whenever the guide is closed, since
+/// the guide's own render (and with it `Clips::retain`) no longer runs then. The clips churn
+/// megabytes of frames per second, so the heap's high-water mark is worth handing back here:
+/// left alone it stays committed (and largely resident) for the rest of the session.
+pub(crate) fn release_clips(s: &mut Store, window: &mut Window) {
+    if s.view.onboarding.clips.release_all(window) {
+        crate::platform::trim_heap();
+    }
+}
+
 /// The state the guide draws: the step that is fading out while it fades, the current one
 /// otherwise.
 fn ob(s: &Store) -> &State {

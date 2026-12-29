@@ -20,7 +20,11 @@ use amm_domain::{
     mods,
 };
 use gpui::{prelude::*, *};
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    hash::{Hash, Hasher},
+    time::Duration,
+};
 pub use view_state::ViewState;
 
 fn dispatch(s: &mut Store, action: Action, cx: &mut Context<Store>) {
@@ -37,9 +41,47 @@ fn summarize<'a>(cache: &mut HashMap<String, String>, items: impl Iterator<Item 
     }
 }
 
+/// Drops every decoded picture and its sprite-atlas tile. The root calls this while
+/// another page is shown: `sync` only runs here, so without it the pictures (and their
+/// tiles) would stay resident for the whole session after one visit to this page.
+pub(crate) fn release_images(s: &mut Store, window: &mut Window) {
+    for (_, image) in s.view.catalog.images.drain() {
+        let _ = window.drop_image(image);
+    }
+}
+
+/// What the installed-mod matching depends on: the installed mods and their identity
+/// fields, in order. The catalog list it matches against is keyed by `list_epoch`.
+fn installed_signature(mods: &[InstalledMod]) -> u64 {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    for m in mods {
+        m.installed.hash(&mut hash);
+        m.id.hash(&mut hash);
+        m.name.hash(&mut hash);
+        m.version.hash(&mut hash);
+        m.home_page.hash(&mut hash);
+    }
+    hash.finish()
+}
+
 /// Bring what only the window keeps in line with the state: a list that goes back to the top,
-/// a new list's card text, and only the pictures that are still wanted.
-fn sync(s: &mut Store) {
+/// a new list's card text, and only the pictures that are still wanted. Also fills the
+/// per-render caches (filtered list, tags, installed matches) the list draws from, so a
+/// scroll frame does not re-filter, re-sort and re-match the whole catalog.
+fn sync(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) {
+    // The inner pass runs under split borrows and hands back the shown pictures the
+    // view no longer holds, asked for again once this render is done.
+    let missing = sync_inner(s, window);
+    if !missing.is_empty() {
+        cx.spawn(async move |this, cx| {
+            let _ = this.update(cx, |s, cx| dispatch(s, Action::ForgetArtworks(missing), cx));
+        })
+        .detach();
+    }
+}
+
+fn sync_inner(s: &mut Store, window: &mut Window) -> Vec<String> {
+    let signature = installed_signature(s.app.game.mods());
     let (app, view) = (&s.app.catalog, &mut s.view.catalog);
     if view.scroll_epoch != app.scroll_epoch {
         view.scroll_epoch = app.scroll_epoch;
@@ -48,17 +90,119 @@ fn sync(s: &mut Store) {
     if view.list_epoch != app.list_epoch {
         view.list_epoch = app.list_epoch;
         view.summaries.clear();
+        view.filtered = None;
+        view.tags = None;
+        view.matches = None;
     }
-    view.images.retain(|url, _| app.images.contains_key(url));
+    let items = app.items();
+    let filter = app.browser.filter().clone();
+    if !view
+        .filtered
+        .as_ref()
+        .is_some_and(|(epoch, f, _)| *epoch == app.list_epoch && *f == filter)
+    {
+        let index: HashMap<*const CatalogMod, u32> = items
+            .iter()
+            .enumerate()
+            .map(|(i, m)| (m as *const CatalogMod, i as u32))
+            .collect();
+        let indices = filter
+            .items(items)
+            .iter()
+            .copied()
+            .map(|m| index[&(m as *const CatalogMod)])
+            .collect();
+        view.filtered = Some((app.list_epoch, filter, indices));
+    }
+    if !view
+        .tags
+        .as_ref()
+        .is_some_and(|(epoch, _)| *epoch == app.list_epoch)
+    {
+        view.tags = Some((
+            app.list_epoch,
+            catalog::tags(items).into_iter().cloned().collect(),
+        ));
+    }
+    if !view
+        .matches
+        .as_ref()
+        .is_some_and(|(epoch, sig, _)| *epoch == app.list_epoch && *sig == signature)
+    {
+        let mods = s.app.game.mods();
+        let found = mods::installed_catalog_mods(mods, items);
+        let pairs = found
+            .iter()
+            .filter_map(|(id, installed)| {
+                let item = items.iter().position(|m| &m.id == *id)?;
+                let m = mods.iter().position(|x| std::ptr::eq(x, *installed))?;
+                Some((item as u32, m as u32))
+            })
+            .collect();
+        view.matches = Some((app.list_epoch, signature, pairs));
+    }
+    // The pictures still wanted: the shown cards' (one batch shown at a time) plus the
+    // opened mod's. Everything else also leaves the sprite atlas: dropping only the CPU
+    // copy would leak one GPU tile per picture for the life of the process.
+    let indices = &view.filtered.as_ref().unwrap().2;
+    // Only the rows actually rendered keep their pictures: the list windows its
+    // cards (see `list::row_range`), so the decoded set stays bound by the viewport
+    // instead of growing with every batch shown.
+    let shown = indices.len().min(app.browser.limit());
+    let rows_total = shown.div_ceil(list::COLS);
+    let range = list::row_range(
+        f32::from(view.scroll.offset().y),
+        f32::from(view.scroll.bounds().size.height),
+        list::pitch(window, list::narrow(window)),
+        rows_total,
+    );
+    let (from, to) = (
+        (range.start * list::COLS).min(shown),
+        (range.end * list::COLS).min(shown),
+    );
+    let mut wanted: HashSet<String> = indices[from..to]
+        .iter()
+        .filter_map(|&i| items[i as usize].image_url.clone())
+        .collect();
+    if let Some(summary) = app.browser.selected(items) {
+        let item = app
+            .details
+            .get(&summary.id)
+            .and_then(|q| q.data.as_ref())
+            .map_or(summary, |d| &d.item);
+        if let Some(url) = &item.image_url {
+            wanted.insert(url.clone());
+        }
+    }
+    let stale: Vec<String> = view
+        .images
+        .keys()
+        .filter(|url| !wanted.contains(*url))
+        .cloned()
+        .collect();
+    for url in stale {
+        if let Some(image) = view.images.remove(&url) {
+            let _ = window.drop_image(image);
+        }
+    }
     if app.browser.selected_id.is_none() {
-        let shown = app
-            .browser
-            .filter()
-            .items(app.items())
-            .into_iter()
-            .take(app.browser.limit());
+        let shown = indices[from..to].iter().map(|&i| &items[i as usize]);
         summarize(&mut view.summaries, shown);
     }
+    // Shown pictures the view let go of (scrolled out of the rendered rows) are
+    // forgotten in the state, so coming back to them fetches them again instead
+    // of leaving letter placeholders.
+    wanted
+        .iter()
+        .filter(|url| {
+            !view.images.contains_key(*url)
+                && matches!(
+                    app.images.get(url.as_str()),
+                    Some(amm_domain::catalog::state::Artwork::Shown)
+                )
+        })
+        .cloned()
+        .collect()
 }
 
 /// A card's title or "details": remember it for the focus on the way back, then open it.
@@ -142,10 +286,21 @@ fn deprecation(s: &Store, v: &str) -> Div {
 
 pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
     search::setup(s, cx);
-    sync(s);
+    sync(s, window, cx);
     let items = s.app.catalog.items();
-    let installed = s.app.game.mods().to_vec();
-    let matches = mods::installed_catalog_mods(&installed, items);
+    let installed = s.app.game.mods();
+    // `sync` already paid the matching cost for this exact state; rebuild the lookup
+    // from its index pairs instead of matching again.
+    let matches: HashMap<&str, &InstalledMod> = match &s.view.catalog.matches {
+        Some((epoch, _, pairs)) if *epoch == s.app.catalog.list_epoch => pairs
+            .iter()
+            .filter_map(|&(i, j)| {
+                let (m, im) = (items.get(i as usize)?, installed.get(j as usize)?);
+                Some((m.id.as_str(), im))
+            })
+            .collect(),
+        _ => mods::installed_catalog_mods(installed, items),
+    };
     let main = if let Some(item) = s.app.catalog.browser.selected(items) {
         detail::render(s, item, matches.get(item.id.as_str()).copied(), window, cx)
     } else {

@@ -1,5 +1,46 @@
 use super::*;
 use catalog::Sort;
+use std::ops::Range;
+
+/// Cards per row, and the gap between cards and rows. The grid is always three across;
+/// `narrow` only changes what a card draws inside its column.
+pub(super) const COLS: usize = 3;
+pub(super) const GAP: f32 = 14.;
+
+/// Every card is exactly this tall, so a row's height is known before layout and the
+/// list can render only the rows on screen (with exact spacers for the rest) instead
+/// of laying out every card shown so far on every scroll frame.
+pub(super) fn card_height(narrow: bool) -> f32 {
+    if narrow { 408. } else { 360. }
+}
+
+pub(super) fn narrow(w: &Window) -> bool {
+    w.viewport_size().width <= w.rem_size() * ((SIDEBAR_WIDTH + 84. + 3. * 210.) / 16.)
+}
+
+/// One row's pitch in pixels: the fixed card height plus the row gap.
+pub(super) fn pitch(w: &Window, narrow: bool) -> f32 {
+    f32::from(u(card_height(narrow) + GAP).to_pixels(w.rem_size()))
+}
+
+/// The rows to render for a scroll position: the visible ones plus a margin of two
+/// rows each side, so small scrolls do not re-render at the edges. Before the first
+/// layout (no viewport yet) a few rows are rendered and corrected next frame.
+pub(super) fn row_range(offset_y: f32, viewport_h: f32, pitch: f32, rows: usize) -> Range<usize> {
+    if rows == 0 {
+        return 0..0;
+    }
+    if pitch <= 0. || viewport_h <= 0. {
+        return 0..rows.min(12);
+    }
+    let top = (-offset_y).max(0.);
+    let first = (((top / pitch).floor() as usize).saturating_sub(2)).min(rows);
+    let last = ((((top + viewport_h) / pitch).ceil() as usize)
+        .saturating_add(2))
+    .min(rows)
+    .max(first);
+    first..last
+}
 
 const SORTS: [(Sort, &str); 5] = [
     (Sort::Newest, "catalog.sort.newest"),
@@ -9,7 +50,7 @@ const SORTS: [(Sort, &str); 5] = [
     (Sort::Name, "catalog.sort.name"),
 ];
 
-fn toolbar(s: &Store, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Store>) -> Div {
+fn toolbar(s: &Store, w: &mut Window, cx: &mut Context<Store>) -> Div {
     let filter = s.app.catalog.browser.filter();
     let idx = SORTS
         .iter()
@@ -28,7 +69,14 @@ fn toolbar(s: &Store, items: &[CatalogMod], w: &mut Window, cx: &mut Context<Sto
         },
     )
     .into_any_element();
-    let tags = catalog::tags(items);
+    // `sync` rebuilds the tag choices only when the list changes; collecting and
+    // sorting them here would run on every frame.
+    let tags = s
+        .view
+        .catalog
+        .tags
+        .as_ref()
+        .map_or(&[][..], |(_, t)| t.as_slice());
     let ids: Vec<_> = std::iter::once(None)
         .chain(tags.iter().map(|t| Some(t.id)))
         .collect();
@@ -176,6 +224,10 @@ fn card_view(
     column()
         .id(SharedString::from(m.id.clone()))
         .min_w_0()
+        // Fixed height: see `card_height`. Content that does not fit is clipped;
+        // the flex spacer above the buttons absorbs the slack.
+        .h(u(card_height(narrow)))
+        .overflow_hidden()
         .bg(rgb(CARD))
         .rounded(u(14.))
         .border_1()
@@ -203,7 +255,10 @@ fn card_view(
                 ))
                 .child(meta("calendar", date(s, m.uploaded_at), MUTED)),
         )
-        .when(!m.tags.is_empty(), |e| e.child(tags(m).mt(u(14.))))
+        // One row of tags fits the fixed height; more would push the buttons out.
+        .when(!m.tags.is_empty(), |e| {
+            e.child(tags(m).mt(u(14.)).max_h(u(26.)).overflow_hidden())
+        })
         .child(
             muted(count(s, "catalog.downloads", m.download_count))
                 .text_size(u(11.))
@@ -229,7 +284,15 @@ pub(super) fn render(
 ) -> AnyElement {
     let state = &s.app.catalog;
     let items = state.items();
-    let visible = state.browser.filter().items(items);
+    // `sync` filtered and sorted once for this state; a scroll frame reuses its indices
+    // instead of filtering and sorting the whole catalog again.
+    let visible: Vec<&CatalogMod> = match &s.view.catalog.filtered {
+        Some((epoch, _, indices)) if *epoch == state.list_epoch => indices
+            .iter()
+            .map(|&i| &items[i as usize])
+            .collect(),
+        _ => state.browser.filter().items(items),
+    };
     let total = visible.len();
     let header = page_header(
         "TUF MODS",
@@ -246,15 +309,15 @@ pub(super) fn render(
         state.list.loading.is_none(),
         cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
     ));
-    let mut body = column()
+    // The toolbar and result count stay put; only the cards scroll.
+    let mut fixed = column()
         .px(u(28.))
         .pt(u(24.))
-        .pb(u(32.))
         .gap(u(14.))
-        .child(toolbar(s, items, w, cx));
+        .child(toolbar(s, w, cx));
     if !state.list.failed && state.list.data.is_some() {
         let f = state.browser.filter();
-        body = body.child(
+        fixed = fixed.child(
             row()
                 .gap(u(12.))
                 .child(muted(count(s, "catalog.results", total)).text_size(u(12.)))
@@ -274,61 +337,102 @@ pub(super) fn render(
                 }),
         );
     }
-    let grid = div().grid().grid_cols(3).gap(u(14.)).w_full();
-    let narrow =
-        w.viewport_size().width <= w.rem_size() * ((SIDEBAR_WIDTH + 84. + 3. * 210.) / 16.);
-    body = if state.list.failed || (state.list.data.is_some() && total == 0) {
+    let narrow = narrow(w);
+    let content = if state.list.failed || (state.list.data.is_some() && total == 0) {
         let error = state.list.failed;
-        body.child(
-            column()
-                .items_center()
-                .justify_center()
-                .gap(u(14.))
-                .h(u(210.))
-                .child(icon(if error { "alert" } else { "search" }, 32., MUTED))
-                .child(heading(
-                    s.t(if error {
-                        "catalog.loadError"
-                    } else {
-                        "catalog.empty"
-                    }),
-                    16.,
-                ))
-                .when(error, |e| {
-                    e.child(button(
-                        "retry",
-                        Variant::Secondary,
-                        ButtonSize::Normal,
-                        None,
-                        s.t("operation.retry"),
-                        true,
-                        cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
+        column()
+            .px(u(28.))
+            .pt(u(24.))
+            .pb(u(32.))
+            .child(
+                column()
+                    .items_center()
+                    .justify_center()
+                    .gap(u(14.))
+                    .h(u(210.))
+                    .child(icon(if error { "alert" } else { "search" }, 32., MUTED))
+                    .child(heading(
+                        s.t(if error {
+                            "catalog.loadError"
+                        } else {
+                            "catalog.empty"
+                        }),
+                        16.,
                     ))
-                }),
-        )
+                    .when(error, |e| {
+                        e.child(button(
+                            "retry",
+                            Variant::Secondary,
+                            ButtonSize::Normal,
+                            None,
+                            s.t("operation.retry"),
+                            true,
+                            cx.listener(|s, _, _, cx| dispatch(s, Action::Refresh, cx)),
+                        ))
+                    }),
+            )
     } else if state.list.data.is_none() {
-        body.child(grid.children((0..6).map(|_| {
-            div()
-                .bg(rgb(CARD))
-                .rounded(u(14.))
-                .h(u(300.))
-                .border_1()
-                .border_color(rgba(BORDER))
-        })))
+        column()
+            .px(u(28.))
+            .pt(u(24.))
+            .pb(u(32.))
+            .child(
+                div()
+                    .grid()
+                    .grid_cols(3)
+                    .gap(u(GAP))
+                    .w_full()
+                    .children((0..6).map(|_| {
+                        div()
+                            .bg(rgb(CARD))
+                            .rounded(u(14.))
+                            .h(u(card_height(narrow)))
+                            .border_1()
+                            .border_color(rgba(BORDER))
+                    })),
+            )
     } else {
-        body.child(
-            grid.children(
-                visible
-                    .into_iter()
-                    .take(state.browser.limit())
-                    .map(|m| card_view(s, m, matches.get(m.id.as_str()).copied(), narrow, cx)),
-            ),
-        )
+        // Only the rows near the scroll position are built; spacers of the exact
+        // remaining height keep the scrollbar and offsets honest. Laying out every
+        // card shown so far on every scroll frame is what made this page lag.
+        let shown = total.min(state.browser.limit());
+        let rows_total = shown.div_ceil(COLS);
+        let pitch_px = pitch(w, narrow);
+        let range = row_range(
+            f32::from(s.view.catalog.scroll.offset().y),
+            f32::from(s.view.catalog.scroll.bounds().size.height),
+            pitch_px,
+            rows_total,
+        );
+        let mut rows_el = column().gap(u(GAP));
+        for r in range.clone() {
+            let start = (r * COLS).min(shown);
+            let end = ((r + 1) * COLS).min(shown);
+            rows_el = rows_el.child(
+                div()
+                    .grid()
+                    .grid_cols(COLS as u16)
+                    .gap(u(GAP))
+                    .w_full()
+                    .children(
+                        visible[start..end]
+                            .iter()
+                            .map(|&m| card_view(s, m, matches.get(m.id.as_str()).copied(), narrow, cx)),
+                    ),
+            );
+        }
+        column()
+            .px(u(28.))
+            .pt(u(14.))
+            .pb(u(32.))
+            .child(div().h(px(range.start as f32 * pitch_px)))
+            .child(rows_el)
+            .child(div().h(px((rows_total - range.end) as f32 * pitch_px)))
     };
     let scroll = scroll_area("catalog-list")
         .track_scroll(&s.view.catalog.scroll)
         .flex_1()
-        .child(body)
+        .child(content)
         .when(total > state.browser.limit(), |e| {
             e.on_scroll_wheel(cx.listener(move |_, _, w, cx| {
                 cx.on_next_frame(w, move |s, _, cx| {
@@ -344,6 +448,7 @@ pub(super) fn render(
         .min_h_0()
         .w_full()
         .child(header)
+        .child(fixed)
         .child(scroll)
         .into_any_element()
 }
