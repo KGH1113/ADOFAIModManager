@@ -4,6 +4,9 @@ use gpui::{
     App, Bounds, Pixels, Size, TitlebarOptions, Window, WindowBounds, WindowOptions, px, size,
 };
 
+/// GPUI draws the Windows caption in the space above the page toolbar.
+pub(crate) const WINDOWS_TITLEBAR: bool = cfg!(windows);
+
 fn logical(s: LogicalSize<f64>) -> Size<Pixels> {
     size(px(s.width as f32), px(s.height as f32))
 }
@@ -43,7 +46,7 @@ pub fn options(cx: &App, start: StartSize) -> WindowOptions {
         window_min_size: cfg!(target_os = "linux").then(|| logical(policy.min)),
         titlebar: Some(TitlebarOptions {
             title: Some(crate::PRODUCT.into()),
-            appears_transparent: cfg!(target_os = "macos"),
+            appears_transparent: cfg!(target_os = "macos") || WINDOWS_TITLEBAR,
             ..Default::default()
         }),
         app_id: Some(amm_domain::settings::ID.into()),

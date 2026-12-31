@@ -320,10 +320,17 @@ impl Filter {
         self.items_with(items, Locale::default())
     }
     pub fn items_with<'a>(&self, items: &'a [CatalogMod], locale: Locale) -> Vec<&'a CatalogMod> {
+        self.indices(items, locale)
+            .into_iter()
+            .map(|i| &items[i])
+            .collect()
+    }
+    fn indices(&self, items: &[CatalogMod], locale: Locale) -> Vec<usize> {
         let term = (locale.lowercase)(self.search.trim());
         let mut filtered: Vec<_> = items
             .iter()
-            .filter(|m| {
+            .enumerate()
+            .filter(|(_, m)| {
                 !m.hidden
                     && self.tag.is_none_or(|id| m.tags.iter().any(|t| t.id == id))
                     && (term.is_empty()
@@ -331,8 +338,9 @@ impl Filter {
                             .iter()
                             .any(|s| (locale.lowercase)(s).contains(&term)))
             })
+            .map(|(i, _)| i)
             .collect();
-        filtered.sort_by(|a, b| self.sort.compare(a, b, locale));
+        filtered.sort_by(|&a, &b| self.sort.compare(&items[a], &items[b], locale));
         filtered
     }
 }

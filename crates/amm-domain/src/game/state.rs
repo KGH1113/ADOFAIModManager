@@ -216,7 +216,9 @@ impl State {
         self.set_running(running);
     }
     pub fn set_steam_running(&mut self, running: bool) {
-        if let Some(launch) = self.status.as_mut().and_then(|s| s.launch.as_mut()) {
+        if let Some(launch) = self.status.as_mut().and_then(|s| s.launch.as_mut())
+            && launch.steam_running != running
+        {
             launch.steam_running = running;
             self.resync();
         }

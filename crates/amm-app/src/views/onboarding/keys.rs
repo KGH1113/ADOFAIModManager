@@ -20,6 +20,12 @@ pub(super) struct Motion {
     pub(super) pulse: Option<Instant>,
 }
 
+impl Motion {
+    pub(super) fn release_images(&mut self, window: &mut Window) {
+        self.hands.release(window);
+    }
+}
+
 // GPUI normalizes modifier sides and keyboard layouts. Read only the
 // currently dispatched key event, and only while a binding is armed.
 #[cfg(target_os = "macos")]

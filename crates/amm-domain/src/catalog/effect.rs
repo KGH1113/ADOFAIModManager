@@ -11,10 +11,14 @@ pub enum Effect {
         retries: u8,
     },
     /// Download one picture. The store decodes it, so the bytes come back as they are.
-    FetchArtwork { url: String },
+    FetchArtwork { url: String, request: u32 },
     /// Make a downloaded picture drawable. It needs the window's image type, so the store runs it
     /// and answers with `ArtworkDecoded`.
-    DecodeArtwork { url: String, bytes: Arc<[u8]> },
+    DecodeArtwork {
+        url: String,
+        request: u32,
+        bytes: Arc<[u8]>,
+    },
 }
 names!(
     "Catalog",

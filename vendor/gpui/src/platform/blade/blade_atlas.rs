@@ -103,25 +103,14 @@ impl PlatformAtlas for BladeAtlas {
 
     fn remove(&self, key: &AtlasKey) {
         let mut lock = self.0.lock();
-
-        let Some(id) = lock.tiles_by_key.remove(key).map(|tile| tile.texture_id) else {
+        let Some(tile) = lock.tiles_by_key.remove(key) else {
             return;
         };
-
-        let Some(texture_slot) = lock.storage[id.kind].textures.get_mut(id.index as usize) else {
-            return;
-        };
-
-        if let Some(mut texture) = texture_slot.take() {
-            texture.decrement_ref_count();
-            if texture.is_unreferenced() {
-                lock.storage[id.kind]
-                    .free_list
-                    .push(texture.id.index as usize);
-                texture.destroy(&lock.gpu);
-            } else {
-                *texture_slot = Some(texture);
-            }
+        let id = tile.texture_id;
+        if let Some(mut texture) = lock.storage[id.kind].deallocate(tile, |t| &mut t.allocator) {
+            lock.initializations.retain(|pending| *pending != id);
+            lock.uploads.retain(|upload| upload.id != id);
+            texture.destroy(&lock.gpu);
         }
     }
 }
@@ -149,12 +138,7 @@ impl BladeAtlasState {
         min_size: Size<DevicePixels>,
         kind: AtlasTextureKind,
     ) -> &mut BladeAtlasTexture {
-        const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
-            width: DevicePixels(1024),
-            height: DevicePixels(1024),
-        };
-
-        let size = min_size.max(&DEFAULT_ATLAS_SIZE);
+        let size = kind.texture_size(min_size);
         let format;
         let usage;
         match kind {
@@ -205,7 +189,6 @@ impl BladeAtlasState {
             format,
             raw,
             raw_view,
-            live_atlas_keys: 0,
         };
 
         self.initializations.push(atlas_texture.id);
@@ -313,7 +296,6 @@ struct BladeAtlasTexture {
     raw: gpu::Texture,
     raw_view: gpu::TextureView,
     format: gpu::TextureFormat,
-    live_atlas_keys: u32,
 }
 
 impl BladeAtlasTexture {
@@ -328,7 +310,6 @@ impl BladeAtlasTexture {
                 size,
             },
         };
-        self.live_atlas_keys += 1;
         Some(tile)
     }
 
@@ -339,14 +320,6 @@ impl BladeAtlasTexture {
 
     fn bytes_per_pixel(&self) -> u8 {
         self.format.block_info().size
-    }
-
-    fn decrement_ref_count(&mut self) {
-        self.live_atlas_keys -= 1;
-    }
-
-    fn is_unreferenced(&mut self) -> bool {
-        self.live_atlas_keys == 0
     }
 }
 

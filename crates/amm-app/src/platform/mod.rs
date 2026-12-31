@@ -5,6 +5,32 @@ pub use instance::Instance;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// Give the Windows heaps a chance to decommit unused pages after the guide's
+/// short-lived video and image allocations. This is best-effort, once per exit.
+#[cfg(windows)]
+pub(crate) fn trim_guide_heap() {
+    use windows_sys::Win32::System::{
+        Memory::{HeapOptimizeResources, HeapSetInformation},
+        SystemServices::{
+            HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
+        },
+    };
+    let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
+        Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+        Flags: 0,
+    };
+    // SAFETY: This class accepts a null handle for all process heaps. The SDK
+    // record and its size remain valid throughout the synchronous call.
+    unsafe {
+        HeapSetInformation(
+            std::ptr::null_mut(),
+            HeapOptimizeResources,
+            std::ptr::from_ref(&info).cast(),
+            std::mem::size_of_val(&info),
+        );
+    }
+}
+
 pub fn archives(paths: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
     paths
         .into_iter()

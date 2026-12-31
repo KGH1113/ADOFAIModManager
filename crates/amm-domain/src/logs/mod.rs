@@ -1,13 +1,16 @@
 //! 게임 로그와 UMM 로그 페이지.
 pub mod action;
+mod diagnostic;
 pub mod effect;
 pub mod state;
 pub mod update;
+mod viewer;
 
 pub use action::Action;
 pub use effect::Effect;
 pub use state::State;
 pub use update::update;
+pub use viewer::{Filter, Line, Rows, Severity};
 
 use crate::QueryPolicy;
 

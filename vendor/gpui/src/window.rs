@@ -3197,15 +3197,20 @@ impl Window {
     /// Removes an image from the sprite atlas.
     pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
         for frame_index in 0..data.frame_count() {
-            let params = RenderImageParams {
-                image_id: data.id,
-                frame_index,
-            };
-
-            self.sprite_atlas.remove(&params.clone().into());
+            self.drop_image_frame(data.id, frame_index);
         }
 
         Ok(())
+    }
+
+    /// Removes a single frame from the sprite atlas. A streaming producer can
+    /// release its CPU pixels before the last scene using this tile retires.
+    pub fn drop_image_frame(&mut self, image_id: crate::ImageId, frame_index: usize) {
+        let params = RenderImageParams {
+            image_id,
+            frame_index,
+        };
+        self.sprite_atlas.remove(&params.into());
     }
 
     /// Add a node to the layout tree for the current frame. Takes the `Style` of the element for which

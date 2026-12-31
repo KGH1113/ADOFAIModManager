@@ -444,10 +444,17 @@ mod scenarios {
         effects
             .iter()
             .filter_map(|e| match e {
-                Fetch::FetchArtwork { url } => Some(url.as_str()),
+                Fetch::FetchArtwork { url, .. } => Some(url.as_str()),
                 _ => None,
             })
             .collect()
+    }
+
+    fn loading(app: &AppState, url: &str) -> u32 {
+        let Artwork::Loading(request) = app.catalog.images[url] else {
+            panic!("not loading {url}");
+        };
+        request
     }
 
     /// The page is open and a list of `count` mods has arrived.
@@ -734,32 +741,38 @@ mod scenarios {
         // A card from the first batch only: the others' pictures are not asked for.
         assert!(matches!(
             app.catalog.images[&format!("{ART}0")],
-            Artwork::Loading
+            Artwork::Loading(_)
         ));
     }
 
     #[test]
-    fn a_picture_goes_from_loading_to_bytes_to_shown_or_failed() {
+    fn a_picture_goes_from_loading_to_decoding_to_shown_or_failed() {
         let mut app = loaded(3);
         let (a, b) = (format!("{ART}0"), format!("{ART}1"));
+        let (first, second) = (loading(&app, &a), loading(&app, &b));
         let bytes: Arc<[u8]> = Arc::from(vec![1u8, 2, 3]);
-        catalog(
+        let effects = catalog(
             &mut app,
             T0,
             Catalog::ArtworkLoaded {
                 url: a.clone(),
+                request: first,
                 result: Ok(bytes),
             },
+        );
+        assert!(
+            matches!(effects.as_slice(), [Fetch::DecodeArtwork {request, bytes, ..}] if *request == first && bytes.as_ref() == [1,2,3])
         );
         catalog(
             &mut app,
             T0,
             Catalog::ArtworkLoaded {
                 url: b.clone(),
+                request: second,
                 result: Err("offline".into()),
             },
         );
-        assert!(matches!(app.catalog.images[&a], Artwork::Fetched(_)));
+        assert_eq!(app.catalog.images[&a], Artwork::Decoding(first));
         assert!(matches!(app.catalog.images[&b], Artwork::Failed));
         // The view could not decode a picture it was given: it is Failed, not asked for again.
         catalog(
@@ -767,6 +780,7 @@ mod scenarios {
             T0,
             Catalog::ArtworkDecoded {
                 url: a.clone(),
+                request: first,
                 ok: false,
             },
         );
@@ -777,6 +791,7 @@ mod scenarios {
             T0,
             Catalog::ArtworkLoaded {
                 url: "https://api.tuforums.com/other".into(),
+                request: first,
                 result: Ok(Arc::from(vec![0u8])),
             },
         );
@@ -788,14 +803,125 @@ mod scenarios {
     }
 
     #[test]
+    fn returning_to_the_same_url_cannot_revive_an_old_download_or_decode() {
+        let mut app = loaded(3);
+        let (a, b) = (format!("{ART}0"), format!("{ART}1"));
+        let (decoding, downloading) = (loading(&app, &a), loading(&app, &b));
+        let downloaded = |url: &str, request| Catalog::ArtworkLoaded {
+            url: url.into(),
+            request,
+            result: Ok(Arc::from([42])),
+        };
+        catalog(&mut app, T0, downloaded(&a, decoding));
+        catalog(&mut app, T0, Catalog::Close);
+        assert!(app.catalog.images.is_empty());
+        assert_eq!(
+            fetched_urls(&catalog(&mut app, T0, Catalog::Open)),
+            [a.as_str(), b.as_str()]
+        );
+        let (first, second) = (loading(&app, &a), loading(&app, &b));
+        assert!(catalog(&mut app, T0, downloaded(&b, downloading)).is_empty());
+        assert_eq!(loading(&app, &b), second);
+        catalog(&mut app, T0, downloaded(&a, first));
+        let decoded = |request| Catalog::ArtworkDecoded {
+            url: a.clone(),
+            request,
+            ok: true,
+        };
+        catalog(&mut app, T0, decoded(decoding));
+        assert_eq!(app.catalog.images[&a], Artwork::Decoding(first));
+        catalog(&mut app, T0, decoded(first));
+        assert_eq!(app.catalog.images[&a], Artwork::Shown);
+    }
+
+    #[test]
+    fn artwork_follows_the_viewport_and_never_queues_the_whole_list() {
+        let mut app = AppState::default();
+        let (request, _) = fetch_list(&catalog(&mut app, T0, Catalog::Open)).unwrap();
+        let mut items = entries(360);
+        for (i, m) in items.iter_mut().enumerate() {
+            m.image_url = Some(format!("{ART}{i}"));
+        }
+        let initial = catalog(
+            &mut app,
+            T0,
+            Catalog::ListLoaded {
+                request,
+                result: Ok(items),
+            },
+        );
+        assert_eq!(fetched_urls(&initial).len(), 4);
+        for _ in 1..20 {
+            assert!(catalog(&mut app, T0, Catalog::ShowMore).is_empty());
+        }
+        // Draining the queue fills only the neighborhood of the current rows.
+        for start in [0, 90, 180, 354, 0] {
+            catalog(&mut app, T0, Catalog::VisibleCards(start..start + 6));
+            loop {
+                assert!(app.catalog.images.len() <= catalog::BATCH_SIZE);
+                let pending: Vec<_> = app
+                    .catalog
+                    .images
+                    .iter()
+                    .filter_map(|(url, art)| {
+                        if let Artwork::Loading(request) = art {
+                            Some((url.clone(), *request))
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                assert!(pending.len() <= 4);
+                let Some((url, request)) = pending.into_iter().next() else {
+                    break;
+                };
+                let effects = catalog(
+                    &mut app,
+                    T0,
+                    Catalog::ArtworkLoaded {
+                        url: url.clone(),
+                        request,
+                        result: Ok(Arc::from([1])),
+                    },
+                );
+                assert!(
+                    fetched_urls(&effects).is_empty(),
+                    "decoding still occupies a slot"
+                );
+                catalog(
+                    &mut app,
+                    T0,
+                    Catalog::ArtworkDecoded {
+                        url,
+                        request,
+                        ok: true,
+                    },
+                );
+            }
+            for i in start..start + 6 {
+                assert_eq!(app.catalog.images[&format!("{ART}{i}")], Artwork::Shown);
+            }
+        }
+        catalog(&mut app, T0, Catalog::Search("nothing matches".into()));
+        assert!(app.catalog.images.is_empty());
+        assert!(app.catalog.filtered().is_empty());
+        assert_eq!(
+            fetched_urls(&catalog(&mut app, T0, Catalog::ClearFilters)).len(),
+            4
+        );
+    }
+
+    #[test]
     fn failed_pictures_are_asked_for_again_only_after_the_list_is_read_again() {
         let mut app = loaded(3);
         let a = format!("{ART}0");
+        let request = loading(&app, &a);
         catalog(
             &mut app,
             T0,
             Catalog::ArtworkLoaded {
                 url: a.clone(),
+                request,
                 result: Err("offline".into()),
             },
         );

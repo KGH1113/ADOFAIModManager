@@ -341,10 +341,10 @@ pub(super) struct Picture {
     pub frame: Frame,
 }
 
-/// How many threads rav1d may use, and how many frames it may decode at once. The clips are
-/// short and the app must stay responsive, so it does not take every core.
+/// Allow parallel work within a frame. Decoding multiple frames in parallel would keep
+/// a second set of scratch buffers for each clip, in addition to the player's lookahead.
 const THREADS: i32 = 2;
-const FRAME_DELAY: i32 = 2;
+const FRAME_DELAY: i32 = 1;
 
 pub(super) struct Decoder {
     context: Dav1dContext,

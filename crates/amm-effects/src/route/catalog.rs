@@ -34,10 +34,11 @@ pub async fn run(effect: Effect, _deps: &Deps, sink: Sink) {
                 result: logged(result),
             }));
         }
-        Effect::FetchArtwork { url } => {
+        Effect::FetchArtwork { url, request } => {
             let result = tuf_api::image(&url).await.map(Into::into);
             sink(Action::Catalog(CatalogAction::ArtworkLoaded {
                 url,
+                request,
                 result: logged(result),
             }));
         }

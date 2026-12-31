@@ -17,6 +17,8 @@ pub enum Action {
     ClearFilters,
     /// The user scrolled near the end of the cards: show more.
     ShowMore,
+    /// Positions of the cards the window currently shows, in filter order.
+    VisibleCards(std::ops::Range<usize>),
     OpenDetail(String),
     CloseDetail,
     /// Show the release with this id in the detail.
@@ -34,11 +36,13 @@ pub enum Action {
     },
     ArtworkLoaded {
         url: String,
+        request: u32,
         result: Result<Arc<[u8]>, String>,
     },
     /// The view tried to decode a picture.
     ArtworkDecoded {
         url: String,
+        request: u32,
         ok: bool,
     },
 }
@@ -53,6 +57,7 @@ names!(
     FilterTag,
     ClearFilters,
     ShowMore,
+    VisibleCards,
     OpenDetail,
     CloseDetail,
     PickVersion,

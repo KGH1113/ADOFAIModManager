@@ -2,7 +2,7 @@
 //! fetched and which picture is wanted is decided in `amm_domain::catalog`. Markdown and
 //! picture decoding live here: they only make something drawable from the state.
 mod artwork;
-pub(crate) use artwork::decode_artwork;
+pub(crate) use artwork::{decode_artwork, release_unused};
 mod detail;
 mod download;
 mod list;
@@ -27,8 +27,7 @@ fn dispatch(s: &mut Store, action: Action, cx: &mut Context<Store>) {
     s.dispatch(amm_domain::Action::Catalog(action), cx);
 }
 
-/// Parse card text once per list: it does not depend on filters or language, and doing it in
-/// every scroll or spinner frame would be wasted work. Only the cards shown are parsed.
+/// Parse card text once while its row is near the viewport.
 fn summarize<'a>(cache: &mut HashMap<String, String>, items: impl Iterator<Item = &'a CatalogMod>) {
     for m in items {
         cache
@@ -37,28 +36,36 @@ fn summarize<'a>(cache: &mut HashMap<String, String>, items: impl Iterator<Item 
     }
 }
 
-/// Bring what only the window keeps in line with the state: a list that goes back to the top,
-/// a new list's card text, and only the pictures that are still wanted.
+/// Rebuild lookups only when their sources change, never for a scroll or a spinner frame.
 fn sync(s: &mut Store) {
     let (app, view) = (&s.app.catalog, &mut s.view.catalog);
-    if view.scroll_epoch != app.scroll_epoch {
+    let new_list = view.list_epoch != app.list_epoch;
+    if new_list || view.scroll_epoch != app.scroll_epoch {
         view.scroll_epoch = app.scroll_epoch;
-        view.scroll.set_offset(Point::default());
-    }
-    if view.list_epoch != app.list_epoch {
-        view.list_epoch = app.list_epoch;
+        view.scroll = None;
         view.summaries.clear();
     }
-    view.images.retain(|url, _| app.images.contains_key(url));
-    if app.browser.selected_id.is_none() {
-        let shown = app
-            .browser
-            .filter()
-            .items(app.items())
-            .into_iter()
-            .take(app.browser.limit());
-        summarize(&mut view.summaries, shown);
+    if new_list {
+        view.list_epoch = app.list_epoch;
+        view.tags = catalog::tags(app.items()).into_iter().cloned().collect();
     }
+    if new_list || view.game_revision != s.app.game.revision {
+        view.game_revision = s.app.game.revision;
+        view.installed = s
+            .app
+            .game
+            .mods()
+            .iter()
+            .enumerate()
+            .filter(|(_, m)| m.installed)
+            .filter_map(|(i, m)| Some((mods::find_catalog_mod(m, app.items())?.id.clone(), i)))
+            .collect();
+    }
+}
+
+fn installed<'a>(s: &'a Store, item: &CatalogMod) -> Option<&'a InstalledMod> {
+    let &index = s.view.catalog.installed.get(&item.id)?;
+    s.app.game.mods().get(index)
 }
 
 /// A card's title or "details": remember it for the focus on the way back, then open it.
@@ -144,12 +151,10 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
     search::setup(s, cx);
     sync(s);
     let items = s.app.catalog.items();
-    let installed = s.app.game.mods().to_vec();
-    let matches = mods::installed_catalog_mods(&installed, items);
     let main = if let Some(item) = s.app.catalog.browser.selected(items) {
-        detail::render(s, item, matches.get(item.id.as_str()).copied(), window, cx)
+        detail::render(s, item, installed(s, item), window, cx)
     } else {
-        list::render(s, &matches, window, cx)
+        list::render(s, window, cx)
     };
     column()
         .size_full()

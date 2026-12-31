@@ -1,6 +1,5 @@
 //! Streaming clip playback. A clip is decoded one frame at a time on a background thread and
-//! handed over through a small channel, so only the frame on screen, the next one and a few
-//! queued ones are ever in memory. The decoder restarts at the end and, for a trimmed clip,
+//! handed directly to the player. The decoder restarts at the end and, for a trimmed clip,
 //! at the keyframe the clip loops from.
 use super::{
     av1::{Decoder, Ivf, Packet, Picture, Thinner},
@@ -13,14 +12,11 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
+        mpsc::{self, TryRecvError},
     },
     time::{Duration, Instant},
 };
-use tokio::sync::mpsc::{self, error::TryRecvError};
 
-/// Frames decoded ahead of the one waiting in `media`: enough to ride out a late decoder, few
-/// enough to keep memory small (a 1280x720 frame is 3.5 MB).
-const LOOKAHEAD: usize = 2;
 /// How often a clip looks for a frame that is not decoded yet.
 pub(super) const POLL: f64 = 0.008;
 /// The video keycaps that `keys.rs` draws change at these 60 Hz source times. A frame of a
@@ -115,7 +111,7 @@ impl Control {
 }
 
 /// The next frame that is ready, if any, and whether the decoder is gone.
-pub(super) fn poll(feed: &mut Feed) -> Result<Option<Item>, ()> {
+pub(super) fn poll(feed: &Feed) -> Result<Option<Item>, ()> {
     match feed.try_recv() {
         Ok(item) => item.map(Some),
         Err(TryRecvError::Empty) => Ok(None),
@@ -173,10 +169,12 @@ pub(super) fn spawn(
     control: Arc<Control>,
     slow: Duration,
 ) -> Feed {
-    let (tx, rx) = mpsc::channel(LOOKAHEAD);
+    // The player holds the next frame and the decoder can prepare one more while
+    // it waits. Only the decoder blocks. Each extra queued BGRA frame costs 3.5 MiB.
+    let (tx, rx) = mpsc::sync_channel(0);
     let decode = move || {
         let (Some(clip), Some(mut decoder)) = (Ivf::parse(&bytes), Decoder::new()) else {
-            let _ = tx.blocking_send(Err(()));
+            let _ = tx.send(Err(()));
             return;
         };
         let thinner = Thinner::new(&clip.packets);
@@ -213,7 +211,7 @@ pub(super) fn spawn(
                 };
                 began.set(Instant::now());
                 blocked.set(Duration::ZERO);
-                if tx.blocking_send(Ok(item)).is_err() {
+                if tx.send(Ok(item)).is_err() {
                     gone.set(true);
                 }
                 blocked.set(began.get().elapsed());
@@ -236,7 +234,7 @@ pub(super) fn spawn(
                 let sent = decoder.send(&sent, &shown, &mut send);
                 busy.set(busy.get() + began.get().elapsed().saturating_sub(blocked.get()));
                 if sent.is_err() {
-                    let _ = tx.blocking_send(Err(()));
+                    let _ = tx.send(Err(()));
                     return;
                 }
                 if gone.get() {
@@ -246,7 +244,7 @@ pub(super) fn spawn(
             began.set(Instant::now());
             blocked.set(Duration::ZERO);
             if decoder.drain(&shown, &mut send).is_err() {
-                let _ = tx.blocking_send(Err(()));
+                let _ = tx.send(Err(()));
                 return;
             }
             if gone.get() || clip.packets.len() - first < 2 {
@@ -382,6 +380,34 @@ mod tests {
             .load(&format!("onboarding/{name}.ivf"))
             .unwrap()
             .unwrap()
+    }
+    #[test]
+    fn hands_off_frames_in_order_and_stops_when_the_player_closes() {
+        let bytes = asset("modSettings");
+        let schedule = Schedule {
+            length: Ivf::parse(&bytes).unwrap().delays().iter().sum(),
+            trim: 144. / 60.,
+        };
+        let control = Control::new(Level::Full);
+        let decoder = Arc::downgrade(&control);
+        let feed = spawn(bytes, schedule, control, Duration::ZERO);
+        let timeout = Duration::from_secs(5);
+        for i in 0..3 {
+            let item = feed.recv_timeout(timeout).unwrap().unwrap();
+            assert!((item.due - f64::from(i) / 60.).abs() < 1e-9);
+            assert_eq!(item.image.as_bytes(0).unwrap().len(), 1280 * 720 * 4);
+        }
+
+        // Closing the receiver must wake a decoder waiting to hand off the next frame.
+        drop(feed);
+        let deadline = Instant::now() + timeout;
+        while decoder.strong_count() != 0 {
+            assert!(
+                Instant::now() < deadline,
+                "decoder still running after close"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
     #[test]
     fn every_clip_keeps_its_original_length_at_sixty_fps() {

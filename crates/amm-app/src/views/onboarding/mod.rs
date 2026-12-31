@@ -22,6 +22,7 @@ mod view_state;
 pub use view_state::ViewState;
 
 use crate::{
+    platform::window::WINDOWS_TITLEBAR,
     store::Store,
     ui::{theme::*, *},
 };
@@ -182,7 +183,8 @@ fn description(s: &Store, label: &str) -> Div {
         .line_height(u(if s.app.ui.compact { 22. } else { 24. }))
         .mt(u(if s.app.ui.compact { 8. } else { 16. }))
 }
-fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
+pub(super) fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
+    let height = if WINDOWS_TITLEBAR { 28. } else { 36. };
     let trigger = icon_button(
         "welcome-lang",
         "globe",
@@ -190,8 +192,9 @@ fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
         true,
         cx.listener(|s, _, _, cx| s.dispatch(Action::Onboarding(Guide::ToggleLanguage), cx)),
     )
+    .h(u(height))
     .relative();
-    let mut group = div().relative().size(u(36.)).child(trigger);
+    let mut group = div().relative().w(u(36.)).h(u(height)).child(trigger);
     if ob(s).language {
         let labels = [
             s.t("settings.system"),
@@ -231,7 +234,7 @@ fn language(s: &Store, cx: &Context<Store>) -> impl IntoElement {
             div()
                 .absolute()
                 .top_0()
-                .pt(u(40.))
+                .pt(u(height + 4.))
                 .on_mouse_down_out(cx.listener(|s, _, _, cx| {
                     s.dispatch(Action::Onboarding(Guide::CloseLanguage), cx)
                 }))
@@ -370,7 +373,23 @@ fn moved(s: &mut Store) {
     }
 }
 
+/// The last step no longer renders when the guide closes or an update takes over.
+/// Dropping the feeds also wakes any decoder blocked on a full frame queue.
+pub(super) fn release_media(s: &mut Store, window: &mut Window) {
+    let view = &mut s.view.onboarding;
+    view.clips.clear(window);
+    view.keys.release_images(window);
+    #[cfg(windows)]
+    if std::mem::take(&mut view.was_visible) {
+        s.io.spawn_blocking(crate::platform::trim_guide_heap);
+    }
+}
+
 pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> AnyElement {
+    #[cfg(windows)]
+    {
+        s.view.onboarding.was_visible = true;
+    }
     let size = window.viewport_size();
     let area = Area::new(
         size.width / window.rem_size() * 16.,
@@ -383,7 +402,12 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
         s.view.onboarding.reduced = reduce_motion();
     }
     let pad = if s.app.ui.compact { 8. } else { 12. };
+    // Keep the same cache as a step moves from incoming to outgoing. GPUI returns
+    // the step's still images to the atlas when the fade finishes.
+    let moves = s.app.onboarding.moves;
     let mut incoming = column()
+        .image_cache(retain_all(("guide-images", step as usize)))
+        .id(("guide-step", moves))
         .relative()
         .flex_1()
         .min_h_0()
@@ -419,7 +443,8 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
         view.shown = None;
         stage = stage.child(
             column()
-                .id("outgoing")
+                .image_cache(retain_all(("guide-images", old.flow.step as usize)))
+                .id(("guide-step", moves.wrapping_sub(1)))
                 .absolute()
                 .size_full()
                 .py(u(pad))
@@ -437,7 +462,10 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
     }
     if fade.is_none() {
         let topic = s.app.onboarding.tour.active;
-        s.view.onboarding.clips.retain(step, topic, window, cx);
+        s.view.onboarding.clips.retain(step, topic, window);
+        if !matches!(step, Step::ElementKeys | Step::KeyBindings) {
+            s.view.onboarding.keys.release_images(window);
+        }
     }
     let body = scene(s, &g, area, window, cx);
     column()
@@ -454,8 +482,9 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> An
             row()
                 .justify_end()
                 .flex_shrink_0()
-                .pb(u(if s.app.ui.compact { 0. } else { 20. }))
-                .child(language(s, cx)),
+                .h(u(if s.app.ui.compact { 36. } else { 56. }))
+                .items_start()
+                .when(!WINDOWS_TITLEBAR, |e| e.child(language(s, cx))),
         )
         .child(stage.child(incoming.child(body)))
         .child(footer(s, &g, cx))

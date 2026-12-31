@@ -791,6 +791,25 @@ impl<T> ops::Index<usize> for AtlasTextureList<T> {
 }
 
 impl<T> AtlasTextureList<T> {
+    /// Reclaim a tile even when other images still share the texture. Return the
+    /// texture to the backend for destruction only after its last tile is gone.
+    fn deallocate(
+        &mut self,
+        tile: AtlasTile,
+        allocator: impl FnOnce(&mut T) -> &mut etagere::BucketedAtlasAllocator,
+    ) -> Option<T> {
+        let index = tile.texture_id.index as usize;
+        let slot = self.textures.get_mut(index)?;
+        let allocator = allocator(slot.as_mut()?);
+        allocator.deallocate(tile.tile_id.into());
+        if allocator.is_empty() {
+            self.free_list.push(index);
+            slot.take()
+        } else {
+            None
+        }
+    }
+
     #[allow(unused)]
     fn drain(&mut self) -> std::vec::Drain<'_, Option<T>> {
         self.free_list.clear();
@@ -832,6 +851,22 @@ pub(crate) struct AtlasTextureId {
 pub(crate) enum AtlasTextureKind {
     Monochrome = 0,
     Polychrome = 1,
+}
+
+impl AtlasTextureKind {
+    fn texture_size(self, min_size: Size<DevicePixels>) -> Size<DevicePixels> {
+        const EDGE: i32 = 1024;
+        // Two tiles this large can't share a default atlas. Avoid padding each
+        // video frame to a full atlas on the shorter axis.
+        if self == Self::Polychrome && min_size.width.0 > EDGE / 2 && min_size.height.0 > EDGE / 2 {
+            min_size
+        } else {
+            min_size.max(&Size {
+                width: DevicePixels(EDGE),
+                height: DevicePixels(EDGE),
+            })
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

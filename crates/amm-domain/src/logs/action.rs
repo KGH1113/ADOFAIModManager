@@ -1,4 +1,4 @@
-use super::{GameLog, LogSource};
+use super::{Filter, GameLog, LogSource};
 use crate::trace::names;
 
 #[derive(Debug, Clone)]
@@ -17,7 +17,11 @@ pub enum Action {
         game_path: String,
         result: Result<GameLog, String>,
     },
-    /// Copy the log text to the clipboard.
+    /// Change the search or severity for the selected source.
+    Filter(Filter),
+    /// Temporarily show a result in the full tail, or return to the results.
+    Context(Option<usize>),
+    /// Copy all matching entries, including collapsed traces.
     Copy,
     /// The copy check mark times out. Carries the copy it belongs to.
     CopiedTick(u32),
@@ -35,6 +39,8 @@ names!(
     Refresh,
     GameChanged,
     Loaded,
+    Filter,
+    Context,
     Copy,
     CopiedTick,
     Reveal,

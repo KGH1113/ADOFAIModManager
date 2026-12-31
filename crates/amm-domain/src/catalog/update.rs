@@ -1,5 +1,5 @@
 use super::{
-    QUERY,
+    BATCH_SIZE, QUERY,
     action::Action,
     artwork,
     effect::Effect,
@@ -8,6 +8,7 @@ use super::{
 use crate::env::Env;
 
 pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
+    let previous = (state.list_epoch, state.scroll_epoch);
     let mut effects = match action {
         Action::Open => {
             state.open = true;
@@ -22,6 +23,7 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
         }
         Action::Close => {
             state.open = false;
+            state.images.clear();
             vec![]
         }
         Action::Refresh => refresh(state),
@@ -54,8 +56,14 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
             vec![]
         }
         Action::ShowMore => {
-            let total = state.browser.filter().items(state.items()).len();
-            state.browser.reveal_more(total);
+            state.browser.reveal_more(state.filtered.len());
+            vec![]
+        }
+        Action::VisibleCards(range) => {
+            if !state.open || state.browser.selected_id.is_some() {
+                return vec![];
+            }
+            state.visible_cards = range;
             vec![]
         }
         Action::OpenDetail(slug) => {
@@ -106,32 +114,46 @@ pub fn update(state: &mut State, action: Action, env: &Env) -> Vec<Effect> {
             }
             vec![]
         }
-        Action::ArtworkLoaded { url, result } => {
-            if !matches!(state.images.get(&url), Some(Artwork::Loading)) {
+        Action::ArtworkLoaded {
+            url,
+            request,
+            result,
+        } => {
+            if state.images.get(&url) != Some(&Artwork::Loading(request)) {
                 return vec![];
             }
-            return match result {
+            match result {
                 Ok(bytes) => {
-                    state
-                        .images
-                        .insert(url.clone(), Artwork::Fetched(bytes.clone()));
-                    vec![Effect::DecodeArtwork { url, bytes }]
+                    state.images.insert(url.clone(), Artwork::Decoding(request));
+                    return vec![Effect::DecodeArtwork {
+                        url,
+                        request,
+                        bytes,
+                    }];
                 }
                 Err(_) => {
                     state.images.insert(url, Artwork::Failed);
                     vec![]
                 }
-            };
-        }
-        Action::ArtworkDecoded { url, ok } => {
-            if matches!(state.images.get(&url), Some(Artwork::Fetched(_))) {
-                state
-                    .images
-                    .insert(url, if ok { Artwork::Shown } else { Artwork::Failed });
             }
-            return vec![];
+        }
+        Action::ArtworkDecoded { url, request, ok } => {
+            if state.images.get(&url) != Some(&Artwork::Decoding(request)) {
+                return vec![];
+            }
+            state
+                .images
+                .insert(url, if ok { Artwork::Shown } else { Artwork::Failed });
+            vec![]
         }
     };
+    if previous != (state.list_epoch, state.scroll_epoch) {
+        state.filtered = state
+            .browser
+            .filter()
+            .indices(state.items(), Default::default());
+        state.visible_cards = 0..0;
+    }
     effects.extend(fetch_artwork(state));
     effects
 }
@@ -172,36 +194,64 @@ fn load_detail(state: &mut State, slug: String, force: bool, env: &Env) -> Vec<E
     }]
 }
 
-/// Ask for the pictures on screen that nobody asked for yet: the shown cards' (one more batch
-/// each time the list grows), or the opened mod's. A failed picture is not asked for again
-/// until the list is read again.
+// Keep a small number of downloads and decodes in flight together. Limiting the
+// downloader alone would let compressed files queue up behind a slow decoder.
+const MAX_PENDING: usize = 4;
+
 fn fetch_artwork(state: &mut State) -> Vec<Effect> {
     if !state.open {
         return vec![];
     }
-    let items = state.items();
-    let urls: Vec<String> = if let Some(summary) = state.browser.selected(items) {
+
+    // Request visible cards before spending download slots on the rows above.
+    let nearby = state.nearby();
+    let above = state
+        .visible_cards
+        .start
+        .min(BATCH_SIZE / 3)
+        .min(nearby.len());
+    let (before, rest) = nearby.split_at(above);
+    let mut urls: Vec<_> = rest
+        .iter()
+        .chain(before.iter().rev())
+        .filter_map(|&i| state.items()[i].image_url.clone())
+        .collect();
+    let count = if let Some(summary) = state.browser.selected(state.items()) {
         let item = state
             .details
             .get(&summary.id)
             .and_then(|q| q.data.as_ref())
             .map_or(summary, |d| &d.item);
-        item.image_url.iter().cloned().collect()
+        // Preserve nearby cards on the way back, but only load the detail while open.
+        if let Some(url) = &item.image_url {
+            urls.insert(0, url.clone());
+            1
+        } else {
+            0
+        }
     } else {
-        state
-            .browser
-            .filter()
-            .items(items)
-            .into_iter()
-            .take(state.browser.limit())
-            .filter_map(|m| m.image_url.clone())
-            .collect()
+        urls.len()
     };
+    state
+        .images
+        .retain(|url, art| *art == Artwork::Failed || urls.contains(url));
+
+    let mut pending = state
+        .images
+        .values()
+        .filter(|art| matches!(art, Artwork::Loading(_) | Artwork::Decoding(_)))
+        .count();
     let mut effects = vec![];
-    for url in urls {
-        if artwork::allowed(&url) && !state.images.contains_key(&url) {
-            state.images.insert(url.clone(), Artwork::Loading);
-            effects.push(Effect::FetchArtwork { url });
+    for url in urls.into_iter().take(count) {
+        if pending >= MAX_PENDING {
+            break;
+        }
+        if !state.images.contains_key(&url) && artwork::allowed(&url) {
+            state.requests = state.requests.wrapping_add(1);
+            let request = state.requests;
+            state.images.insert(url.clone(), Artwork::Loading(request));
+            effects.push(Effect::FetchArtwork { url, request });
+            pending += 1;
         }
     }
     effects

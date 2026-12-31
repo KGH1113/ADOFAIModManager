@@ -29,6 +29,14 @@ impl Store {
             cx.stop_propagation();
             return;
         }
+        if self.app.ui.page == Page::Logs
+            && !self.app.onboarding.open
+            && !self.modal_open()
+            && views::logs::key_down(self, event, window, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" {
             // Match the visible overlay, never dismiss the one behind it.
             if self.app.mods.modal() {
@@ -97,8 +105,15 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
         .on_drop(cx.listener(|s, files: &ExternalPaths, _, cx| {
             s.enqueue(platform::archives(files.paths().to_vec()), cx)
         }));
-    if views::app_update::holds_window(s) {
-        return root.child(views::app_update::blocking(s, window, cx));
+    let blocking = views::app_update::holds_window(s);
+    views::catalog::release_unused(s, window);
+    if blocking || !s.app.onboarding.open {
+        views::onboarding::release_media(s, window);
+    }
+    if blocking {
+        return root
+            .child(views::app_update::blocking(s, window, cx))
+            .child(views::title_bar::render(s, cx));
     }
     // Keep a single feedback row. Overlays and onboarding have no workspace slot.
     let mut notice = s.app.ui.notice.as_ref().map(|notice| {
@@ -147,30 +162,6 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
             ),
         );
     }
-    // Every page already leaves this title strip above its toolbar. Keep
-    // the update action and the window drag target in separate hit areas.
-    let mut title = row()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right(u(if s.app.onboarding.open { 84. } else { 0. }))
-        .h(u(28.))
-        .justify_end();
-    #[cfg(target_os = "macos")]
-    {
-        title = title.child(
-            div()
-                .flex_1()
-                .h_full()
-                .on_mouse_down(MouseButton::Left, |_, w, _| {
-                    platform::window::move_window(w)
-                }),
-        );
-    }
-    if !s.modal_open() && !views::onboarding::error_open(s) {
-        title = title.children(views::app_update::banner(s, cx));
-    }
-    root = root.child(title);
     if s.app.game.prompt.popover && s.app.game.option_warning(s.locked()) {
         root = root.child(s.launch_note(cx));
     }
@@ -187,5 +178,6 @@ pub fn render(s: &mut Store, window: &mut Window, cx: &mut Context<Store>) -> im
     if s.app.app_update.migration_open {
         root = root.child(views::app_update::migration(s, cx));
     }
-    root
+    // Keep the window controls accessible above modal backdrops.
+    root.child(views::title_bar::render(s, cx))
 }

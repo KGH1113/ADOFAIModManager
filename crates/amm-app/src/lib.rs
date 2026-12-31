@@ -79,8 +79,12 @@ pub fn run(options: RunOptions) -> anyhow::Result<()> {
         return Ok(());
     };
 
-    // Must precede GPUI, including any startup update check or prompt.
-    let runtime = tokio::runtime::Runtime::new()?;
+    // GPUI and the video decoder have their own workers. The I/O runtime does
+    // not need an additional thread for every logical CPU on a large machine.
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)))
+        .enable_all()
+        .build()?;
     let prefs = settings_file::load_or_import(&path, || {
         if options.effects == EffectsMode::Offline {
             return true;
